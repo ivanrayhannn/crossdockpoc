@@ -1776,7 +1776,6 @@ function addPart(per, p, v, by, opt = {}) {
   if (opt.next) { M[opt.next][p] = { st: 'Candidate', pcs: v.pcs, max: v.max, d: {} }; calls.push(`XD05 already made ${opt.next} (after day D) → INSERT the same row for ${opt.next}, so the next XD05 run calculates the part`); }
   calls.push(`${p} is Candidate: no staging row (not sent to AP POLE or GTOPAS)`);
 }
-
 // ---------- scenarios: each starts from the same sent state, changes the master, then one [Sync] ----------
 const RUN = '20261210110000', PER = '202612', NEXT = '202701', DS = 'RSARI', PR = 'DANGGRAINI';
 const BASE = {

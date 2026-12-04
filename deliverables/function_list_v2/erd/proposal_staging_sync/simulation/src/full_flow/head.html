@@ -1,0 +1,174 @@
+<title>Staging Full Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Light mode only (white, light blue, dark blue). Layout: one reading column; the three staging tables side by side in definition, then a step timeline driving the three table states. Yellow header = helper column (not in the upload template / GTOPAS screen). */
+:root {
+  --bg: #ffffff; --surface: #ffffff; --ink: #0f2540; --muted: #4f6580; --line: #c9dcef;
+  --accent: #123a6b; --accent-soft: #e6f0fb; --grid: #d6e4f2; --th: #dcebfa; --th-ink: #123a6b;
+  --help: #fff1c2; --help-ink: #6b4e00;
+  --pend: #9a6400; --pend-soft: #fff1d6; --ok: #2c7a3f; --ok-soft: #e1f2e5; --ng: #b23b2e; --ng-soft: #fbe3df;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); }
+.wrap { max-width: 1680px; margin: 0 auto; padding-block: 24px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: .01em; }
+h1 { font-size: 2rem; line-height: 1.15; } h2 { font-size: 1.4rem; } h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 78ch; }
+.eyebrow { font: 600 .72rem/1 var(--f-body); text-transform: uppercase; letter-spacing: .09em; color: var(--accent); }
+.sub { color: var(--muted); }
+section { display: grid; gap: 14px; min-width: 0; }
+header { display: grid; gap: 10px; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; min-width: 0; align-content: start; }
+.card .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 9px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); text-align: left; white-space: nowrap; vertical-align: top; }
+th:last-child, td:last-child { border-right: 0; }
+th { font: 600 .7rem/1.3 var(--f-body); text-transform: uppercase; letter-spacing: .05em; color: var(--th-ink); background: var(--th); border-bottom: 1px solid var(--line); }
+th.h { background: var(--help); color: var(--help-ink); }
+td { font-family: var(--f-mono); font-size: .8rem; }
+td.t { white-space: normal; font-family: var(--f-body); min-width: 200px; }
+td.n { text-align: right; }
+tr:last-child td { border-bottom: 0; }
+tr.r-new td { background: var(--pend-soft); }
+tr.r-sent td { background: var(--ok-soft); }
+tr.r-sup td { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+tr.r-hide { display: none; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font: 600 .72rem/1.5 var(--f-body); }
+.p-add { background: var(--accent-soft); color: var(--accent); } .p-edit { background: var(--pend-soft); color: var(--pend); }
+.p-del { background: var(--ng); color: var(--surface); } .p-ok { background: var(--ok-soft); color: var(--ok); }
+.p-none { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 .82rem/1.25 var(--f-body); padding: 8px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; }
+.chip b { font-family: var(--f-mono); font-weight: 500; font-size: .76rem; color: var(--muted); display: block; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.chip[aria-pressed="true"] b { color: var(--accent-soft); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.story { border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 0 6px 6px 0; background: var(--accent-soft); display: grid; gap: 6px; }
+.note { font-size: .86rem; color: var(--muted); max-width: 84ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--muted); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
+ol.q { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; max-width: 90ch; }
+.files { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .files { grid-template-columns: 1fr; } }
+.file { border: 1px dashed var(--accent); border-radius: 6px; padding: 10px; display: grid; gap: 6px; min-width: 0; }
+.file h4 { margin: 0; font: 600 .85rem/1.3 var(--f-body); color: var(--accent); }
+.cmp td.t { min-width: 260px; }
+@media (prefers-reduced-motion: no-preference) { .chip { transition: background .15s, border-color .15s; } }
+</style>
+<style>
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+.calls { margin: 0; padding: 10px 12px; font: .78rem/1.6 var(--f-mono); white-space: pre-wrap; background: var(--accent-soft); border-radius: 6px; color: var(--ink); }
+td.okc { color: var(--ok); font-family: var(--f-body); }
+td.ngc { color: var(--ng); font-weight: 600; font-family: var(--f-body); }
+tr.r-touch td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini { font: 500 .78rem/1 var(--f-body); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.mini[aria-pressed="true"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.files { grid-template-columns: 1fr; }
+.phase { font: 600 .7rem/1 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 100%; margin-top: 6px; }
+#inputBox:empty { display: none; }
+.file.nsp { border-color: var(--ok); border-style: solid; background: var(--surface); }
+.file.nsp h4 { color: var(--ok); }
+td.lbl { font-family: var(--f-body); font-weight: 600; }
+td.flag { font-family: var(--f-body); color: var(--pend); font-weight: 600; }
+tr.r-chg td { background: var(--pend-soft); }
+td.cell-chg { background: var(--pend-soft); font-weight: 600; box-shadow: inset 0 0 0 1px var(--pend); }
+tr.r-del td { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--ng); }
+th.pk { background: var(--accent); color: var(--surface); }
+.nul { color: var(--muted); font-style: italic; }
+.dn { color: var(--muted); font-size: .72rem; }
+.btnlike { display: inline-block; padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--surface); font: 600 .82rem/1.4 var(--f-body); }
+h3.grp { margin-top: 8px; color: var(--accent); }
+#callsBox { display: grid; gap: 12px; }
+.card.rpa { border-left: 4px solid var(--accent); }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Crossdock Master · staging per target · Period · RPA parent flow · full flow simulation · 23-Nov</span>
+    <h1>Full flow: from Add Part to AP POLE and GTOPAS</h1>
+    <p class="sub">Every step runs the rules of the proposal <b>Staging Header Order</b>: the save calls <code>SP_STG_WRITE</code> (insert, update or delete of the unsent row, OPERATION_TYPE), [Sync] calls
+      <code>SP_STG_SYNC</code> (0 → 1 only) and starts the RPA parent flow: with GTOPAS rows in the run, XD06 goes first and XD07 starts only when GTOPAS succeeded (scenario 1);
+      without them, XD07 at once (scenario 2); the Period Rollover runs XD06 only. XD07 uploads the files EXPORT_PRE, KANBAN, EXPORT_POST built by the views. AP POLE is simulated too: it keeps a row active until a newer
+      Effective Month / Year and checks every uploaded row (total Max Shipping Box (RCS) of the part ≤ Max Shipping Box Qty), so each upload shows whether it passes.</p>
+    <p class="sub">Dummy parts DUMMY-001 to DUMMY-007 (Add Part with Period Current or Next); users RSARI (D/S), DANGGRAINI (Procurement), XD05BATCH; destinations JAPAN 9722D10, KOREA 9715310, TAIWAN 9811110, USA 9600110, THAILAND 9655510 (dummy codes). Periods 202611 (Current at the start), 202612, 202701.
+      OPERATION_TYPE: 1 Max down, 2 Max up, 3 Max same, 4 never sent, 5 Kanban unchanged (only destinations).</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--pend-soft)"></i>SYNC_STATUS 0 to send</span>
+      <span><i class="sw" style="background:var(--ok-soft)"></i>1 sent</span>
+      <span><i class="sw" style="background:var(--bg)"></i><s>deleted in this step</s></span>
+      <span><i class="sw" style="background:var(--accent)"></i>row written or changed in this step (left edge)</span>
+      <span><i class="sw" style="background:var(--help)"></i>helper column</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Steps</h2>
+    <div class="chips" id="steps" role="group" aria-label="Simulation step"></div>
+    <div class="story" id="story"></div>
+    <div id="inputBox"></div>
+    <div id="callsBox"></div>
+    <div id="filesBox"></div>
+    <div class="grid2">
+      <div class="card"><div class="head"><h3>AP POLE after the step</h3><span class="pill p-none">value active per Effective Month</span></div><div class="tbl" id="apole"></div></div>
+      <div class="card"><div class="head"><h3>GTOPAS WVJA5204 after the step</h3><span class="pill p-none">part + destination, no period</span></div><div class="tbl" id="gtopas"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tables after the step</h2>
+    <p class="note">Every column of the table as in the UISS (XD01 – XD07). Blue header: column of the upload file / GTOPAS screen; yellow header: helper column of NSP; dark header: primary key.
+      Light row: SYNC_STATUS 0, green: 1, struck: row deleted in this step (back to the value sent, or header without Export row). Left edge: written or changed in this step.</p>
+    <div class="tabs" role="group" aria-label="Rows shown">
+      <button class="mini" type="button" id="f-all" aria-pressed="true">All rows</button>
+      <button class="mini" type="button" id="f-step" aria-pressed="false">Rows of this step</button>
+      <button class="mini" type="button" id="f-open" aria-pressed="false">Staging status 0 only</button>
+    </div>
+    <h3 class="grp">NSP master (XD01 / XD02 / XD03 / XD05)</h3>
+    <div class="card"><div class="head"><h3>TB_M_PART_CANDIDATE</h3><span class="pill p-none">Kanban Crossdock Master · PK PART_NO + PERIOD</span></div><div class="tbl" id="tm"></div></div>
+    <div class="card"><div class="head"><h3>TB_M_PART_CANDIDATE_DEST</h3><span class="pill p-none">Export Crossdock Master · PK PART_NO + PERIOD + DEST_CODE + ORDER_TYPE</span></div><div class="tbl" id="td"></div></div>
+    <div class="card"><div class="head"><h3>TB_H_PART_CANDIDATE</h3><span class="pill p-none">history of every change</span></div><div class="tbl" id="th2"></div></div>
+    <h3 class="grp">Staging (SP_STG_WRITE / SP_STG_SYNC)</h3>
+    <div class="card"><div class="head"><h3>TB_H_STG_APPOLE_KANBAN</h3><span class="pill p-none">LLM9Q910</span></div><div class="tbl" id="tk"></div></div>
+    <div class="card"><div class="head"><h3>TB_H_STG_APPOLE_EXPORT</h3><span class="pill p-none">LLM9Q880</span></div><div class="tbl" id="te"></div></div>
+    <div class="card"><div class="head"><h3>TB_H_STG_GTOPAS</h3><span class="pill p-none">WVJA5204</span></div><div class="tbl" id="tg"></div></div>
+  </section>
+
+  <section>
+    <h2>What the run shows</h2>
+    <ol class="q" id="learn"></ol>
+  </section>
+
+  <section>
+    <h2>Legend: OPERATION_TYPE</h2>
+    <p class="note">Column of the Kanban staging row, the header of the part: every part + period with an unsent Export row also has one unsent Kanban row. <code>SP_STG_WRITE</code> sets 1 to 4 at the Kanban save by comparing the new Max with the last Max sent to AP POLE for the part:
+      the same period, else the latest earlier period (AP POLE keeps it active until a newer Effective Month / Year). An Export save without a Kanban change writes the header with 5. The view reads it only for the header sent in the same run as the Export rows of the part.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Code</th><th>Meaning</th><th>Upload order of the part</th><th>In this simulation</th></tr></thead>
+      <tbody>
+        <tr><td><b>1</b></td><td class="t">Max down</td><td class="t"><b>EXPORT_PRE → KANBAN</b>: the destinations come down before the Max</td><td class="t">10-Nov DUMMY-002 Max 28 → 20; 27-Nov DUMMY-001 Max 30 → 26 (against 202611)</td></tr>
+        <tr><td><b>2</b></td><td class="t">Max up</td><td class="t">KANBAN → EXPORT_POST: the Max goes up before the destinations</td><td class="t">27-Nov DUMMY-004 Max 20 → 24; 03-Dec DUMMY-003 Max 14 → 18</td></tr>
+        <tr><td><b>3</b></td><td class="t">Max same: only Pcs/Case changed, or a new period with the same Max</td><td class="t">KANBAN → EXPORT_POST</td><td class="t">27-Nov DUMMY-002 and DUMMY-003 (202612); 10-Dec DUMMY-002 Pcs/Case 12 → 15; 27-Dec the parts already sent (202701)</td></tr>
+        <tr><td><b>4</b></td><td class="t">Never sent: no Max of the part in AP POLE yet</td><td class="t">KANBAN → EXPORT_POST</td><td class="t">10-Nov DUMMY-004 Candidate → Active (screen); 27-Dec DUMMY-006 Candidate → Active (XD05); K1 to K3 at the start</td></tr>
+        <tr><td><b>5</b></td><td class="t">Kanban unchanged, only the destinations changed. Header row with the current Kanban values, written by the Export save; not uploaded</td><td class="t"><b>EXPORT_POST only</b>, the header is not in the KANBAN file</td><td class="t">05-Nov DUMMY-001; 10-Nov 09:30 DUMMY-002 (updated at 10:00 into code 1); 03-Dec DUMMY-001 and DUMMY-004 (ACTION KEEP)</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Code 1 puts the destinations before the Kanban file, code 5 leaves the part out of the Kanban file; 2, 3 and 4 upload the same way and are kept apart for the screen and the audit. Inside every Export file the rows of a part go down or DELETE (ROW_ORDER 1) before up or ADD (2).</p>
+  </section>
+</div>
+
+<script>

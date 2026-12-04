@@ -1,0 +1,226 @@
+<title>RPA Sync Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* Light mode only (white, light blue, dark blue). Layout: one reading column; the three staging tables side by side in definition, then a step timeline driving the three table states. Yellow header = helper column (not in the upload template / GTOPAS screen). */
+:root {
+  --bg: #ffffff; --surface: #ffffff; --ink: #0f2540; --muted: #4f6580; --line: #c9dcef;
+  --accent: #123a6b; --accent-soft: #e6f0fb; --grid: #d6e4f2; --th: #dcebfa; --th-ink: #123a6b;
+  --help: #fff1c2; --help-ink: #6b4e00;
+  --pend: #9a6400; --pend-soft: #fff1d6; --ok: #2c7a3f; --ok-soft: #e1f2e5; --ng: #b23b2e; --ng-soft: #fbe3df;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); }
+.wrap { max-width: 1680px; margin: 0 auto; padding-block: 24px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: .01em; }
+h1 { font-size: 2rem; line-height: 1.15; } h2 { font-size: 1.4rem; } h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 78ch; }
+.eyebrow { font: 600 .72rem/1 var(--f-body); text-transform: uppercase; letter-spacing: .09em; color: var(--accent); }
+.sub { color: var(--muted); }
+section { display: grid; gap: 14px; min-width: 0; }
+header { display: grid; gap: 10px; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; min-width: 0; align-content: start; }
+.card .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 9px; border-bottom: 1px solid var(--grid); border-right: 1px solid var(--grid); text-align: left; white-space: nowrap; vertical-align: top; }
+th:last-child, td:last-child { border-right: 0; }
+th { font: 600 .7rem/1.3 var(--f-body); text-transform: uppercase; letter-spacing: .05em; color: var(--th-ink); background: var(--th); border-bottom: 1px solid var(--line); }
+th.h { background: var(--help); color: var(--help-ink); }
+td { font-family: var(--f-mono); font-size: .8rem; }
+td.t { white-space: normal; font-family: var(--f-body); min-width: 200px; }
+td.n { text-align: right; }
+tr:last-child td { border-bottom: 0; }
+tr.r-new td { background: var(--pend-soft); }
+tr.r-sent td { background: var(--ok-soft); }
+tr.r-sup td { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+tr.r-hide { display: none; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font: 600 .72rem/1.5 var(--f-body); }
+.p-add { background: var(--accent-soft); color: var(--accent); } .p-edit { background: var(--pend-soft); color: var(--pend); }
+.p-del { background: var(--ng); color: var(--surface); } .p-ok { background: var(--ok-soft); color: var(--ok); }
+.p-none { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 .82rem/1.25 var(--f-body); padding: 8px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; }
+.chip b { font-family: var(--f-mono); font-weight: 500; font-size: .76rem; color: var(--muted); display: block; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.chip[aria-pressed="true"] b { color: var(--accent-soft); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.story { border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 0 6px 6px 0; background: var(--accent-soft); display: grid; gap: 6px; }
+.note { font-size: .86rem; color: var(--muted); max-width: 84ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--muted); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
+ol.q { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; max-width: 90ch; }
+.files { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .files { grid-template-columns: 1fr; } }
+.file { border: 1px dashed var(--accent); border-radius: 6px; padding: 10px; display: grid; gap: 6px; min-width: 0; }
+.file h4 { margin: 0; font: 600 .85rem/1.3 var(--f-body); color: var(--accent); }
+.cmp td.t { min-width: 260px; }
+@media (prefers-reduced-motion: no-preference) { .chip { transition: background .15s, border-color .15s; } }
+</style>
+<style>
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+.scn { border-left: 4px solid var(--accent); }
+.scn.s2 { border-left-color: var(--ok); }
+.mer { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; }
+pre.mermaid { margin: 0; background: transparent; }
+.tree { margin: 0; padding: 12px 14px; font: .8rem/1.6 var(--f-mono); white-space: pre; background: var(--accent-soft); border-radius: 6px; color: var(--ink); overflow-x: auto; }
+td.okc { color: var(--ok); font-family: var(--f-body); font-weight: 600; }
+td.ngc { color: var(--ng); font-family: var(--f-body); font-weight: 600; }
+
+.calls { margin: 0; padding: 10px 12px; font: .78rem/1.6 var(--f-mono); white-space: pre-wrap; background: var(--accent-soft); border-radius: 6px; color: var(--ink); }
+tr.r-touch td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini { font: 500 .78rem/1 var(--f-body); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.mini[aria-pressed="true"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.phase { font: 600 .7rem/1 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 100%; margin-top: 6px; }
+.card.rpa { border-left: 4px solid var(--accent); }
+#callsBox { display: grid; gap: 12px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Crossdock Master · XD06 GTOPAS and XD07 AP POLE · RPA flow and process simulation · 23-Nov</span>
+    <h1>RPA sync flow: GTOPAS first when the part list changes</h1>
+    <p class="sub">One parent flow per run ([Sync], [Re-send last Sync] or the Period Rollover). When the run changes which part + destination is crossdock in GTOPAS, the GTOPAS robot runs first and AP POLE starts only when GTOPAS succeeded.
+      When the run changes only quantities or destinations that GTOPAS does not hold, the AP POLE robot starts at once.</p>
+  </header>
+
+  <section>
+    <h2>Two scenarios</h2>
+    <div class="grid2">
+      <div class="card scn">
+        <div class="head"><h3>Scenario 1 · GTOPAS → AP POLE</h3><span class="pill p-add">run has GTOPAS rows</span></div>
+        <p class="note">The part list of GTOPAS changes: a newly registered part becomes Active (Add), an Active part becomes Inactive (Delete), and a destination added or removed for a part (Add / Delete).</p>
+        <ol class="q">
+          <li>XD06 adds / deletes the part + destination rows on GTOPAS WVJA5204.</li>
+          <li>GTOPAS succeeded → XD07 uploads EXPORT_PRE → KANBAN → EXPORT_POST to AP POLE.</li>
+          <li><b>GTOPAS failed → AP POLE stops</b>: XD07 does not start, the whole run waits for [Re-send last Sync].</li>
+        </ol>
+      </div>
+      <div class="card scn s2">
+        <div class="head"><h3>Scenario 2 · AP POLE only</h3><span class="pill p-ok">run has no GTOPAS row</span></div>
+        <p class="note">Only values that live in AP POLE change: Max Case/Day, Pcs/Case, Case/Day of a destination, an order type change of a destination that stays (** → C).</p>
+        <ol class="q">
+          <li>XD06 is skipped (nothing to change in GTOPAS).</li>
+          <li>XD07 uploads EXPORT_PRE → KANBAN → EXPORT_POST at once.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="note">The parent decides with one query: <code>SELECT COUNT(*) FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = :sync_dt</code>. More than 0 → scenario 1, 0 → scenario 2.
+      The staging already writes a GTOPAS row only when a destination appears or disappears for a part, so the count is exactly "the part list of GTOPAS changes".</p>
+  </section>
+
+  <section>
+    <h2>Flow</h2>
+    <div class="mer"><pre class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#e6f0fb', 'primaryBorderColor': '#123a6b', 'primaryTextColor': '#0f2540', 'lineColor': '#4f6580', 'fontFamily': 'IBM Plex Sans, Arial, sans-serif', 'fontSize': '13px'}}}%%
+flowchart TD
+  T0["NSP: [Sync] / [Re-send last Sync] / Period Rollover<br/>staging rows 0 → 1 with SYNC_DT (SP_STG_SYNC)"] --> P0["Parent cloud flow starts<br/>input SYNC_DT, RUN_TYPE"]
+  P0 --> Q0{"RUN_TYPE = ROLLOVER?"}
+  Q0 -- yes --> G0["Child desktop flow XD06<br/>GTOPAS rows of the new Current period"] --> M0["E-mail: GTOPAS result"]
+  Q0 -- no --> Q1{"GTOPAS rows in the run?<br/>COUNT(*) V_GTOPAS_CROSSDOCK<br/>WHERE SYNC_DT = :sync_dt"}
+  Q1 -- "yes: scenario 1" --> G1["Child desktop flow XD06<br/>Add / Delete on WVJA5204<br/>(every row, failed rows listed)"]
+  G1 --> Q2{"GTOPAS all rows OK?"}
+  Q2 -- no --> X1["AP POLE stops: XD07 not started"] --> M1["E-mail FAILED:<br/>GTOPAS rows failed, AP POLE not sent<br/>→ D/S: [Re-send last Sync]"]
+  Q2 -- yes --> A1
+  Q1 -- "no: scenario 2" --> A1["Read the views for SYNC_DT<br/>V_APPOLE_UPLOAD_EXPORT / _KANBAN"]
+  A1 --> A2["Child desktop flow XD07<br/>1 EXPORT_PRE → 2 KANBAN → 3 EXPORT_POST<br/>(stop at the first rejected row)"]
+  A2 --> Q3{"AP POLE all files OK?"}
+  Q3 -- yes --> M2["E-mail SUCCESS:<br/>GTOPAS (if any) + AP POLE files"]
+  Q3 -- no --> M3["E-mail FAILED:<br/>file and row rejected, files not sent<br/>→ D/S: [Re-send last Sync]"]
+    </pre></div>
+    <p class="note">Empty files are not made: XD07 skips EXPORT_PRE or KANBAN when the view returns no row for them. [Re-send last Sync] runs the same flow with the same SYNC_DT.</p>
+  </section>
+
+  <section>
+    <h2>Power Automate structure</h2>
+    <pre class="tree">CDX_SYNC_PARENT (cloud flow, in one Solution)
+ │  trigger: started by NSP with SYNC_DT, RUN_TYPE (SYNC / RESEND / ROLLOVER)
+ ├─ SQL (read-only user): COUNT V_GTOPAS_CROSSDOCK rows of SYNC_DT → scenario 1 or 2
+ ├─ [scenario 1 or ROLLOVER] Run desktop flow CDX_XD06_GTOPAS
+ │     input : SYNC_DT         output: STATUS (SUCCESS / FAILED), FAILED_ROWS
+ │     subflows: Login → for each V_GTOPAS_CROSSDOCK row of SYNC_DT: Add or Delete (MT = DEL) → Logout
+ │     a row already in the wanted state (Add of an existing row, Delete of a missing row) = OK
+ ├─ Condition: STATUS = FAILED → send e-mail, Terminate (AP POLE not started)
+ ├─ [not ROLLOVER] Run desktop flow CDX_XD07_APPOLE
+ │     input : SYNC_DT         output: STATUS, FILE, ROW, MESSAGE
+ │     subflows: Read views → Build file from the stored template (LLM9Q880 / LLM9Q910)
+ │               → Upload 1 EXPORT_PRE → Upload 2 KANBAN → Upload 3 EXPORT_POST → Logout
+ │     stop at the first file AP POLE rejects (the next files depend on it)
+ └─ Send e-mail (one per run): SYNC_DT, scenario, GTOPAS result, AP POLE result per file</pre>
+    <p class="note">The robots write nothing back to NSP; the result is the e-mail. Child cloud flows need the same Solution; desktop flows called from a cloud flow need the premium / unattended licence of the tenant (to check with the Power Platform admin).</p>
+  </section>
+
+  <section>
+    <h2>When something fails</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Case</th><th>GTOPAS (XD06)</th><th>AP POLE (XD07)</th><th>E-mail</th><th>D/S does</th></tr></thead>
+      <tbody>
+        <tr><td class="t">Scenario 1, GTOPAS fails on a row</td><td class="t">The other rows are still done; failed rows listed</td><td class="ngc">Not started</td><td class="t">FAILED: GTOPAS rows, AP POLE not sent</td><td class="t">[Re-send last Sync]: GTOPAS again (rows done before are OK again), then AP POLE</td></tr>
+        <tr><td class="t">Scenario 1, GTOPAS OK, AP POLE rejects a row</td><td class="okc">Done</td><td class="t">Stops at that row; next files not sent</td><td class="t">FAILED: file + row + message</td><td class="t">Fix if needed, [Re-send last Sync]: GTOPAS again (no change), AP POLE again</td></tr>
+        <tr><td class="t">Scenario 2, AP POLE rejects a row</td><td class="t">Skipped</td><td class="t">Stops at that row</td><td class="t">FAILED: file + row + message</td><td class="t">[Re-send last Sync]</td></tr>
+        <tr><td class="t">Period Rollover, GTOPAS fails</td><td class="t">Failed rows listed</td><td class="t">Not part of the rollover</td><td class="t">FAILED: GTOPAS rows</td><td class="t">Re-send the rollover run</td></tr>
+        <tr><td class="t">Robot or PC down before the start</td><td class="t">Not started</td><td class="t">Not started</td><td class="t">Flow error from Power Automate</td><td class="t">[Re-send last Sync]</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Re-send is safe because both robots set values: AP POLE takes the same values again; GTOPAS treats "already there" and "already gone" as OK. A new [Sync] after a FAILED e-mail is held back by the rule "re-send first", so the last sent values stay the values of AP POLE.</p>
+  </section>
+
+  <section>
+    <h2>Process simulation: from the save to the robots</h2>
+    <p class="sub">One story from Add Part to the Period Rollover. Each step is one action of Procurement, the D/S team or a batch; the page runs the rules of
+      <code>SP_STG_WRITE</code>, <code>SP_STG_SYNC</code>, the views, the parent flow and both targets, and shows the tables after the step.
+      Dummy parts DUMMY-001 to DUMMY-007; destinations JAPAN 9722D10, KOREA 9715310, TAIWAN 9811110, USA 9600110, THAILAND 9655510 (dummy codes).</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--pend-soft)"></i>SYNC_STATUS 0 to send</span>
+      <span><i class="sw" style="background:var(--ok-soft)"></i>1 sent</span>
+      <span><i class="sw" style="background:var(--bg)"></i><s>deleted in this step</s></span>
+      <span><i class="sw" style="background:var(--accent)"></i>row written or changed in this step (left edge)</span>
+      <span><i class="sw" style="background:var(--help)"></i>helper column</span>
+    </div>
+    <p class="note">OPERATION_TYPE: 1 Max down (Export rows in EXPORT_PRE before KANBAN) · 2 Max up · 3 Max same · 4 never sent · 5 only the destinations changed (header, not uploaded; Export rows in EXPORT_POST).</p>
+    <div class="chips" id="steps" role="group" aria-label="Simulation step"></div>
+    <div class="story" id="story"></div>
+    <div id="callsBox"></div>
+    <div id="filesBox"></div>
+    <div class="grid2">
+      <div class="card"><div class="head"><h3>NSP master after the step</h3><span class="pill p-none">TB_M_PART_CANDIDATE + _DEST</span></div><div class="tbl" id="master"></div></div>
+      <div class="card"><div class="head"><h3>AP POLE after the step</h3><span class="pill p-none">value active per Effective Month</span></div><div class="tbl" id="apole"></div>
+        <div class="head"><h3>GTOPAS WVJA5204</h3><span class="pill p-none">part + destination, no period</span></div><div class="tbl" id="gtopas"></div></div>
+    </div>
+    <h3>Staging tables after the step</h3>
+    <div class="tabs" role="group" aria-label="Rows shown">
+      <button class="mini" type="button" id="f-all" aria-pressed="true">All rows</button>
+      <button class="mini" type="button" id="f-step" aria-pressed="false">Rows of this step</button>
+      <button class="mini" type="button" id="f-open" aria-pressed="false">Status 0 only</button>
+    </div>
+    <div class="card"><div class="head"><h3>TB_H_STG_APPOLE_KANBAN</h3><span class="pill p-none">LLM9Q910</span></div><div class="tbl" id="tk"></div></div>
+    <div class="card"><div class="head"><h3>TB_H_STG_APPOLE_EXPORT</h3><span class="pill p-none">LLM9Q880</span></div><div class="tbl" id="te"></div></div>
+    <div class="card"><div class="head"><h3>TB_H_STG_GTOPAS</h3><span class="pill p-none">WVJA5204</span></div><div class="tbl" id="tg"></div></div>
+    <h3>What the run shows</h3>
+    <ol class="q" id="learn"></ol>
+  </section>
+
+  <section>
+    <h2>To decide</h2>
+    <ol class="q">
+      <li><b>Destination added / removed for an Active part</b> (not a status change) also changes GTOPAS. This page puts it in scenario 1 (GTOPAS first). OK?</li>
+      <li><b>Next period.</b> GTOPAS has no period: the GTOPAS rows of the Next period go at the Period Rollover, while AP POLE gets the Next period at the [Sync] after day D. So for a new period AP POLE goes before GTOPAS (scenario 2 on 28-Nov in the simulation). If GTOPAS fails at the rollover, AP POLE of that period is already sent. Accept (AP POLE Next is a future month until day 1), or hold?</li>
+      <li><b>Stop the whole run</b> when GTOPAS fails (this page), or stop only the AP POLE rows of the parts whose GTOPAS row failed and send the others?</li>
+      <li>How NSP starts the parent flow: an HTTP call from [Sync], or a run table the flow watches.</li>
+    </ol>
+  </section>
+</div>
+<script>

@@ -294,6 +294,8 @@ OPERATION_TYPE: **1** Max turun, **2** Max naik, **3** Max sama, **4** belum per
 
 ## 7. Cara build dokumen
 
+Ringkasan untuk melanjutkan di akun lain (lokasi file, cara build, keputusan, open point): `HANDOVER.md`.
+
 ```
 bash deliverables/function_list_v2/build_all_v2.sh            # semua UISS v2 + prepare_code
 python3 deliverables/function_list_v2/specs/merge_xd01_hand.py # XD01 hand-tidied workbook
