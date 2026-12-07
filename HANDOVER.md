@@ -1,6 +1,6 @@
 # Handover: Crossdock (NSP) documents and prototype
 
-Status on 4-Dec-2026, for continuing the work in another Claude account. Everything needed is in this repository; the chat
+Status on 4-Dec-2026 (latest updates up to 7-Dec: see `MIGRATION.md`), for continuing the work in another Claude account. Everything needed is in this repository; the chat
 history and the claude.ai artifacts of the old account do not move. Read this file, `history.md` (project history and
 decisions, Indonesian) and `prepare_code/README.md` first.
 
