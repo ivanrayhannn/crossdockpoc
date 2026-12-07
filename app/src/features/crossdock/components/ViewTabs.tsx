@@ -1,14 +1,13 @@
 import type { TabView } from '../../../types';
 
 const LABEL: Record<TabView, string> = {
-  part: 'Kanban Crossdock Master',
-  dest: 'Export Crossdock Master',
+  part: 'Cross Dock Kanban Part Master',
+  dest: 'Export Customer Cross Dock Master',
 };
 
-/** Each account opens exactly one sub-menu (Procurement: Kanban Crossdock Master, D/S: Export Crossdock Master),
- * so the tab is a wayfinding label only. */
-export function ViewTabs({ view }: { view: TabView }) {
-  const tabs: TabView[] = [view];
+/** The two tabs of the screen (Gen_Desc): Part List and Mapping Destination, always both visible. */
+export function ViewTabs({ view, onSelect }: { view: TabView; onSelect: (v: TabView) => void }) {
+  const tabs: TabView[] = ['part', 'dest'];
   return (
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, padding: '18px 0 0', borderBottom: '1px solid var(--color-divider)', margin: '0 28px' }}>
       {tabs.map((t) => {
@@ -16,8 +15,9 @@ export function ViewTabs({ view }: { view: TabView }) {
         return (
           <button
             key={t}
-                        style={{
-              cursor: 'default',
+            onClick={() => onSelect(t)}
+            style={{
+              cursor: 'pointer',
               border: 0,
               background: 'transparent',
               fontFamily: 'var(--font-body)',

@@ -1,64 +1,45 @@
-import type { HistoryEvent, Part } from '../types';
+import { addHistRows, editHistRows } from '../features/crossdock/history';
+import { num, roundUp } from '../lib/format';
+import { PART_STATUS, SYNC_STATUS, type DestRow, type HistRow, type Part, type PartStatus, type SyncStatus, type SystemRow } from '../types';
 
-export const DESTS = ['Japan', 'Taiwan', 'Korea'];
-
-export const DOTS: Record<string, string> = {
-  Japan: 'var(--color-accent)',
-  Taiwan: 'var(--color-accent-2-500)',
-  Korea: 'var(--color-neutral-500)',
-};
-
-export const DCODE: Record<string, string> = {
-  // 7-digit destination code = grouping buyer code + PD code (TB_M_H0125_DESTINATION.DESTINATION_CD).
-  Japan: '9722D10',
-  Taiwan: '9811110',
-  Korea: '9715310',
-};
-
-/** Master destination catalog — populates the destination dropdown when
- * adding a row in "Export Crossdock Master" (Add destination). */
-/** Order types of the Export Crossdock Master (system master). Empty = '**'. */
-export const ORDER_TYPES = ['**', 'C', '9', 'V'];
-export const MASTER_DESTS: { code: string; name: string }[] = DESTS.map((name) => ({ code: DCODE[name], name }));
-
-export const CUR_PER = 'Sep 2026';
-/** Next period (M+1): Add Part can register a part into it (view only until it becomes the ongoing period). */
-export const NEXT_PER = 'Oct 2026';
-
-/** Periods available in the simulated data, oldest first — drives the
- * "Period" filter on the Export Crossdock Master sub-screen. */
-export const PERIODS = ['Aug 2026', 'Sep 2026'];
-
-const EDITORS = ['A. Wibowo', 'R. Pratama', 'S. Hartono', 'D. Anggraini', 'L. Kusuma', 'M. Santoso', 'F. Rahman', 'N. Puspita'];
-
-/** Dummy master-part catalog for the "Add part" Part No dropdown — Part
- * Name auto-fills from whichever entry is picked. */
-export const MASTER_PARTS: { no: string; name: string }[] = [
-  { no: 'PART-M01', name: 'Bracket Mounting M01' },
-  { no: 'PART-M02', name: 'Gasket Seal M02' },
-  { no: 'PART-M03', name: 'Sensor Housing M03' },
-  { no: 'PART-M04', name: 'Bearing Assembly M04' },
-  { no: 'PART-M05', name: 'Valve Body M05' },
-  { no: 'PART-M06', name: 'Hose Connector M06' },
-  { no: 'PART-M07', name: 'Relay Switch M07' },
-  { no: 'PART-M08', name: 'Spring Coil M08' },
-  { no: 'PART-M09', name: 'Cover Plate M09' },
-  { no: 'PART-M10', name: 'Filter Cartridge M10' },
-  { no: 'PART-M11', name: 'Clamp Ring M11' },
-  { no: 'PART-M12', name: 'Nozzle Tip M12' },
-  { no: 'PART-M13', name: 'Panel Frame M13' },
-  { no: 'PART-M14', name: 'Pump Rotor M14' },
-  { no: 'PART-M15', name: 'Mount Base M15' },
+/** TB_M_SYSTEM rows used by the screen (XD01 / TB_M_SYSTEM). */
+export const SYSTEM: { SYSTEM_TYPE: string; SYSTEM_CD: string; SYSTEM_VALUE: string }[] = [
+  ...PART_STATUS.map((r) => ({ SYSTEM_TYPE: 'XDOCK_PART_STATUS', SYSTEM_CD: r.cd, SYSTEM_VALUE: r.value })),
+  ...SYNC_STATUS.map((r) => ({ SYSTEM_TYPE: 'XDOCK_SYNC_STATUS', SYSTEM_CD: r.cd, SYSTEM_VALUE: r.value })),
+  { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '9' },
+  { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '3' },
+  { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '**' },
 ];
 
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** ORDER_TYPE values (TB_M_SYSTEM XDOCK_ORDER_TYPE). Default '**'. */
+export const ORDER_TYPES = ['**', '9', '3'] as const;
+export const ORDER_TYPE_ROWS: SystemRow[] = ORDER_TYPES.map((v) => ({ cd: v, value: v }));
 
-function fmtDate(d: Date): string {
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}-${MON[d.getMonth()]}-${d.getFullYear()} ${hh}:${mi}`;
+/** Periods of the simulated data (YYYYMM): N = 202609, N+1 = 202610, past = 202608. */
+export const CUR_PER = '202609';
+export const NEXT_PER = '202610';
+export const PAST_PER = '202608';
+export const PERIODS = [PAST_PER, CUR_PER, NEXT_PER];
+
+/** TB_M_H0125_DESTINATION (replicated from GTOPAS): DESTINATION_CD varchar(7) PK, DESTINATION_NAME_ENG varchar(50). */
+export const DESTINATION_MASTER: { DESTINATION_CD: string; DESTINATION_NAME_ENG: string }[] = [
+  { DESTINATION_CD: '9722D10', DESTINATION_NAME_ENG: 'TOYOTA MOTOR CORPORATION MOTOMACHI PLANT' },
+  { DESTINATION_CD: '9811110', DESTINATION_NAME_ENG: 'KUOZUI MOTORS LTD. (TAIWAN)' },
+  { DESTINATION_CD: '9715310', DESTINATION_NAME_ENG: 'TOYOTA MOTOR KOREA CO., LTD.' },
+  { DESTINATION_CD: '9718264', DESTINATION_NAME_ENG: 'TOYOTA MOTOR ASIA (SINGAPORE) PTE.LTD.' },
+  { DESTINATION_CD: '9716110', DESTINATION_NAME_ENG: 'TOYOTA MOTOR THAILAND CO., LTD.' },
+  { DESTINATION_CD: '9724310', DESTINATION_NAME_ENG: 'TOYOTA MOTOR PHILIPPINES CORPORATION' },
+];
+const DEST_CODES = DESTINATION_MASTER.map((d) => d.DESTINATION_CD);
+
+/** DESTINATION_NAME_ENG of a code; '' when the code is not in the master. */
+export function destName(cd: string): string {
+  return DESTINATION_MASTER.find((d) => d.DESTINATION_CD === cd)?.DESTINATION_NAME_ENG ?? '';
 }
+
+const EDITORS = ['Ali. R', 'A. Wibowo', 'R. Pratama', 'S. Hartono', 'D. Anggraini', 'L. Kusuma', 'M. Santoso', 'F. Rahman'];
+/** User of the DAD calculation batch (XD05) on CHANGED_BY / history rows. */
+export const BATCH_USER = 'MAD.CALC';
 
 /** Small deterministic PRNG so the simulated dataset is stable across reloads. */
 function mulberry32(seed: number) {
@@ -72,19 +53,13 @@ function mulberry32(seed: number) {
   };
 }
 
-function hashStr(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
-  return h >>> 0;
-}
-
 function makeRng(seed: number) {
   const rnd = mulberry32(seed);
   return {
     int(min: number, max: number) {
       return Math.floor(rnd() * (max - min + 1)) + min;
     },
-    pick<T>(arr: T[]): T {
+    pick<T>(arr: readonly T[]): T {
       return arr[Math.floor(rnd() * arr.length)];
     },
     chance(p: number) {
@@ -93,124 +68,244 @@ function makeRng(seed: number) {
   };
 }
 
-export const MONTHS = ['Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug'];
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 'YYYY-MM-DD HH:mm' of a local date. */
+function fmtDate(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/* ---------------------------------------------------------------- TB_M_PART_MASTER */
+
+export interface MasterPart {
+  PART_NO: string;
+  PART_NAME: string;
+  VALID_FROM: string;
+  VALID_TO: string;
+}
+
+const NAME_A = ['BRACKET', 'GASKET', 'SENSOR', 'BEARING', 'VALVE', 'HOSE', 'RELAY', 'SPRING', 'COVER', 'FILTER', 'CLAMP', 'NOZZLE', 'PANEL', 'PUMP', 'MOUNT'];
+const NAME_B = ['SUB-ASSY', 'ASSY', 'KIT', 'SET', 'SA'];
+const NAME_C = ['ENGINE MOUNTING RH', 'WATER BY-PASS', 'FR DOOR GLASS', 'REAR AXLE LH', 'FUEL INJECTOR', 'AIR CLEANER', 'STARTER', 'DISC BRAKE FR', 'RADIATOR UPPER', 'OIL COOLER'];
+
+/** Hand-written master parts (UISS mock-up part numbers, DS_Part_List E22-F26) + the bulk PART-009..PART-050 +
+ * parts that are not candidates yet (one expired, so the VALID_FROM / VALID_TO filter has an effect). */
+function buildPartMaster(): MasterPart[] {
+  const valid = { VALID_FROM: '2024-01-01', VALID_TO: '9999-12-31' };
+  const named: [string, string][] = [
+    ['04000081B0', 'SETFUEL PUMP SA GASKET CLAMP'],
+    ['04009111B0', 'COMPUTER ASSY AIR BAG SET'],
+    ['04003082BZ', 'MOUNTING DISC BRAKE 1 CYLINDER RH KIT'],
+    ['04003064BZ', 'WEATHERSTRIP KIT FR DOOR GLASS'],
+    ['04111B1A00', 'GASKET KIT ENGINE OVERHAUL'],
+    ['0400111AB0', 'BRACKET SUB-ASSY ENGINE MOUNTING RH'],
+    ['0400207CB0', 'HOSE ASSY WATER BY-PASS'],
+    ['0400312DB0', 'SENSOR ASSY OXYGEN'],
+    ['0400415EB0', 'BEARING ASSY FRONT WHEEL HUB'],
+    ['0400519FB0', 'VALVE ASSY FUEL INJECTOR'],
+    ['0400622GB0', 'RELAY ASSY STARTER'],
+    ['0400738HB0', 'PUMP ASSY WATER'],
+    // not candidates yet: listed by the Add form
+    ['0400801JB0', 'FILTER SUB-ASSY FUEL'],
+    ['0400902KB0', 'COVER SUB-ASSY TIMING CHAIN'],
+    ['0401003LB0', 'CLAMP HOSE RADIATOR UPPER'],
+    ['0401104MB0', 'NOZZLE ASSY WASHER FR'],
+    ['0401205NB0', 'PANEL SUB-ASSY QUARTER WHEEL HOUSE RH'],
+    ['0401306PB0', 'SPRING COIL FR SUSPENSION'],
+    ['0401407QB0', 'MOUNT ASSY TRANSMISSION'],
+    ['0401508RB0', 'BEARING SUB-ASSY CRANKSHAFT'],
+    ['0401609SB0', 'CABLE ASSY PARKING BRAKE NO.2'],
+    ['0401710TB0', 'LAMP ASSY FOG RH'],
+  ];
+  const out: MasterPart[] = named.map(([PART_NO, PART_NAME]) => ({ PART_NO, PART_NAME, ...valid }));
+  // 0401710TB0 is no longer valid: not listed by the Part No dropdowns.
+  out[out.length - 1].VALID_TO = '2026-06-30';
+  const rng = makeRng(20260101);
+  for (let i = 9; i <= 50; i++) {
+    const id = String(i).padStart(3, '0');
+    out.push({ PART_NO: `PART-${id}`, PART_NAME: `${rng.pick(NAME_A)} ${rng.pick(NAME_B)} ${rng.pick(NAME_C)}`, ...valid });
+  }
+  return out;
+}
+
+export const PART_MASTER: MasterPart[] = buildPartMaster();
+
+/** Part No / Part Name of the master; '' when unknown. */
+export function masterName(partNo: string): string {
+  return PART_MASTER.find((m) => m.PART_NO === partNo)?.PART_NAME ?? '';
+}
+
+/** DISTINCT PART_NO FROM TB_M_PART_MASTER WHERE GETDATE() BETWEEN VALID_FROM AND VALID_TO (Item_Desc BZ11). */
+export function validMasterParts(today: Date = new Date()): MasterPart[] {
+  const d = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  return PART_MASTER.filter((m) => m.VALID_FROM <= d && d <= m.VALID_TO);
+}
+
+/* ---------------------------------------------------------------- TB_M_PART_CANDIDATE seed */
+
+interface SeedDest {
+  destCode: string;
+  orderType?: string;
+  caseDay: number;
+  changedBy?: string;
+  changedDt?: string;
+}
 
 interface SeedPart {
   p: string;
-  n: string;
+  per: string;
+  minMad: number;
   pc: number;
   mc: number;
-  st: 'Candidate' | 'Active' | 'Inactive';
-  cat: 'Crossdock' | 'Non-Crossdock';
-  mad: number[];
-  minMad: number;
-  by: string;
-  dt: string;
-  dests: { d: string; al: number; st: 'Active' | 'Inactive'; ot?: string }[];
-  per: string;
-  syncStatus: 0 | 1 | 2;
+  st: PartStatus;
+  syncStatus: SyncStatus;
+  syncDt?: string | null;
+  syncMessage?: string | null;
+  lastSource?: 'SCREEN' | 'UPLOAD';
+  lastUploadId?: number | null;
+  calcDt?: string | null;
+  createdBy: string;
+  createdDt: string;
+  changedBy?: string | null;
+  changedDt?: string | null;
+  dests: SeedDest[];
 }
 
+/** Last DAD calculation (XD05) per period. */
+const CALC_DT: Record<string, string | null> = { [PAST_PER]: '2026-08-01 02:00', [CUR_PER]: '2026-09-01 02:00', [NEXT_PER]: null };
+/** Last [Sync] per sync status (the robots answered on the 28th; Waiting rows were sent on the 30th). */
+const SYNC_DT: Record<SyncStatus, string | null> = { '0': null, '1': '2026-09-30 08:40', '2': '2026-09-28 10:15', '3': '2026-09-28 10:15' };
+const SYNC_DT_PAST: Record<SyncStatus, string | null> = { '0': null, '1': '2026-08-30 08:40', '2': '2026-08-28 10:05', '3': '2026-08-28 10:05' };
+
 const SEED: SeedPart[] = [
+  // ---- N = 202609: every part status and every sync status
   {
-    p: 'PART-A', n: 'Dummy Part A', pc: 60, mc: 24, st: 'Active', cat: 'Crossdock',
-    mad: [1180, 1240, 1310, 1290, 1420, 1380], minMad: 800, by: 'A. Wibowo', dt: '05-Aug-2026 09:12',
-    dests: [{ d: 'Japan', al: 8, st: 'Active' }, { d: 'Japan', al: 4, st: 'Active', ot: 'C' }, { d: 'Taiwan', al: 8, st: 'Active' }, { d: 'Korea', al: 4, st: 'Active' }],
-    per: 'Sep 2026', syncStatus: 1,
+    p: '04000081B0', per: CUR_PER, minMad: 600, pc: 30, mc: 20, st: '2', syncStatus: '0',
+    createdBy: 'Ali. R', createdDt: '2026-09-24 09:12', changedBy: 'Ali. R', changedDt: '2026-10-31 14:05',
+    dests: [{ destCode: '9718264', caseDay: 20 }],
   },
   {
-    p: 'PART-B', n: 'Dummy Part B', pc: 12, mc: 40, st: 'Active', cat: 'Crossdock',
-    mad: [640, 700, 720, 810, 760, 790], minMad: 500, by: 'R. Pratama', dt: '11-Aug-2026 16:41',
-    dests: [{ d: 'Taiwan', al: 25, st: 'Active' }, { d: 'Korea', al: 15, st: 'Active' }],
-    per: 'Aug 2026', syncStatus: 0,
+    p: '04009111B0', per: CUR_PER, minMad: 395, pc: 18, mc: 39, st: '2', syncStatus: '3',
+    syncMessage: 'GTOPAS: destination 9811110 is not registered for P_NO 04009111B0',
+    createdBy: 'Ali. R', createdDt: '2026-08-24 09:15', changedBy: BATCH_USER, changedDt: CALC_DT[CUR_PER],
+    dests: [{ destCode: '9811110', caseDay: 25 }, { destCode: '9715310', orderType: '9', caseDay: 14 }],
   },
   {
-    p: 'PART-C', n: 'Dummy Part C', pc: 10, mc: 30, st: 'Active', cat: 'Crossdock',
-    mad: [220, 260, 240, 300, 280, 310], minMad: 200, by: 'R. Pratama', dt: '12-Aug-2026 08:05',
-    dests: [{ d: 'Korea', al: 18, st: 'Active' }],
-    per: 'Sep 2026', syncStatus: 2,
+    p: '04003082BZ', per: CUR_PER, minMad: 308, pc: 29, mc: 44, st: '1', syncStatus: '2',
+    createdBy: 'Ali. R', createdDt: '2026-08-24 09:18', changedBy: BATCH_USER, changedDt: CALC_DT[CUR_PER],
+    dests: [{ destCode: '9722D10', caseDay: 44 }],
   },
   {
-    p: 'PART-D', n: 'Dummy Part D', pc: 24, mc: 36, st: 'Active', cat: 'Crossdock',
-    mad: [980, 1020, 940, 1100, 1060, 1150], minMad: 800, by: 'A. Wibowo', dt: '05-Aug-2026 09:12',
-    dests: [{ d: 'Japan', al: 20, st: 'Active' }, { d: 'Taiwan', al: 16, st: 'Active' }],
-    per: 'Aug 2026', syncStatus: 0,
+    p: '04003064BZ', per: CUR_PER, minMad: 449, pc: 40, mc: 41, st: '2', syncStatus: '1',
+    createdBy: 'Ali. R', createdDt: '2026-08-24 09:20', changedBy: 'S. Hartono', changedDt: '2026-09-29 16:41',
+    dests: [{ destCode: '9722D10', caseDay: 20 }, { destCode: '9811110', caseDay: 21, changedBy: 'S. Hartono', changedDt: '2026-09-29 16:41' }],
   },
   {
-    p: 'PART-E', n: 'Dummy Part E', pc: 4, mc: 45, st: 'Active', cat: 'Non-Crossdock',
-    mad: [140, 120, 90, 110, 80, 60], minMad: 200, by: 'S. Hartono', dt: '05-Aug-2026 09:12',
-    dests: [{ d: 'Taiwan', al: 25, st: 'Active' }, { d: 'Japan', al: 20, st: 'Active' }],
-    per: 'Aug 2026', syncStatus: 1,
+    p: '04111B1A00', per: CUR_PER, minMad: 244, pc: 20, mc: 25, st: '2', syncStatus: '2',
+    createdBy: 'Ali. R', createdDt: '2026-08-24 09:22',
+    dests: [{ destCode: '9715310', caseDay: 10 }, { destCode: '9715310', orderType: '9', caseDay: 5 }, { destCode: '9718264', caseDay: 10 }],
   },
   {
-    p: 'PART-F', n: 'Dummy Part F', pc: 40, mc: 26, st: 'Active', cat: 'Crossdock',
-    mad: [480, 520, 560, 540, 610, 650], minMad: 400, by: 'R. Pratama', dt: '08-Aug-2026 11:03',
-    dests: [{ d: 'Korea', al: 12, st: 'Active' }, { d: 'Japan', al: 8, st: 'Active' }, { d: 'Taiwan', al: 6, st: 'Inactive' }],
-    per: 'Sep 2026', syncStatus: 2,
+    p: '0400111AB0', per: CUR_PER, minMad: 300, pc: 15, mc: 20, st: '0', syncStatus: '0',
+    createdBy: 'D. Anggraini', createdDt: '2026-08-20 10:05', dests: [],
   },
   {
-    p: 'PART-G', n: 'Dummy Part G', pc: 50, mc: 22, st: 'Active', cat: 'Non-Crossdock',
-    mad: [60, 40, 70, 30, 20, 10], minMad: 150, by: 'R. Pratama', dt: '12-Aug-2026 08:11',
-    dests: [],
-    per: 'Sep 2026', syncStatus: 0,
+    p: '0400207CB0', per: CUR_PER, minMad: 180, pc: 12, mc: 16, st: '0', syncStatus: '0',
+    lastSource: 'UPLOAD', lastUploadId: 20260825093012, createdBy: 'R. Pratama', createdDt: '2026-08-25 09:30', dests: [],
   },
   {
-    p: 'PART-H', n: 'Dummy Part H', pc: 10, mc: 32, st: 'Inactive', cat: 'Crossdock',
-    mad: [860, 900, 840, 780, 820, 800], minMad: 600, by: 'S. Hartono', dt: '05-Aug-2026 09:12',
-    dests: [{ d: 'Japan', al: 20, st: 'Active' }, { d: 'Taiwan', al: 12, st: 'Inactive' }],
-    per: 'Sep 2026', syncStatus: 1,
+    p: '0400312DB0', per: CUR_PER, minMad: 200, pc: 10, mc: 30, st: '2', syncStatus: '0',
+    createdBy: 'R. Pratama', createdDt: '2026-08-12 08:05', dests: [{ destCode: '9715310', caseDay: 18 }, { destCode: '9715310', orderType: '3', caseDay: 6 }],
+  },
+  // ---- past = 202608: synced history (Success / Failed); 04000081B0 and 04003082BZ exist in both periods
+  {
+    p: '04000081B0', per: PAST_PER, minMad: 546, pc: 21, mc: 17, st: '2', syncStatus: '2',
+    createdBy: 'Ali. R', createdDt: '2026-07-24 09:12', dests: [{ destCode: '9718264', caseDay: 17 }],
   },
   {
-    p: 'PART-I', n: 'Dummy Part I', pc: 15, mc: 20, st: 'Candidate', cat: 'Crossdock',
-    mad: [], minMad: 300, by: 'D. Anggraini', dt: '20-Aug-2026 10:05',
-    dests: [], per: 'Sep 2026', syncStatus: 0,
+    p: '04003082BZ', per: PAST_PER, minMad: 308, pc: 29, mc: 44, st: '2', syncStatus: '2',
+    createdBy: 'Ali. R', createdDt: '2026-07-24 09:18', dests: [{ destCode: '9722D10', caseDay: 44 }],
   },
   {
-    p: 'PART-J', n: 'Dummy Part J', pc: 8, mc: 18, st: 'Candidate', cat: 'Crossdock',
-    mad: [], minMad: 250, by: 'L. Kusuma', dt: '24-Aug-2026 14:22',
-    dests: [], per: 'Sep 2026', syncStatus: 0,
+    p: '0400415EB0', per: PAST_PER, minMad: 420, pc: 12, mc: 20, st: '2', syncStatus: '3',
+    syncMessage: 'AP POLE: timeout while sending the Kanban row',
+    createdBy: 'A. Wibowo', createdDt: '2026-07-05 09:12', dests: [{ destCode: '9811110', caseDay: 12 }, { destCode: '9722D10', caseDay: 8 }],
+  },
+  {
+    p: '0400519FB0', per: PAST_PER, minMad: 150, pc: 50, mc: 22, st: '1', syncStatus: '2',
+    createdBy: 'R. Pratama', createdDt: '2026-07-12 08:11', changedBy: BATCH_USER, changedDt: CALC_DT[PAST_PER], dests: [],
+  },
+  // ---- N+1 = 202610: candidates registered for the next period, no destination yet
+  {
+    p: '0400622GB0', per: NEXT_PER, minMad: 250, pc: 8, mc: 18, st: '0', syncStatus: '0',
+    createdBy: 'L. Kusuma', createdDt: '2026-09-24 14:22', dests: [],
+  },
+  {
+    p: '0400738HB0', per: NEXT_PER, minMad: 320, pc: 24, mc: 36, st: '0', syncStatus: '0',
+    lastSource: 'UPLOAD', lastUploadId: 20260926101500, createdBy: 'D. Anggraini', createdDt: '2026-09-26 10:15', dests: [],
   },
 ];
 
-/** Fabricates PART-009..PART-050 so the Kanban Crossdock Master has ~50 rows (2 pages
- * at 25/page) to exercise pagination and per-period filtering realistically. */
+/** Parts of the upload templates (Tamplate_Part_List / Tamplate_Mapping_Destination): Active / Inactive in period N,
+ * with fixed MIN_MAD, PCS_CASE, MAX_CASE_DAY (the Part List template values) so that the shipped Mapping Destination
+ * template passes the business validation of XD03 (SUM(CASE_DAY) <= MAX_CASE_DAY: PART-009 19, PART-011 28,
+ * PART-012 40, PART-014 44, PART-016 33, PART-018 26, PART-020 38). The seeded destination rows use the template
+ * DEST codes with CASE_DAY <= the template value (the upload updates them); the other template parts have no row. */
+const TEMPLATE_PARTS = new Map<number, { minMad: number; pc: number; mc: number; st: PartStatus; dests: SeedDest[] }>([
+  [9, { minMad: 691, pc: 5, mc: 19, st: '2', dests: [{ destCode: '9722D10', caseDay: 5 }] }],
+  [10, { minMad: 162, pc: 28, mc: 28, st: '1', dests: [] }],
+  [11, { minMad: 122, pc: 50, mc: 38, st: '2', dests: [] }],
+  [12, { minMad: 112, pc: 54, mc: 40, st: '2', dests: [] }],
+  [13, { minMad: 873, pc: 56, mc: 47, st: '2', dests: [] }],
+  [14, { minMad: 308, pc: 29, mc: 44, st: '2', dests: [{ destCode: '9811110', caseDay: 20 }] }],
+  [15, { minMad: 841, pc: 27, mc: 45, st: '2', dests: [] }],
+  [16, { minMad: 626, pc: 39, mc: 33, st: '2', dests: [] }],
+  [17, { minMad: 359, pc: 24, mc: 23, st: '1', dests: [] }],
+  [18, { minMad: 410, pc: 12, mc: 30, st: '2', dests: [] }],
+  [20, { minMad: 275, pc: 16, mc: 40, st: '2', dests: [] }],
+]);
+
+/** PART-009..PART-050 over the three periods and the four sync codes, deterministically. */
 function generateBulkParts(): SeedPart[] {
   const rng = makeRng(20260901);
   const out: SeedPart[] = [];
   for (let i = 9; i <= 50; i++) {
     const id = String(i).padStart(3, '0');
-    const cat: SeedPart['cat'] = rng.chance(0.7) ? 'Crossdock' : 'Non-Crossdock';
-    const st: SeedPart['st'] = rng.chance(0.08) ? 'Candidate' : rng.chance(0.85) ? 'Active' : 'Inactive';
-    const pc = rng.int(4, 60);
-    const mc = rng.int(15, 50);
-    const minMad = rng.int(100, 900);
-    const madBase = rng.int(80, 1400);
-    // Candidate parts have no MAD history yet and haven't been mapped to any destination.
-    const mad = st === 'Candidate' ? [] : Array.from({ length: 6 }, () => Math.max(0, madBase + rng.int(-140, 140)));
-    const per = rng.chance(0.6) ? CUR_PER : 'Aug 2026';
-    const syncStatus: SeedPart['syncStatus'] = rng.chance(0.5) ? 1 : rng.chance(0.5) ? 0 : 2;
-    const by = rng.pick(EDITORS);
-    const dtMonth = per === CUR_PER ? 8 : 7; // Sep-period parts were last touched in Aug; Aug-period parts in Jul
-    const dt = fmtDate(new Date(2026, dtMonth, rng.int(1, 27), rng.int(8, 17), rng.int(0, 59)));
+    const per = TEMPLATE_PARTS.has(i) ? CUR_PER : i % 10 <= 2 ? PAST_PER : i % 10 === 9 ? NEXT_PER : CUR_PER;
+    const tpl = TEMPLATE_PARTS.get(i);
+    // the rng is consumed the same way for every part so the non-template rows stay as they are
+    const st: PartStatus = per === NEXT_PER ? '0' : tpl ? tpl.st : rng.chance(0.08) ? '0' : rng.chance(0.85) ? '2' : '1';
+    const rndPc = rng.int(4, 60), rndMc = rng.int(15, 50), rndMinMad = rng.int(100, 900);
+    const pc = tpl?.pc ?? rndPc;
+    const mc = tpl?.mc ?? rndMc;
+    const minMad = tpl?.minMad ?? rndMinMad;
+    const syncStatus: SyncStatus = st === '0' ? '0' : per === PAST_PER ? (i % 3 === 0 ? '3' : '2') : (String(i % 4) as SyncStatus);
+    const createdBy = rng.pick(EDITORS);
+    const month = per === PAST_PER ? 6 : per === CUR_PER ? 7 : 8; // created the month before the period
+    const createdDt = fmtDate(new Date(2026, month, rng.int(1, 27), rng.int(8, 17), rng.int(0, 59)));
+    // the DAD calculation moved most Active / Inactive parts out of Candidate
+    const byBatch = st !== '0' && rng.chance(0.7);
 
-    const destCount = st === 'Candidate' ? 0 : rng.pick([0, 1, 1, 2, 2, 2, 3]);
-    const chosen = [...DESTS].sort(() => rng.int(0, 1) - 0.5).slice(0, destCount);
+    const destCount = st === '0' ? 0 : rng.pick([0, 1, 1, 2, 2, 2, 3]);
+    const chosen = [...DEST_CODES].sort(() => rng.int(0, 1) - 0.5).slice(0, destCount);
     const mode = rng.pick(['match', 'under', 'over']);
     // The mapped total never exceeds Max Case/Day ('over' kept only so the random sequence stays the same).
     const target = Math.min(mc, mode === 'match' ? mc : mode === 'under' ? Math.max(0, mc - rng.int(2, 10)) : mc + rng.int(2, 10));
-    const dests: SeedPart['dests'] = [];
+    const dests: SeedDest[] = [];
     let remaining = target;
-    chosen.forEach((d, idx) => {
+    chosen.forEach((destCode, idx) => {
       const isLast = idx === chosen.length - 1;
-      const al = isLast ? Math.max(0, remaining) : Math.min(remaining, Math.max(0, Math.round(remaining / (chosen.length - idx) + rng.int(-3, 3))));
-      remaining -= al;
-      dests.push({ d, al, st: rng.chance(0.9) ? 'Active' : 'Inactive' });
+      const caseDay = isLast ? Math.max(0, remaining) : Math.min(remaining, Math.max(0, Math.round(remaining / (chosen.length - idx) + rng.int(-3, 3))));
+      remaining -= caseDay;
+      if (caseDay > 0) dests.push({ destCode, caseDay });
     });
+    if (tpl) dests.splice(0, dests.length, ...tpl.dests.map((d) => ({ ...d })));
 
     out.push({
-      p: `PART-${id}`,
-      n: `Dummy Part ${id}`,
-      pc, mc, st, cat, mad, minMad, by, dt, dests, per, syncStatus,
+      p: `PART-${id}`, per, minMad, pc, mc, st, syncStatus,
+      syncMessage: syncStatus === '3' ? `GTOPAS: P_NO PART-${id} rejected (destination not active)` : null,
+      createdBy, createdDt,
+      changedBy: byBatch ? BATCH_USER : null, changedDt: byBatch ? CALC_DT[per] : null,
+      dests,
     });
   }
   return out;
@@ -218,105 +313,82 @@ function generateBulkParts(): SeedPart[] {
 
 const ALL_SEED: SeedPart[] = [...SEED, ...generateBulkParts()];
 
-/** Monthly run of XD05 that turned some Active parts Inactive (same as "Last DAD calculation" on the Kanban Crossdock Master). */
-const INACTIVE_RUN = new Date(2026, 9, 1, 2, 0);
-/** Most Inactive parts were Active before (dummy rule on the part number); the others went Candidate -> Inactive. */
-const wentInactive = (p: SeedPart) => p.st === 'Inactive' && hashStr(p.p) % 4 !== 0;
-/** Last successful sync per part (dummy): Success parts synced on 28-Sep, some of the parts that went Inactive again on 03-Oct (after
- *  the 01-Oct run, so already removed in GTOPAS / AP POLE); Failed parts keep an older success (28-Aug); No Sync parts none. */
-function syncDatesOf(p: SeedPart): { lastSyncDt: string | null; inactiveDt: string | null } {
-  const inactiveDt = wentInactive(p) ? fmtDate(INACTIVE_RUN) : null;
-  const h = hashStr(p.p + '#sync');
-  let lastSyncDt: string | null = null;
-  // only a part that was Active has ever been synced (a Candidate -> Inactive part never was)
-  if (p.st === 'Inactive' && !inactiveDt) return { lastSyncDt, inactiveDt };
-  if (p.syncStatus === 1) lastSyncDt = inactiveDt && p.p !== 'PART-H' && h % 2 === 0 ? '03-Oct-2026 09:40' : '28-Sep-2026 10:15';
-  else if (p.syncStatus === 2 && (inactiveDt || h % 2 === 0)) lastSyncDt = '28-Aug-2026 10:05';
-  return { lastSyncDt, inactiveDt };
-}
-
-/** Sync Status rule: a part that went Active -> Inactive (01-Oct run) after its last successful sync is No Sync again. */
-function syncOf(p: SeedPart): Pick<Part, 'syncStatus' | 'lastSyncDt' | 'apSyncDt'> {
-  const { lastSyncDt, inactiveDt } = syncDatesOf(p);
-  const resent = p.syncStatus === 1 && inactiveDt && lastSyncDt === '28-Sep-2026 10:15';
-  // no response from the RPA (20-Nov): a sent part is Sent; a part whose last run failed (old status 2) waits for a new send = No Sync
-  return { lastSyncDt, apSyncDt: lastSyncDt, syncStatus: resent || p.syncStatus === 0 || p.syncStatus === 2 ? 0 : 3 };
-}
-
-/** Builds a plausible change history for one part, newest-first — status
- * flips, Pcs/Case / Min MAD / Max Case/Day edits, and the Total Pcs/Day
- * that falls out of Pcs/Case × Max Case/Day whenever either one moves. */
-function genHistoryFor(part: SeedPart): HistoryEvent[] {
-  const rng = makeRng(hashStr(part.p) ^ 0x9e3779b9);
-  const monthCap = part.per === CUR_PER ? 8 : 7; // never later than the part's own last-touched month
-  const genesisDate = new Date(2026, 5, rng.int(1, 27), rng.int(8, 17), rng.int(0, 59));
-  const events: { date: Date; t: string; f: string; o: string; n: string; by: string }[] = [];
-
-  // Every part starts life as Candidate — Active/Inactive only exist once
-  // there is at least one MAD reading to compare against Min MAD.
-  events.push({ date: genesisDate, t: 'Part registered', f: 'Status', o: '—', n: 'Candidate', by: rng.pick(EDITORS) });
-
-  const dayBetween = () => new Date(2026, rng.int(6, monthCap), rng.int(1, 26), rng.int(8, 17), rng.int(0, 59));
-
-  // A part still in Candidate has no MAD history yet, so nothing else has
-  // happened to it — its only event is the registration above.
-  if (part.st !== 'Candidate') {
-    const pcChanged = rng.chance(0.5);
-    const mcChanged = rng.chance(0.55);
-    const minMadChanged = rng.chance(0.4);
-
-    if (pcChanged) {
-      const oldPc = Math.max(1, part.pc + (rng.chance(0.5) ? 1 : -1) * rng.int(2, 10));
-      events.push({ date: dayBetween(), t: 'Pcs/Case changed', f: 'Pcs/Case', o: String(oldPc), n: String(part.pc), by: rng.pick(EDITORS) });
-    }
-
-    if (mcChanged) {
-      const oldMc = Math.max(5, part.mc + (rng.chance(0.5) ? 1 : -1) * rng.int(2, 12));
-      events.push({ date: dayBetween(), t: 'Max Case/Day changed', f: 'Max Case/Day', o: String(oldMc), n: String(part.mc), by: rng.pick(EDITORS) });
-    }
-
-    if (minMadChanged) {
-      const oldMinMad = Math.max(50, part.minMad + (rng.chance(0.5) ? 1 : -1) * rng.int(50, 200));
-      events.push({ date: dayBetween(), t: 'Min MAD changed', f: 'Min MAD', o: String(oldMinMad), n: String(part.minMad), by: rng.pick(EDITORS) });
-    }
-
-    // The move out of Candidate, driven by average MAD vs Min MAD.
-    const wasActive = wentInactive(part);
-    events.push({ date: dayBetween(), t: 'Status changed', f: 'Status', o: 'Candidate', n: wasActive ? 'Active' : part.st, by: rng.pick(EDITORS) });
-    // Active -> Inactive by the monthly run of XD05 (average MAD below Min MAD).
-    if (wasActive) events.push({ date: INACTIVE_RUN, t: 'Status changed', f: 'Status', o: 'Active', n: 'Inactive', by: 'XD05 (batch)' });
-  }
-
-  events.sort((a, b) => a.date.getTime() - b.date.getTime());
-  return events
-    .map((e, i): HistoryEvent => ({ t: e.t, f: e.f, o: e.o, n: e.n, by: e.by, w: fmtDate(e.date), accent: i === events.length - 1 ? 1 : 0 }))
-    .reverse();
-}
-
-export const HIST_BY_PART: Record<string, HistoryEvent[]> = Object.fromEntries(ALL_SEED.map((p) => [p.p, genHistoryFor(p)]));
-
-const withCodes = (p: SeedPart) => p.dests.map((d) => ({ ...d, cd: DCODE[d.d] || '' }));
-/** An Active part seeded in a past period only: it is also listed in the ongoing period (every Active part is, XD01 5.11 c). */
-const activeInPastOnly = (p: SeedPart) => p.st === 'Active' && p.per !== CUR_PER;
-
-/** Fresh copy of the seed data, as the mockup's clone() did. Every Active part belongs to the ongoing period; an Active part
- *  that was seeded in a past period gets no destination yet in the ongoing period (0 / quota) and keeps its past mapping
- *  in PAST_ROWS. */
-export function cloneSeedParts(): Part[] {
-  return ALL_SEED.map((p) => ({
-    ...p,
-    ...syncOf(p),
-    ...(activeInPastOnly(p) ? { per: CUR_PER, dests: [] } : { dests: withCodes(p) }),
+function toPart(s: SeedPart): Part {
+  const pcsDayOf = (d: SeedDest) => s.pc * d.caseDay;
+  const total = s.pc * s.mc;
+  const dests: DestRow[] = s.dests.map((d) => ({
+    destCode: d.destCode,
+    orderType: d.orderType ?? '**',
+    caseDay: d.caseDay,
+    pcsDay: pcsDayOf(d),
+    percentage: total ? roundUp((pcsDayOf(d) / total) * 100) : 0,
+    createdBy: s.createdBy,
+    createdDt: s.createdDt,
+    changedBy: d.changedBy ?? null,
+    changedDt: d.changedDt ?? null,
   }));
-}
-
-/** Read-only mapping rows of past periods for parts that are Active now (listed when a past period is selected). */
-export const PAST_ROWS: Part[] = ALL_SEED.filter(activeInPastOnly).map((p) => ({ ...p, lastSyncDt: syncDatesOf(p).lastSyncDt, apSyncDt: syncDatesOf(p).lastSyncDt, dests: withCodes(p) }));
-
-export function blankPart(): Part {
-  // Period of a new part: the ongoing period by default; Add Part may choose the Next period (23-Nov).
+  const past = s.per === PAST_PER;
   return {
-    p: '', n: '', pc: '', mc: '', st: 'Candidate', cat: 'Crossdock', mad: [], minMad: '',
-    per: CUR_PER, syncStatus: 0, by: 'D. Anggraini', dt: 'now', dests: [],
+    p: s.p,
+    n: masterName(s.p).slice(0, 40),
+    per: s.per,
+    minMad: s.minMad,
+    pc: s.pc,
+    mc: s.mc,
+    totalPcsDay: total,
+    st: s.st,
+    syncStatus: s.syncStatus,
+    syncDt: s.syncDt !== undefined ? s.syncDt : (past ? SYNC_DT_PAST : SYNC_DT)[s.syncStatus],
+    syncMessage: s.syncMessage ?? null,
+    lastSource: s.lastSource ?? 'SCREEN',
+    lastUploadId: s.lastUploadId ?? null,
+    calcDt: s.calcDt !== undefined ? s.calcDt : CALC_DT[s.per],
+    createdBy: s.createdBy,
+    createdDt: s.createdDt,
+    changedBy: s.changedBy ?? null,
+    changedDt: s.changedDt ?? null,
+    dests,
   };
 }
+
+/** Fresh copy of the seed data (TB_M_PART_CANDIDATE + TB_M_PART_CANDIDATE_DEST). */
+export function cloneSeedParts(): Part[] {
+  return ALL_SEED.map(toPart);
+}
+
+/** TB_H_PART_CANDIDATE seed: an Add event per part (8 rows), the batch status changes, the DS_Part_List edit of
+ * 04000081B0 (Min MAD 546 -> 600, PCS/Case 21 -> 30, Max Case/Day 17 -> 20, Total PCS/Day 357 -> 600). */
+export function seedHistory(): HistRow[] {
+  const rows: HistRow[] = [];
+  for (const s of ALL_SEED) {
+    const p = toPart(s);
+    const upload = s.lastSource === 'UPLOAD';
+    const before: Part = s.p === '04000081B0' && s.per === CUR_PER ? { ...p, minMad: 546, pc: 21, mc: 17 } : { ...p };
+    // every part was registered as Candidate
+    rows.push(...addHistRows({ ...before, st: '0' }, { source: upload ? 'Upload' : 'Screen', uploadId: s.lastUploadId ?? null, by: s.createdBy, at: s.createdDt }));
+    if (s.changedBy === BATCH_USER && s.changedDt) {
+      rows.push(...editHistRows({ ...before, st: '0' }, before, { source: 'Batch', uploadId: null, by: BATCH_USER, at: s.changedDt }));
+    }
+    if (s.p === '04000081B0' && s.per === CUR_PER) {
+      rows.push(...editHistRows(before, p, { source: 'Screen', uploadId: null, by: 'Ali. R', at: '2026-10-31 14:05' }));
+    }
+  }
+  return rows;
+}
+
+/** New part of the Add form: period N+1, status 0 - Candidate; audit columns are stamped by the save. */
+export function blankPart(): Part {
+  return {
+    p: '', n: '', per: NEXT_PER, minMad: '', pc: '', mc: '', totalPcsDay: 0, st: '0',
+    syncStatus: '0', syncDt: null, syncMessage: null, lastSource: 'SCREEN', lastUploadId: null, calcDt: null,
+    createdBy: null, createdDt: null, changedBy: null, changedDt: null, dests: [],
+  };
+}
+
+/** New destination row of the Mapping Destination Add form. */
+export function blankDest(): DestRow {
+  return { destCode: '', orderType: '**', caseDay: '', pcsDay: 0, percentage: 0, createdBy: '', createdDt: '', changedBy: null, changedDt: null };
+}
+
+/** SUM(CASE_DAY) of a part's destination rows. */
+export const sumCaseDay = (dests: DestRow[]): number => dests.reduce((a, d) => a + num(d.caseDay), 0);

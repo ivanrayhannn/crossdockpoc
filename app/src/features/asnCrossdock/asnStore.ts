@@ -143,6 +143,12 @@ export function submitAsnBatch(a: SubmittedAsn, businessDate: string): string {
   return submitId;
 }
 
+/** A finished batch run started from another screen (e.g. the XD02 / XD03 upload) with its messages. */
+export function addLogRecord(rec: LogRecord): void {
+  logs = [rec, ...logs];
+  emitLogs();
+}
+
 function subscribeLogs(l: () => void): () => void {
   logListeners.add(l);
   return () => logListeners.delete(l);

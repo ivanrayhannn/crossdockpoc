@@ -4,7 +4,7 @@ export type RouteKey = 'crossdock' | 'case-consolidation' | 'asn-creation' | 'as
 
 /** Sidebar nav items that actually navigate somewhere; everything else in the nav is inert. */
 export const ROUTE_BY_NAV_ITEM: Record<string, RouteKey> = {
-  'Crossdock Master Setting': 'crossdock',
+  'Cross Dock Part Master': 'crossdock',
   'Case Consolidation Simulation': 'case-consolidation',
   'ASN Creation': 'asn-creation',
   'ASN Inquiry': 'asn-inquiry',

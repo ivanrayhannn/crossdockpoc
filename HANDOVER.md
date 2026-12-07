@@ -9,6 +9,7 @@ decisions, Indonesian) and `prepare_code/README.md` first.
 | What | Where |
 |---|---|
 | UISS (Excel) XD01–XD15 | `deliverables/function_list_v2/uiss/` (built from `specs/*_spec.json`) |
+| DR UISS edited by the user (7-Dec): XD01 screen, XD02 / XD03 upload; the web prototype follows these | `deliverables/dr_uiss/` |
 | UISS as Markdown, tables, messages | `prepare_code/uiss/`, `prepare_code/tables.md`, `prepare_code/messages.md` |
 | One knowledge file (sync, staging, RPA, SQL) | `prepare_code/knowledge/Crossdock_Sync_RPA_Knowledge.md` |
 | DB Structure, ERD (built) | `deliverables/function_list_v2/erd/Crossdock_DB_Structure.xlsx`, `Crossdock_ERD.xlsx` |
@@ -26,7 +27,7 @@ decisions, Indonesian) and `prepare_code/README.md` first.
 | UISS change highlights, Delivery Note / Case Label DOCK | `deliverables/function_list_v2/uiss/changes/` |
 | Web prototype (React, GitHub Pages) | `app/` → https://ivanrayhannn.github.io/crossdockpoc/ |
 
-Web menus for the staging work: Master > Crossdock Master Setting, Master > Staging Sync SQL (SQL Studio),
+Web menus for the staging work: Master > Cross Dock Part Master (XD01 screen), Master > Staging Sync SQL (SQL Studio),
 Master > Staging Upload Files (simulation per OPERATION_TYPE, ERD / LDM).
 
 ## 2. How to build
@@ -93,6 +94,12 @@ poppler (`pdftoppm`), graphviz (`dot`, `neato`), Node with Playwright (checks an
 3. To confirm with AP POLE: Part No. with or without "-" in LLM9Q910 (the template sample has none); empty cells blank or one space.
 4. TOPAS Order Type 3 or * on GTOPAS (FB-203); screenshot of the GTOPAS register (ADD) screen.
 5. The SQL files were checked with a parser only, never run on SQL Server.
+7. Web vs DR UISS (7-Dec, the web follows the final ERD where they differ): Effective Start Date dropped (PERIOD, N+1 on Add, is the key);
+   no HIST_ID / SEQ_NO on TB_H_PART_CANDIDATE and PERIOD is written (UISS writes Null); ORDER_TYPE length 2 (UISS 4), PART_NO 15
+   (upload Func_Desc 12); SYNC_DT null on EXPORT insert (UISS SystemDate); MAX_SHIPPING_BOX_PCS (UISS _RCS); KANBAN staging only for
+   Active parts with SOURCE SCREEN / UPLOAD (UISS every Save, SOURCE BATCH); over-allocation check SUM(CASE_DAY) > MAX_CASE_DAY on
+   screen and upload (UISS Func_Flow uses >= / =<); parent Mapping grid PCS/Day = TOTAL_PCS_DAY (DS_Mapping sample suggests
+   PCS_CASE x Allocated); Part No of the search comes from TB_M_PART_MASTER (seed master extended with the candidates).
 
 ## 5. Conventions
 

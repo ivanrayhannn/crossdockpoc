@@ -1,82 +1,181 @@
-/** Candidate = just registered, no MAD history yet. Active/Inactive are
- * derived from average MAD vs Min MAD once history exists, though the
- * Setting Part form still exposes Status as an editable field. */
-export type PartStatus = 'Candidate' | 'Active' | 'Inactive';
-export type PartCategory = 'Crossdock' | 'Non-Crossdock';
+/** Shared model of the Cross Dock Part Master screen (XD01) on the final ERD (2-Dec). Column names follow the ERD;
+ * short aliases (p, n, per, pc, mc, st) are kept where the screen components already use them. */
 
-/** 0 = No sync, 1 = Success, 2 = Failed, 3 = Waiting (handed to the RPA by [Sync], result not back yet).
- * Resets to 0 whenever the part's identity (Setting Part) or its destination mapping is edited. */
-export type SyncStatus = 0 | 1 | 2 | 3;
-
-export interface DestAllocation {
-  /** Destination name, e.g. "Japan". Empty string for a manually-added
-   * row where only the destination code (cd) has been typed in. */
-  d: string;
-  /** Destination code override — used for manually-added rows in the
-   * "Export Crossdock Master" inline editor. */
-  cd?: string;
-  /** Order Type of the destination row (system master: **, C, 9, V). The same destination may appear twice with different order types. */
-  ot?: string;
-  /** Allocation, case/day. String while an input is mid-edit. */
-  al: number | string;
-  st: PartStatus;
+/** A row of TB_M_SYSTEM: SYSTEM_CD + ' - ' + SYSTEM_VALUE is what the grids and dropdowns show. */
+export interface SystemRow<C extends string = string> {
+  cd: C;
+  value: string;
 }
 
-export interface Part {
-  /** Part number, e.g. "PART-A". */
+/** TB_M_PART_CANDIDATE.PART_STATUS, varchar(1): TB_M_SYSTEM XDOCK_PART_STATUS. */
+export type PartStatus = '0' | '1' | '2';
+export const PART_STATUS: SystemRow<PartStatus>[] = [
+  { cd: '0', value: 'Candidate' },
+  { cd: '1', value: 'Inactive' },
+  { cd: '2', value: 'Active' },
+];
+
+/** TB_M_PART_CANDIDATE.SYNC_STATUS, varchar(1): TB_M_SYSTEM XDOCK_SYNC_STATUS. */
+export type SyncStatus = '0' | '1' | '2' | '3';
+export const SYNC_STATUS: SystemRow<SyncStatus>[] = [
+  { cd: '0', value: 'No Sync' },
+  { cd: '1', value: 'Waiting' },
+  { cd: '2', value: 'Success' },
+  { cd: '3', value: 'Failed' },
+];
+
+/** TB_M_PART_CANDIDATE.LAST_SOURCE. */
+export type LastSource = 'SCREEN' | 'UPLOAD';
+
+/** Identity of a part row: PK of TB_M_PART_CANDIDATE is (PART_NO, PERIOD). */
+export interface PartKey {
   p: string;
-  /** Part name. */
+  per: string;
+}
+export const keyOf = (k: PartKey): string => `${k.p}|${k.per}`;
+export const sameKey = (a: PartKey, b: PartKey): boolean => a.p === b.p && a.per === b.per;
+
+/** TB_M_PART_CANDIDATE_DEST row. PART_NO and PERIOD come from the owning Part (PK = PART_NO, DEST_CODE, PERIOD, ORDER_TYPE). */
+export interface DestRow {
+  /** DEST_CODE, varchar(7), TB_M_H0125_DESTINATION.DESTINATION_CD. */
+  destCode: string;
+  /** ORDER_TYPE, varchar(2): TB_M_SYSTEM XDOCK_ORDER_TYPE (**, 9, 3). */
+  orderType: string;
+  /** CASE_DAY. String while an input is mid-edit. */
+  caseDay: number | string;
+  /** PCS_DAY = PCS_CASE * CASE_DAY (stored). */
+  pcsDay: number;
+  /** PERCENTAGE = ROUNDUP(PCS_DAY / TOTAL_PCS_DAY * 100) (stored). */
+  percentage: number;
+  createdBy: string;
+  createdDt: string;
+  changedBy: string | null;
+  changedDt: string | null;
+}
+
+/** TB_M_PART_CANDIDATE row with its TB_M_PART_CANDIDATE_DEST rows. */
+export interface Part {
+  /** PART_NO, varchar(15). */
+  p: string;
+  /** PART_NAME = LEFT(TB_M_PART_MASTER.PART_NAME, 40). */
   n: string;
-  /** Pcs/Case. String while an input is mid-edit. */
-  pc: number | string;
-  /** Max Case/Day. String while an input is mid-edit. */
-  mc: number | string;
-  st: PartStatus;
-  cat: PartCategory;
-  /** MAD (Moving Average Demand) for the last 6 months. */
-  mad: number[];
-  /** Min MAD (mandatory): reference compared with the MAD result of the calculation ('' only while the form is being filled). */
+  /** PERIOD, YYYYMM. */
+  per: string;
+  /** MIN_MAD numeric(30,15). '' only while the form is being filled. */
   minMad: number | string;
-  by: string;
-  dt: string;
-  dests: DestAllocation[];
-  /** Calculation period this part's mapping belongs to, e.g. "Sep 2026". */
-  per: string;
-  /** Sync status of this part's destination mapping. */
+  /** PCS_CASE. String while an input is mid-edit. */
+  pc: number | string;
+  /** MAX_CASE_DAY. String while an input is mid-edit. */
+  mc: number | string;
+  /** TOTAL_PCS_DAY = PCS_CASE * MAX_CASE_DAY (stored on save). */
+  totalPcsDay: number;
+  /** PART_STATUS code. */
+  st: PartStatus;
+  /** SYNC_STATUS code, SYNC_DT, SYNC_MESSAGE (written by the interface XD07 / XD08). */
   syncStatus: SyncStatus;
-  /** Date-time of the last successful sync of the mapping to GTOPAS / AP POLE (XD06 / XD07); null when never synced. */
-  lastSyncDt?: string | null;
-  /** Date-time of the last send to AP POLE (XD07); lastSyncDt is the last send to GTOPAS (XD06). Two columns since 20-Nov. */
-  apSyncDt?: string | null;
-  /** Sync Status per target, worked out from the staging tables of the final ERD (TB_H_STG_*): 0 Non Sync, 1 Sync, null = nothing for that target. */
-  apSync?: 0 | 1 | null;
-  gtSync?: 0 | 1 | null;
+  syncDt: string | null;
+  syncMessage: string | null;
+  /** LAST_SOURCE / LAST_UPLOAD_ID: 'SCREEN' + null from the screen, 'UPLOAD' + process id from XD02. */
+  lastSource: LastSource | null;
+  lastUploadId: number | null;
+  /** CALC_DT: last run of the DAD calculation that touched the row. */
+  calcDt: string | null;
+  /** CREATED_* set on insert, CHANGED_* on update; all null on a form that is not saved yet. */
+  createdBy: string | null;
+  createdDt: string | null;
+  changedBy: string | null;
+  changedDt: string | null;
+  dests: DestRow[];
 }
 
+/** Search criteria of the Part List tab (Operation_Desc X14-X17). Empty array = no filter. */
 export interface PartQuery {
-  part: string;
+  partNos: string[];
+  /** Contains on PART_NAME. */
   name: string;
-  dest: string;
-  st: 'all' | 'active' | 'inactive' | 'candidate';
-  /** Non Sync = the part has a staging row with AP POLE or GTOPAS status 0. */
-  sync: 'all' | 'notsync' | 'sent';
-  /** Calculation period filter for "Export Crossdock Master", e.g. "Sep 2026", or 'all'. */
+  /** PERIOD, YYYYMM. */
   per: string;
-  /** Last Update sort order for Kanban Crossdock Master. */
-  sort: 'default' | 'pn_asc' | 'dt_desc' | 'dt_asc';
+  partStatus: PartStatus[];
 }
 
-export type ModalKind = 'part' | 'upload' | 'upload-mapping' | 'history' | null;
+/** Search criteria of the Mapping Destination tab (Operation_Desc X218-X220). Calculation Period is mandatory. */
+export interface MappingQuery {
+  per: string;
+  partNos: string[];
+  syncStatus: SyncStatus[];
+}
+
+export type ModalKind = 'part' | 'dest' | 'upload' | 'history' | null;
 export type TabView = 'part' | 'dest';
 
-export type UserRole = 'procurement' | 'ds';
+/** TB_H_PART_CANDIDATE row: one per field written by an Add (OLD_VALUE null) or per changed field of an Edit. */
+export interface HistRow {
+  p: string;
+  per: string;
+  eventType: 'Add' | 'Edit';
+  source: 'Screen' | 'Upload' | 'Batch';
+  uploadId: number | null;
+  destCode: string | null;
+  /** FIELD_NAME = the screen label of the field. */
+  fieldName: string;
+  oldValue: string | null;
+  newValue: string;
+  remark: string | null;
+  createdBy: string;
+  createdDt: string;
+  /** CHANGED_BY / CHANGED_DT of the ERD: always null, the history is insert-only. */
+  changedBy: string | null;
+  changedDt: string | null;
+}
 
-export interface HistoryEvent {
-  t: string;
-  f: string;
-  o: string;
-  n: string;
-  by: string;
-  w: string;
-  accent?: number;
+/** TB_T_PART_CANDIDATE: the upload file as read (every column varchar(500)); CREATED_* = Param.UserLogin / SystemDate. */
+export interface TempPartRow {
+  processId: number;
+  seqNo: number;
+  partNo: string;
+  period: string;
+  minMad: string;
+  pcsCase: string;
+  maxCaseDay: string;
+  partStatus: string;
+  createdBy: string;
+  createdDt: string;
+}
+
+/** TB_T_PART_CANDIDATE_DEST: the mapping upload file as read; CREATED_* = Param.UserLogin / SystemDate. */
+export interface TempDestRow {
+  processId: number;
+  seqNo: number;
+  partNo: string;
+  destCode: string;
+  period: string;
+  orderType: string;
+  caseDay: string;
+  createdBy: string;
+  createdDt: string;
+}
+
+/** One line of the upload log (TB_R_LOG_D), shown in the upload modal; `no` = message number of Logging_Message. */
+export interface LogLine {
+  type: 'Info' | 'Error';
+  no: string;
+  text: string;
+}
+
+/** Log header of an upload run (TB_R_LOG_H): Batch ID, function name, status and times. */
+export interface UploadRecord {
+  target: 'part' | 'mapping';
+  batchId: number;
+  fn: string;
+  fileName: string;
+  status: 'RUNNING' | 'SUCCESS' | 'ERROR';
+  startedAt: string;
+  endedAt: string | null;
+}
+
+/** Pop-up message of the screen (Display_Message): Info / Error, or a Confirm with its [Yes] action. */
+export interface Notice {
+  type: 'Info' | 'Error' | 'Confirm';
+  text: string;
+  onYes?: () => void;
 }
