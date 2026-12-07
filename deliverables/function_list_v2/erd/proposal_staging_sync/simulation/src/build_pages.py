@@ -11,7 +11,7 @@ import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIM = os.path.dirname(HERE)
-ROOT = os.path.abspath(os.path.join(SIM, *['..'] * 4))
+ROOT = os.path.abspath(os.path.join(SIM, *['..'] * 5))
 rd = lambda *p: open(os.path.join(HERE, *p), encoding='utf-8').read().rstrip('\n')
 engine = rd('engine.js')
 pages = {

@@ -12,7 +12,8 @@ decisions, Indonesian) and `prepare_code/README.md` first.
 | UISS as Markdown, tables, messages | `prepare_code/uiss/`, `prepare_code/tables.md`, `prepare_code/messages.md` |
 | One knowledge file (sync, staging, RPA, SQL) | `prepare_code/knowledge/Crossdock_Sync_RPA_Knowledge.md` |
 | DB Structure, ERD (built) | `deliverables/function_list_v2/erd/Crossdock_DB_Structure.xlsx`, `Crossdock_ERD.xlsx` |
-| Latest Concept ERD of the team (27-Nov) | `deliverables/function_list_v2/erd/latest/Crossdock_ERD_4.xlsx` (+ diagram scripts) |
+| Final ERD (2-Dec, Visual Paradigm PDF) | `deliverables/function_list_v2/erd/final/` (PDF, text, `erd_final.json`, ERD / LDM diagram script) |
+| Concept ERD of the team (27-Nov, before the final) | `deliverables/function_list_v2/erd/latest/Crossdock_ERD_4.xlsx` |
 | Staging tables / views proposal | `deliverables/function_list_v2/erd/proposal_staging_sync/Proposal_Tables_Staging_Per_Target.xlsx` |
 | SQL: tables, SP, views, queries | `prepare_code/sql/crossdock_staging_sync.sql` |
 | SQL: test data for SSMS, get queries per OPERATION_TYPE | `prepare_code/sql/crossdock_staging_simulation.sql`, `crossdock_staging_get_by_operation_type.sql` |
@@ -71,8 +72,10 @@ poppler (`pdftoppm`), graphviz (`dot`, `neato`), Node with Playwright (checks an
 ## 4. Open points
 
 1. `MAX_ALLOWANCE_QTY` is still a column of `TB_H_STG_APPOLE_KANBAN` and `V_APPOLE_UPLOAD_KANBAN` but is not sent: remove or keep.
-2. The team ERD `Crossdock_ERD_4.xlsx` does not have the staging tables and views yet, still has `TB_R_CROSSDOCK_IF_RESULT`,
-   SYNC_* columns on `TB_M_PART_CANDIDATE` and EFFECTIVE_START_DATE (now PERIOD).
+2. Final ERD (2-Dec) against the documents: staging PK = business key + ACTION (no STG_ID: a second change of a key after
+   a [Sync] gives the same PK), SYNC_DT type date, BUYER_PD varchar(2), columns added by the tool, SYNC_* still on
+   `TB_M_PART_CANDIDATE`. Listed in the simulation page, Data model > Points to check. The SQL / UISS / DB Structure are
+   not aligned to the final ERD yet.
 3. To confirm with AP POLE: Part No. with or without "-" in LLM9Q910 (the template sample has none); empty cells blank or one space.
 4. TOPAS Order Type 3 or * on GTOPAS (FB-203); screenshot of the GTOPAS register (ADD) screen.
 5. The SQL files were checked with a parser only, never run on SQL Server.
