@@ -1,105 +1,122 @@
 import writeExcelFile, { getSheetData, type Column } from 'write-excel-file/browser';
-import { CUR_PER, DCODE } from '../../data/seed';
-import { num, targetBadge } from '../../lib/format';
-import type { Part } from '../../types';
+import { DESTINATION_MASTER, destName, sumCaseDay, SYSTEM } from '../../data/seed';
+import { fmtDateOnly, num, parseDt, roundUp, syncStatusLabel } from '../../lib/format';
+import type { DestRow, MappingQuery, Part } from '../../types';
 
-/** One exported line: a part repeated once per mapped destination (or once, blank, when it has none). */
-interface MappingLine {
-  part: Part;
-  dest: Part['dests'][number] | null;
-  /** Case/Day allocated across all destinations of the part. */
-  allocated: number;
+/** Created / Changed of a grid row, taken from the TB_M_PART_CANDIDATE_DEST rows of the part (Item_Desc P51-P54 /
+ * AB51-AB54): the first created destination and the last changed one; null when nothing was changed. */
+export function destAuditOf(p: Part): { createdBy: string | null; createdDt: string | null; changedBy: string | null; changedDt: string | null } {
+  const first = [...p.dests].sort((a, b) => parseDt(a.createdDt) - parseDt(b.createdDt))[0];
+  const last = p.dests.filter((d) => d.changedDt).sort((a, b) => parseDt(b.changedDt) - parseDt(a.changedDt))[0];
+  return { createdBy: first?.createdBy ?? null, createdDt: first?.createdDt ?? null, changedBy: last?.changedBy ?? null, changedDt: last?.changedDt ?? null };
 }
 
-/** Sheet "Upload" line: one destination of an Active part in the ongoing period, or a blank placeholder. */
-interface UploadLine {
+/** Rows of the Mapping Destination grid (one per part + period) for the applied criteria (Operation_Desc Y225-Y228):
+ * the data comes from TB_M_PART_CANDIDATE_DEST, so only parts with at least one destination row are listed;
+ * PERIOD = Calculation Period, PART_NO in the selection, SYNC_STATUS in the selection; no part status rule.
+ * Ordered by Change Date desc (null last), then Created Date desc, then Part No. */
+export function selectMappingRows(parts: Part[], mq: MappingQuery): Part[] {
+  return parts
+    .filter((p) => p.dests.length > 0 && p.per === mq.per && (!mq.partNos.length || mq.partNos.includes(p.p)) && (!mq.syncStatus.length || mq.syncStatus.includes(p.syncStatus)))
+    .sort((a, b) => {
+      const x = destAuditOf(a), y = destAuditOf(b);
+      return parseDt(y.changedDt) - parseDt(x.changedDt) || parseDt(y.createdDt) - parseDt(x.createdDt) || a.p.localeCompare(b.p);
+    });
+}
+
+/** Allocated Case/Day = SUM(CASE_DAY) and Percentage = ROUNDUP(SUM(CASE_DAY) / MAX_CASE_DAY * 100) of a part. */
+export function allocationOf(p: Part): { allocated: number; percentage: number } {
+  const allocated = sumCaseDay(p.dests);
+  const mc = num(p.mc);
+  return { allocated, percentage: mc ? roundUp((allocated / mc) * 100) : 0 };
+}
+
+/** One exported line: the part row, then one line per destination of the expand view. */
+interface MappingLine {
   part: Part;
-  dest: Part['dests'][number] | null;
+  dest: DestRow | null;
 }
 
 const HEADER = { fontWeight: 'bold', backgroundColor: '#e8ecf1' } as const;
 const NUMBER_FORMAT = '#,##0';
-
-/** A cell with the value and format, or an empty cell when there is no value. */
 const cell = (value: string | number | null | undefined, format?: string) => (value == null || value === '' ? null : { value, format });
 
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "24-Sep-2026 11:49" -> sortable number, or null when the text is not a date-time (e.g. "now"). */
-const stamp = (t: string) => {
-  const m = /^(\d{2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2})$/.exec(t);
-  return m ? Number(m[3]) * 1e8 + (MONTHS.indexOf(m[2]) + 1) * 1e6 + Number(m[1]) * 1e4 + Number(m[4]) * 100 + Number(m[5]) : null;
-};
-/** Audit of a mapping row (prototype data has none): created by the mapping calculation (XD05 process 2) at the start of the
- *  period, last updated by the last change of the part when that is later. */
-const audit = (part: Part) => {
-  const created = `01-${part.per.replace(' ', '-')} 03:00`;
-  const by = 'XD05 (batch)';
-  const later = (stamp(part.dt) ?? 0) > (stamp(created) ?? 0);
-  return { createdDt: created, createdBy: by, updatedDt: later ? part.dt : created, updatedBy: later ? part.by : by };
-};
-
-/** Sheet 1: the table columns, then the destination mapping of each part. Information only. */
+/** Grid columns (Item_Desc B41-B54) then the expand view (B57-B67). */
 const LIST_COLUMNS: (Column<MappingLine> & { width: number })[] = [
-  { header: { value: 'Period', ...HEADER }, cell: ({ part }) => cell(part.per), width: 12 },
-  { header: { value: 'Part Number', ...HEADER }, cell: ({ part }) => cell(part.p), width: 18 },
-  { header: { value: 'Part Name', ...HEADER }, cell: ({ part }) => cell(part.n), width: 30 },
-  { header: { value: 'Destination Code', ...HEADER }, cell: ({ dest }) => cell(dest && (dest.cd || DCODE[dest.d])), width: 17 },
-  { header: { value: 'Order Type', ...HEADER }, cell: ({ dest }) => cell(dest && (dest.ot || '**')), width: 12 },
-  { header: { value: 'Pcs/Case', ...HEADER, align: 'right' }, cell: ({ part }) => cell(num(part.pc), NUMBER_FORMAT), width: 11 },
-  // Dest Case/Day next to used / quota (as in sheet Upload); final layout agreed with the user (5-Nov)
-  { header: { value: 'Dest Case/Day', ...HEADER, align: 'right' }, cell: ({ dest }) => cell(dest && num(dest.al), NUMBER_FORMAT), width: 15 },
-  { header: { value: 'Total Case/Day (used)', ...HEADER, align: 'right' }, cell: ({ allocated }) => cell(allocated, NUMBER_FORMAT), width: 20 },
-  { header: { value: 'Max Case/Day (quota)', ...HEADER, align: 'right' }, cell: ({ part }) => cell(num(part.mc), NUMBER_FORMAT), width: 20 },
-  { header: { value: 'Dest Pcs/Day', ...HEADER, align: 'right' }, cell: ({ part, dest }) => cell(dest && num(part.pc) * num(dest.al), NUMBER_FORMAT), width: 14 },
-  { header: { value: 'Pcs/Day', ...HEADER, align: 'right' }, cell: ({ part, allocated }) => cell(num(part.pc) * allocated, NUMBER_FORMAT), width: 12 },
-  { header: { value: 'Sync Status AP POLE', ...HEADER }, cell: ({ part }) => cell(targetBadge(part.apSync).t), width: 14 },
-  { header: { value: 'Sync Status GTOPAS', ...HEADER }, cell: ({ part }) => cell(targetBadge(part.gtSync).t), width: 14 },
-  { header: { value: 'Last Sent GTOPAS', ...HEADER }, cell: ({ part }) => cell(part.lastSyncDt), width: 18 },
-  { header: { value: 'Last Sent AP POLE', ...HEADER }, cell: ({ part }) => cell(part.apSyncDt), width: 18 },
-  // audit log of the mapping row (TB_M_PART_CANDIDATE_DEST CREATED_* / CHANGED_*); blank for a part without destination
-  { header: { value: 'CREATED_DT', ...HEADER }, cell: ({ part, dest }) => cell(dest && audit(part).createdDt), width: 18 },
-  { header: { value: 'CREATED_BY', ...HEADER }, cell: ({ part, dest }) => cell(dest && audit(part).createdBy), width: 16 },
-  { header: { value: 'UPDATED_DT', ...HEADER }, cell: ({ part, dest }) => cell(dest && audit(part).updatedDt), width: 18 },
-  { header: { value: 'UPDATED_BY', ...HEADER }, cell: ({ part, dest }) => cell(dest && audit(part).updatedBy), width: 16 },
+  { header: { value: 'Period Calculation', ...HEADER }, cell: ({ part }) => cell(part.per), width: 12 },
+  { header: { value: 'Part No', ...HEADER }, cell: ({ part }) => cell(part.p), width: 16 },
+  { header: { value: 'Part Name', ...HEADER }, cell: ({ part }) => cell(part.n), width: 40 },
+  { header: { value: 'PCS/Case', ...HEADER, align: 'right' }, cell: ({ part }) => cell(num(part.pc), NUMBER_FORMAT), width: 11 },
+  { header: { value: 'Max Case/Day', ...HEADER, align: 'right' }, cell: ({ part }) => cell(num(part.mc), NUMBER_FORMAT), width: 14 },
+  { header: { value: 'Allocated Case/Day', ...HEADER, align: 'right' }, cell: ({ part }) => cell(allocationOf(part).allocated, NUMBER_FORMAT), width: 18 },
+  { header: { value: 'PCS/Day', ...HEADER, align: 'right' }, cell: ({ part }) => cell(part.totalPcsDay, NUMBER_FORMAT), width: 11 },
+  { header: { value: 'Percentage (%)', ...HEADER, align: 'right' }, cell: ({ part }) => cell(allocationOf(part).percentage), width: 14 },
+  { header: { value: 'Sync Status', ...HEADER }, cell: ({ part }) => cell(syncStatusLabel(part.syncStatus)), width: 14 },
+  { header: { value: 'Created By', ...HEADER }, cell: ({ part }) => cell(destAuditOf(part).createdBy), width: 14 },
+  { header: { value: 'Created Date', ...HEADER }, cell: ({ part }) => cell(fmtDateOnly(destAuditOf(part).createdDt)), width: 13 },
+  { header: { value: 'Changed By', ...HEADER }, cell: ({ part }) => cell(destAuditOf(part).changedBy), width: 14 },
+  { header: { value: 'Changed Date', ...HEADER }, cell: ({ part }) => cell(fmtDateOnly(destAuditOf(part).changedDt)), width: 13 },
+  // expand view (Item_Desc B57-B67); the headers repeat the screen labels
+  { header: { value: 'Destination Code', ...HEADER }, cell: ({ dest }) => cell(dest?.destCode), width: 16 },
+  { header: { value: 'Destination Name', ...HEADER }, cell: ({ dest }) => cell(dest && destName(dest.destCode)), width: 40 },
+  { header: { value: 'Order Type', ...HEADER }, cell: ({ dest }) => cell(dest?.orderType), width: 11 },
+  { header: { value: 'Period', ...HEADER }, cell: ({ part, dest }) => cell(dest && part.per), width: 10 },
+  { header: { value: 'Case/Day', ...HEADER, align: 'right' }, cell: ({ dest }) => cell(dest && num(dest.caseDay), NUMBER_FORMAT), width: 11 },
+  { header: { value: 'Pcs/Day', ...HEADER, align: 'right' }, cell: ({ dest }) => cell(dest?.pcsDay, NUMBER_FORMAT), width: 11 },
+  { header: { value: 'Percentage (%)', ...HEADER, align: 'right' }, cell: ({ dest }) => cell(dest?.percentage), width: 14 },
+  { header: { value: 'Created By', ...HEADER }, cell: ({ dest }) => cell(dest?.createdBy), width: 14 },
+  { header: { value: 'Created Date', ...HEADER }, cell: ({ dest }) => cell(dest && fmtDateOnly(dest.createdDt)), width: 13 },
+  { header: { value: 'Changed By', ...HEADER }, cell: ({ dest }) => cell(dest?.changedBy), width: 14 },
+  { header: { value: 'Changed Date', ...HEADER }, cell: ({ dest }) => cell(dest && fmtDateOnly(dest.changedDt)), width: 13 },
 ];
 
-/** Sheet "Upload": base file for the Mapping upload, pre-filled with the current mapping (upload E) and A for a part without mapping. */
-const UPLOAD_COLUMNS: (Column<UploadLine> & { width: number })[] = [
-  { header: { value: 'Part Number', ...HEADER }, cell: ({ part }) => ({ value: part.p }), width: 18 },
-  { header: { value: 'Destination Code', ...HEADER }, cell: ({ dest }) => cell(dest && (dest.cd || DCODE[dest.d])), width: 17 },
-  { header: { value: 'Order Type', ...HEADER }, cell: ({ dest }) => cell(dest && (dest.ot || '**')), width: 12 },
-  { header: { value: 'Dest Case/Day', ...HEADER, align: 'right' }, cell: ({ dest }) => cell(dest && num(dest.al)), width: 15 },
-  // reference only (not read by XD03): used = Case/Day mapped when the file is exported (a number, so every viewer shows it), quota = Max Case/Day of Kanban Crossdock Master
-  { header: { value: 'Total Case/Day (used)', ...HEADER, align: 'right' }, cell: ({ part }) => ({ value: part.dests.reduce((sum, d) => sum + num(d.al), 0) }), width: 21 },
-  { header: { value: 'Max Case/Day (quota)', ...HEADER, align: 'right' }, cell: ({ part }) => ({ value: num(part.mc) }), width: 21 },
-  { header: { value: 'Upload (A/E)', ...HEADER }, cell: ({ dest }) => ({ value: dest ? 'E' : 'A' }), width: 13 },
-];
+const fileStamp = (d = new Date()) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 
-/**
- * Downloads Export Crossdock Master as .xlsx. Sheet 1 holds the rows of the active filter (information only).
- * Sheet "Upload" holds every Active part of the ongoing period, one row per destination (a part without
- * mapping gets one blank placeholder row); it stays empty when a past period or "All periods" is selected.
- */
-export async function exportMappingXlsx(rows: Part[], period: string, allParts: Part[]): Promise<void> {
-  const lines = rows.flatMap<MappingLine>((part) => {
-    const allocated = part.dests.reduce((sum, d) => sum + num(d.al), 0);
-    return part.dests.length ? part.dests.map((dest) => ({ part, dest, allocated })) : [{ part, dest: null, allocated }];
-  });
-  const uploadLines =
-    period === CUR_PER
-      ? allParts
-          .filter((p) => p.st === 'Active' && p.per === CUR_PER)
-          .sort((a, b) => a.p.localeCompare(b.p))
-          .flatMap<UploadLine>((part) => (part.dests.length ? part.dests.map((dest) => ({ part, dest })) : [{ part, dest: null }]))
-      : [];
-
-  const d = new Date();
-  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const periodLabel = period === 'all' ? 'All_periods' : period.replace(' ', '_');
-
+/** [Download] of the Mapping Destination: the grid rows of the active search, one line per destination (Operation_Desc Y366-Y369). */
+export async function downloadMappingXlsx(rows: Part[], period: string): Promise<void> {
+  const lines = rows.flatMap<MappingLine>((part) => (part.dests.length ? part.dests.map((dest) => ({ part, dest })) : [{ part, dest: null }]));
   await writeExcelFile([
-    { sheet: 'Export Crossdock Master', data: getSheetData(lines, LIST_COLUMNS), columns: LIST_COLUMNS.map((c) => ({ width: c.width })) },
-    { sheet: 'Upload', data: getSheetData(uploadLines, UPLOAD_COLUMNS), columns: UPLOAD_COLUMNS.map((c) => ({ width: c.width })) },
-  ]).toFile(`Crossdock_Export_Master_${periodLabel}_${stamp}.xlsx`);
+    { sheet: 'Mapping Destination', data: getSheetData(lines, LIST_COLUMNS), columns: LIST_COLUMNS.map((c) => ({ width: c.width })) },
+  ]).toFile(`Mapping_Destination_${period}_${fileStamp()}.xlsx`);
+}
+
+/** Headers of the Mapping Destination upload template (XD03 Template_Upload A1-D1). */
+export const MAPPING_TEMPLATE_COLUMNS = ['PART NO', 'DEST CODE', 'CASE/DAY', 'ORDER_TYPE'] as const;
+
+/** Example rows of the template (XD03 Template_Upload A2-D13). */
+const TEMPLATE_SAMPLE: [string, string, number, string][] = [
+  ['PART-009', '9722D10', 7, '**'],
+  ['PART-009', '9811110', 7, '**'],
+  ['PART-009', '9715310', 5, '**'],
+  ['PART-011', '9811110', 28, '**'],
+  ['PART-012', '9722D10', 40, '**'],
+  ['PART-014', '9811110', 21, '**'],
+  ['PART-014', '9715310', 23, '**'],
+  ['PART-016', '9722D10', 17, '**'],
+  ['PART-016', '9715310', 16, '**'],
+  ['PART-018', '9722D10', 26, '**'],
+  ['PART-020', '9715310', 17, '**'],
+  ['PART-020', '9811110', 21, '**'],
+];
+
+/** [Download Template] of the Mapping Destination (Operation_Desc Y371): the 4 columns with the example rows of the
+ * sheet, plus a 'Legend' sheet with the XDOCK_ORDER_TYPE rows of TB_M_SYSTEM (values only, no meaning text) and the
+ * DEST CODE source. */
+export async function downloadMappingTemplate(): Promise<void> {
+  const h = (value: string) => ({ value, ...HEADER });
+  const template = [
+    MAPPING_TEMPLATE_COLUMNS.map(h),
+    ...TEMPLATE_SAMPLE.map(([partNo, destCode, caseDay, orderType]) => [{ value: partNo }, { value: destCode }, { value: caseDay }, { value: orderType }]),
+  ];
+  const legend = [
+    [h('SYSTEM_TYPE'), h('SYSTEM_VALUE')],
+    ...SYSTEM.filter((r) => r.SYSTEM_TYPE === 'XDOCK_ORDER_TYPE').map((r) => [{ value: r.SYSTEM_TYPE }, { value: r.SYSTEM_VALUE }]),
+    [null, null],
+    [h('DEST CODE'), h('Destination Name (TB_M_H0125_DESTINATION)')],
+    ...DESTINATION_MASTER.map((d) => [{ value: d.DESTINATION_CD }, { value: d.DESTINATION_NAME_ENG }]),
+  ];
+  await writeExcelFile([
+    { sheet: 'Template', data: template, columns: [14, 12, 11, 12].map((width) => ({ width })) },
+    { sheet: 'Legend', data: legend, columns: [20, 48].map((width) => ({ width })) },
+  ]).toFile('Template_Mapping_Destination.xlsx');
 }

@@ -12,12 +12,14 @@ interface Props {
   disabled?: boolean;
   background: string;
   placeholder?: string;
+  /** Text of the list when nothing matches (the picker is also used for Destination Codes). */
+  emptyText?: string;
   /** Called with the picked option, or null once the user edits the text and the previous pick no longer applies. */
   onSelect: (option: PartOption | null) => void;
 }
 
 /** Type-to-filter Part No picker. The input only ever holds the Part No itself. */
-export function PartNoCombobox({ value, options, disabled, background, placeholder = 'Type or select Part No', onSelect }: Props) {
+export function PartNoCombobox({ value, options, disabled, background, placeholder = 'Type or select Part No', emptyText = 'Part not found', onSelect }: Props) {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
@@ -135,7 +137,7 @@ export function PartNoCombobox({ value, options, disabled, background, placehold
             boxShadow: 'var(--shadow-md)',
           }}
         >
-          {filtered.length === 0 && <li style={{ padding: '8px 10px', fontSize: 12, color: 'var(--color-neutral-600)' }}>Part not found</li>}
+          {filtered.length === 0 && <li style={{ padding: '8px 10px', fontSize: 12, color: 'var(--color-neutral-600)' }}>{emptyText}</li>}
           {filtered.map((o, i) => (
             <li
               key={o.no}

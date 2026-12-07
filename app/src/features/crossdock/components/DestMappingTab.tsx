@@ -1,527 +1,313 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { CUR_PER, DOTS, MASTER_DESTS, ORDER_TYPES, PERIODS } from '../../../data/seed';
-import { fmt, num } from '../../../lib/format';
-import type { DestAllocation, Part } from '../../../types';
-import { CalcRunBar } from './CalcRunBar';
-import type { CrossdockState } from '../useCrossdockState';
-
-const PAGE_SIZE_OPTIONS = [25, 50, 100];
+import { useEffect, useMemo, useState } from 'react';
+import { CUR_PER, destName, validMasterParts } from '../../../data/seed';
+import { fmt, fmtDateOnly, monthInputToPeriod, num, periodToMonthInput, syncBadge } from '../../../lib/format';
+import { SYNC_STATUS, type Part, type SyncStatus } from '../../../types';
+import { allocationOf, destAuditOf } from '../mappingExport';
+import { MSG, type CrossdockState } from '../useCrossdockState';
+import { MultiSelect } from './MultiSelect';
+import { Pager } from './Pager';
 
 const th: React.CSSProperties = {
   textAlign: 'left',
-  padding: '0 12px',
-  fontSize: 9,
-  letterSpacing: '.07em',
+  padding: '0 10px',
+  fontSize: 9.5,
+  letterSpacing: '.06em',
   textTransform: 'uppercase',
   color: 'var(--color-neutral-700)',
   background: 'var(--color-surface)',
   borderBottom: '1px solid var(--color-neutral-400)',
-  borderRight: '1px solid var(--color-divider)',
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  height: 34,
   position: 'sticky',
   top: 0,
   zIndex: 1,
 };
 
 const td: React.CSSProperties = {
-  padding: '0 12px',
+  padding: '0 10px',
   borderBottom: '1px solid var(--color-divider)',
-  borderRight: '1px solid var(--color-divider)',
-  height: 40,
+  whiteSpace: 'nowrap',
+  height: 42,
 };
 
-type SyncState = 0 | 1 | null | undefined;
+const sub: React.CSSProperties = { textAlign: 'left', padding: '6px 12px', fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)', whiteSpace: 'nowrap' };
+const subTd: React.CSSProperties = { padding: '0 12px', height: 38, borderBottom: '1px solid var(--color-divider)', fontSize: 12.5, whiteSpace: 'nowrap' };
+const btn: React.CSSProperties = { fontSize: 13 };
 
-/** Sync Status per target. Non Sync is the state that asks for [Sync], so it is the only filled chip; Sync is a check with text;
- *  a target that never had a staging row reads "Not sent". Shape and text carry the state, not only the colour. */
-function SyncChip({ target, s, last }: { target: string; s: SyncState; last?: string | null }) {
-  const tip = `${target}: ${s === 0 ? 'a row waits for [Sync]' : s === 1 ? 'every row sent' : 'no row yet'}${last ? ` · last sent ${last}` : ''}`;
-  const base: React.CSSProperties = { display: 'inline-flex', justifySelf: 'start', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 600, lineHeight: '18px', whiteSpace: 'nowrap' };
-  if (s === 0)
-    return (
-      <span title={tip} style={{ ...base, padding: '0 8px', borderRadius: 4, background: 'var(--color-warn-bg)', color: 'var(--color-warn-fg)', border: '1px solid var(--color-warn-fg)' }}>
-        <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }} />
-        Non Sync
-      </span>
-    );
-  if (s === 1)
-    return (
-      <span title={tip} style={{ ...base, color: 'var(--color-accent-2-800)' }}>
-        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="5 12 10 17 19 7" />
-        </svg>
-        Sync
-      </span>
-    );
-  return (
-    <span title={tip} style={{ ...base, fontWeight: 500, color: 'var(--color-neutral-700)' }}>
-      Not sent
-    </span>
-  );
-}
+/** Number of grid columns (Item_Desc B40-B54): Action + 13 data columns. */
+const COLS = 14;
 
-/** Rows of the Export Crossdock Master list for the applied criteria (the table and its Export Excel use the same rows). */
-export function selectDestRows(rows: Part[], aq: CrossdockState['aq']): Part[] {
-  return rows.filter(
-    (p) =>
-      // The ongoing period only works with Active parts; past periods list every part.
-      (p.st === 'Active' || p.per !== CUR_PER) &&
-      (aq.per === 'all' || p.per === aq.per) &&
-      (!aq.part || p.p.toLowerCase().includes(aq.part.toLowerCase())) &&
-      (aq.sync === 'all' || (aq.sync === 'notsync' && p.syncStatus === 0) || (aq.sync === 'sent' && p.syncStatus !== 0)),
-  );
-}
-
+/** Mapping Destination tab: search criteria (Operation_Desc X218-X220), function buttons (Gen_Desc E38-E46), grid per
+ * part + period with the destination rows in the expand view (Item_Desc B40-B67). Initial Mode shows the grid header
+ * only; the data is retrieved by [Search]. */
 export function DestMappingTab({ state }: { state: CrossdockState }) {
-  const { parts, pastRows, q, aq, setQ, runSearch, resetQ, ro, expand, editDest, draftDests, toggleExpand, startEditDest, cancelEditDest, patchDraft, saveDest, syncParts, lastRun, resendLast, mapRun, runCalc } = state;
-
-  const destRowsSrc = useMemo(() => selectDestRows(parts.concat(pastRows), aq), [parts, pastRows, aq]);
-
-  // [Sync] takes every staging row with AP POLE or GTOPAS status 0 of the ongoing period, whatever the filter shows (XD01 5.24).
-  // Past-period rows are never taken. Inactive parts are included (their EXPORT DELETE rows); Candidate parts have no row.
-  const syncable = parts.filter((p) => p.per === CUR_PER && p.syncStatus === 0);
-  const syncableCount = syncable.length;
-
-
-  // Paging: back to page 1 whenever the applied criteria or the page size change.
+  const { mappingRows, mq, amq, setMq, runMappingSearch, clearMq, expand, toggleExpand, openDest, deleteDestRow, syncParts, lastRun, resendLast, lastSync, parts, uploadFile, downloadTemplate, downloadMapping } = state;
+  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const pageKey = `${JSON.stringify(aq)}|${pageSize}`;
-  const [pageState, setPageState] = useState({ key: pageKey, page: 1 });
-  const page = pageState.key === pageKey ? pageState.page : 1;
-  const setPage = (n: number) => setPageState({ key: pageKey, page: n });
-  const totalPages = Math.max(1, Math.ceil(destRowsSrc.length / pageSize));
-  const pageClamped = Math.min(page, totalPages);
-  const pageStart = (pageClamped - 1) * pageSize;
-  const pageRows = destRowsSrc.slice(pageStart, pageStart + pageSize);
+  const [file, setFile] = useState<File | null>(null);
 
-  const numberOptions = useMemo(() => {
-    const seen = new Set<string>();
-    return parts.filter((p) => (seen.has(p.p) ? false : (seen.add(p.p), true)));
+  useEffect(() => {
+    setPage(1);
+  }, [amq, pageSize]);
+
+  // Part No: DISTINCT PART_NO of TB_M_PART_MASTER valid today plus the candidate parts (Item_Desc B35); Sync Status: TB_M_SYSTEM (AB36).
+  const partOptions = useMemo(() => {
+    const seen = new Map(validMasterParts().map((m) => [m.PART_NO, m.PART_NAME]));
+    for (const p of parts) if (!seen.has(p.p)) seen.set(p.p, p.n);
+    return [...seen].sort(([a], [b]) => a.localeCompare(b)).map(([value, hint]) => ({ value, label: value, hint }));
   }, [parts]);
+  const syncOptions = useMemo(() => SYNC_STATUS.map((s) => ({ value: s.cd, label: `${s.cd} - ${s.value}` })), []);
+
+  const pageStart = (Math.min(page, Math.max(1, Math.ceil(mappingRows.length / pageSize))) - 1) * pageSize;
+  const rows = mappingRows.slice(pageStart, pageStart + pageSize);
+  const searched = amq !== null;
+  const hasData = mappingRows.length > 0;
+  // [Sync] takes the No Sync parts of period N that are not Candidate any more (XD08 AP POLE, XD07 GTOPAS).
+  const syncableCount = parts.filter((p) => p.per === CUR_PER && p.st !== '0' && p.syncStatus === '0').length;
+
+  const onBrowse = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFile(e.target.files?.[0] ?? null);
+    e.target.value = '';
+  };
+  // [Upload] is enabled in every screen mode (Gen_Desc AY34-BC36); without a file the batch is not run (error notice).
+  const onUpload = () => {
+    void uploadFile('mapping', file);
+    setFile(null);
+  };
 
   return (
-    <div style={{ padding: '16px 28px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ border: '1px solid var(--color-divider)', borderRadius: 8, background: 'var(--color-neutral-100)', padding: '14px 16px 16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 11 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase' }}>Search criteria</span>
-          <span style={{ fontSize: 12, color: 'var(--color-neutral-600)' }}>Case/day mapping per destination for each part, per calculation period</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 13, flexWrap: 'wrap' }}>
-          <div className="field" style={{ width: 190 }}>
-            <label>
-              Calculation period <span style={{ color: 'var(--color-neutral-500)', textTransform: 'none', letterSpacing: 0 }}>({q.per === CUR_PER ? 'ongoing' : q.per === 'all' ? 'all' : 'past'})</span>
-            </label>
-            <select className="input" value={q.per} onChange={(e) => setQ((prev) => ({ ...prev, per: e.target.value }))} style={{ appearance: 'none' }}>
-              <option value="all">All periods</option>
-              {PERIODS.map((per) => (
-                <option key={per} value={per}>
-                  {per}
-                  {per === CUR_PER ? ' (ongoing)' : ''}
-                </option>
-              ))}
-            </select>
+    <>
+      <div style={{ padding: '16px 28px 0' }}>
+        <div style={{ border: '1px solid var(--color-divider)', borderRadius: 8, background: 'var(--color-neutral-100)', padding: '14px 16px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 11 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase' }}>Search criteria</span>
+            <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--color-neutral-700)' }}>
+              Last Sync: <b style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--color-text)' }}>{lastSync ?? '-'}</b>
+            </span>
           </div>
-          <div className="field" style={{ width: 260 }}>
-            <label>Part Number</label>
-            <div style={{ position: 'relative' }}>
-              <input
-                className="input"
-                value={q.part}
-                onChange={(e) => setQ((prev) => ({ ...prev, part: e.target.value }))}
-                onKeyDown={(e) => e.key === 'Enter' && runSearch()}
-                placeholder="e.g. PART-B"
-                list="dest-part-number-options"
-                role="combobox"
-                style={{ paddingLeft: 34, fontFamily: 'var(--font-mono)', fontSize: 13 }}
-              />
-              <datalist id="dest-part-number-options">
-                {numberOptions.map((part) => <option key={part.p} value={part.p} />)}
-              </datalist>
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="var(--color-neutral-600)"
-                strokeWidth="2.75"
-                strokeLinecap="round"
-                style={{ position: 'absolute', left: 13, top: 11 }}
-              >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="16.5" y1="16.5" x2="21" y2="21" />
-              </svg>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 13, flexWrap: 'wrap' }}>
+            <div className="field" style={{ width: 170 }}>
+              <label>Calculation Period *</label>
+              <input className="input" type="month" required value={periodToMonthInput(mq.per)} onChange={(e) => setMq((prev) => ({ ...prev, per: monthInputToPeriod(e.target.value) }))} onKeyDown={(e) => e.key === 'Enter' && runMappingSearch()} />
+            </div>
+            <div className="field" style={{ width: 260 }}>
+              <label>Part No</label>
+              <MultiSelect options={partOptions} value={mq.partNos} onChange={(partNos) => setMq((prev) => ({ ...prev, partNos }))} placeholder="Select Part No" searchable mono />
+            </div>
+            <div className="field" style={{ width: 220 }}>
+              <label>Sync Status</label>
+              <MultiSelect options={syncOptions} value={mq.syncStatus} onChange={(v) => setMq((prev) => ({ ...prev, syncStatus: v as SyncStatus[] }))} placeholder="Select Sync Status" searchable />
             </div>
           </div>
-          <div className="field" style={{ width: 210 }}>
-            <label>Sync Status</label>
-            <select className="input" value={q.sync} onChange={(e) => setQ((prev) => ({ ...prev, sync: e.target.value as typeof prev.sync }))} style={{ appearance: 'none' }}>
-              <option value="all">All</option>
-              <option value="notsync">Non Sync</option>
-              <option value="sent">Sync</option>
-            </select>
-          </div>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            <button className="btn btn-secondary" onClick={resetQ}>
-              Reset
+
+          {/* Function buttons (Gen_Desc E38-E46): Browse, Upload, Download Template, Search, Clear, Add, Download, Sync. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--color-divider)' }}>
+            <label className="btn btn-secondary" style={{ ...btn, margin: 0 }}>
+              Browse
+              <input type="file" accept=".xlsx" hidden onChange={onBrowse} />
+            </label>
+            <span title={file?.name} style={{ fontSize: 12, color: file ? 'var(--color-text)' : 'var(--color-neutral-600)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {file ? file.name : 'No file chosen'}
+            </span>
+            <button className="btn btn-secondary" onClick={onUpload} title="Run the Mapping Destination upload batch (XD03) on the chosen file" style={btn}>
+              Upload
             </button>
-            <button className="btn btn-primary" onClick={runSearch}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round">
-                <circle cx="11" cy="11" r="7" />
-                <line x1="16.5" y1="16.5" x2="21" y2="21" />
-              </svg>
-              Search
-            </button>
+            <a
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                downloadTemplate('mapping');
+              }}
+              style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-accent)', textDecoration: 'underline', marginLeft: 6 }}
+            >
+              Download Template
+            </a>
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-primary" onClick={runMappingSearch} style={btn}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="16.5" y1="16.5" x2="21" y2="21" />
+                </svg>
+                Search
+              </button>
+              <button className="btn btn-secondary" onClick={clearMq} disabled={!hasData} style={btn}>
+                Clear
+              </button>
+              <button className="btn btn-secondary" onClick={() => openDest(null, null)} title="Add a mapping destination for a part of the current period" style={btn}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Add
+              </button>
+              <button className="btn btn-secondary" onClick={downloadMapping} title="Download the grid as .xlsx" style={btn}>
+                Download
+              </button>
+              <button className="btn btn-secondary" onClick={syncParts} disabled={!syncableCount} title={`Send the No Sync rows of the current period to AP POLE (XD08) and GTOPAS (XD07)${syncableCount ? ` — ${syncableCount} part(s)` : ''}`} style={btn}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <path d="M21 12a9 9 0 1 1-3-6.7" />
+                  <path d="M21 4v5h-5" />
+                </svg>
+                Sync
+              </button>
+              <button className="btn btn-ghost" onClick={resendLast} disabled={!lastRun} title={lastRun ? `Simulation: send the rows of the last [Sync] again (${lastRun.parts} part(s))` : 'No [Sync] yet in this session'} style={btn}>
+                Re-send last Sync
+              </button>
+            </span>
           </div>
         </div>
       </div>
 
-      <div style={{ border: '1px solid var(--color-divider)', borderRadius: 8, background: 'var(--color-neutral-100)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 16px', borderBottom: '1px solid var(--color-divider)' }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600 }}>Destination mapping per part</span>
-          <span className="ax-toolbar" style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
-            <CalcRunBar label="mapping calculation" run={mapRun} ro={ro} onRun={() => runCalc('mapping')} />
-            <span style={{ width: 1, height: 22, background: 'var(--color-divider)' }} />
-            <button
-              className="btn btn-secondary"
-              onClick={syncParts}
-              title="Send the Non Sync staging rows of the ongoing period to AP POLE (XD07) and GTOPAS (XD06)"
-              disabled={!syncableCount}
-              style={{ fontSize: 12, padding: '4px 12px' }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <path d="M21 12a9 9 0 1 1-3-6.7" />
-                <path d="M21 4v5h-5" />
-              </svg>
-              Sync{syncableCount ? ` (${syncableCount})` : ''}
-            </button>
-            <button
-              className="btn btn-secondary"
-              onClick={resendLast}
-              disabled={!lastRun}
-              title={lastRun ? `Send the rows of the last [Sync] again (SYNC_DT ${lastRun.run.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3 $4:$5:$6')}, ${lastRun.parts} part(s)) when the e-mail of the RPA says FAILED` : 'No [Sync] yet in this session'}
-              style={{ fontSize: 12, padding: '4px 12px' }}
-            >
-              Re-send last Sync{lastRun ? ` (${lastRun.parts})` : ''}
-            </button>
-          </span>
-        </div>
-
-        {destRowsSrc.length > 0 && (
-          <div style={{ maxHeight: 560, overflow: 'auto' }}>
-            <table style={{ width: '100%', minWidth: 820, tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12 }}>
+      <div style={{ padding: '14px 28px 0' }}>
+        <div style={{ border: '1px solid var(--color-divider)', borderRadius: 8, background: 'var(--color-neutral-100)', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
+          <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: 560 }}>
+            <table style={{ width: '100%', minWidth: 1420, tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12 }}>
               <thead>
                 <tr>
-                  <th style={{ ...th, padding: '0 16px', width: 100, height: 32 }}>Period</th>
-                  <th style={th}>Part Number</th>
-                  <th style={{ ...th, textAlign: 'right', width: 76 }}>Pcs/Case</th>
-                  <th style={{ ...th, textAlign: 'right', width: 108 }} title="Case/Day mapped to destinations / Max Case/Day of the part in Kanban Crossdock Master">Used/Quota (Case)</th>
-                  <th style={{ ...th, textAlign: 'right', width: 80 }}>Pcs/Day</th>
-                  <th style={{ ...th, textAlign: 'right', width: 88 }}>Percentage</th>
-                  <th style={{ ...th, width: 118 }} title="AP POLE staging (Kanban, Export): Non Sync = a row of the part still waits for [Sync]. Hover the status for the last send time.">AP POLE Status</th>
-                  <th style={{ ...th, width: 118, borderRight: 0 }} title="GTOPAS staging: Non Sync = a row of the part still waits for [Sync]. Hover the status for the last send time.">GTOPAS Status</th>
+                  <th style={{ ...th, padding: '0 10px 0 16px', width: 64 }}>Action</th>
+                  <th style={{ ...th, width: 88 }}>Period Calculation</th>
+                  <th style={{ ...th, width: 120 }}>Part No</th>
+                  <th style={{ ...th, width: 210 }}>Part Name</th>
+                  <th style={{ ...th, textAlign: 'right', width: 70 }}>PCS/Case</th>
+                  <th style={{ ...th, textAlign: 'right', width: 88 }}>Max Case/Day</th>
+                  <th style={{ ...th, textAlign: 'right', width: 104 }}>Allocated Case/Day</th>
+                  <th style={{ ...th, textAlign: 'right', width: 76 }}>PCS/Day</th>
+                  <th style={{ ...th, textAlign: 'right', width: 88 }}>Percentage (%)</th>
+                  <th style={{ ...th, width: 110 }}>Sync Status</th>
+                  <th style={{ ...th, width: 96 }}>Created By</th>
+                  <th style={{ ...th, width: 96 }}>Created Date</th>
+                  <th style={{ ...th, width: 96 }}>Changed By</th>
+                  <th style={{ ...th, width: 96 }}>Changed Date</th>
                 </tr>
               </thead>
               <tbody>
-                {pageRows.map((p) => (
-                  <DestRow
-                    key={p.p}
+                {searched && !hasData && (
+                  <tr>
+                    <td colSpan={COLS} style={{ ...td, height: 72, textAlign: 'center', color: 'var(--color-neutral-700)', fontSize: 13 }}>
+                      {MSG.noData}
+                    </td>
+                  </tr>
+                )}
+                {rows.map((p) => (
+                  <MappingRow
+                    key={`${p.p}|${p.per}`}
                     p={p}
-                    ro={ro}
-                    isOpen={!!expand[p.p] || editDest === p.p}
-                    isEditing={editDest === p.p}
-                    draftDests={editDest === p.p ? draftDests : null}
-                    onToggleExpand={() => toggleExpand(p.p)}
-                    onStartEdit={() => startEditDest(p.p)}
-                    onCancelEdit={cancelEditDest}
-                    onSave={saveDest}
-                    onPatchDraft={patchDraft}
+                    isOpen={!!expand[`${p.p}|${p.per}`]}
+                    onToggle={() => toggleExpand(p)}
+                    onEdit={(i) => openDest(p, p.dests[i])}
+                    onDelete={(i) => deleteDestRow(p, p.dests[i].destCode, p.dests[i].orderType)}
                   />
                 ))}
               </tbody>
             </table>
           </div>
-        )}
 
-        {destRowsSrc.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 13, padding: '9px 16px', borderTop: '1px solid var(--color-divider)', fontSize: 12 }}>
-            <span style={{ color: 'var(--color-neutral-700)' }}>Rows per page</span>
-            <select className="input" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} style={{ width: 72, minHeight: 28, fontSize: 12, padding: '2px 10px' }}>
-              {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span style={{ marginLeft: 'auto', color: 'var(--color-neutral-700)', fontVariantNumeric: 'tabular-nums' }}>
-              {pageStart + 1}–{Math.min(pageStart + pageSize, destRowsSrc.length)} of {destRowsSrc.length} {destRowsSrc.length === 1 ? 'part' : 'parts'} · page {pageClamped}/{totalPages}
-            </span>
-            <span style={{ display: 'flex', gap: 3 }}>
-              <button className="btn btn-secondary" onClick={() => setPage(Math.max(1, pageClamped - 1))} disabled={pageClamped <= 1} style={{ fontSize: 12, padding: '3px 11px' }}>
-                Prev
-              </button>
-              <button className="btn btn-secondary" onClick={() => setPage(Math.min(totalPages, pageClamped + 1))} disabled={pageClamped >= totalPages} style={{ fontSize: 12, padding: '3px 11px' }}>
-                Next
-              </button>
-            </span>
-          </div>
-        )}
-
-        {destRowsSrc.length === 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '48px 24px 52px' }}>
-            <h3 style={{ fontSize: 18, margin: '0 0 5px' }}>No parts match these filters</h3>
-            <p style={{ fontSize: 12.5, maxWidth: 400, color: 'var(--color-neutral-700)', margin: 0 }}>Change the period or sync status, or click Reset to show all parts.</p>
-          </div>
-        )}
+          <Pager total={mappingRows.length} page={page} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} />
+        </div>
       </div>
-
-    </div>
-  );
-}
-
-interface DestRowProps {
-  p: Part;
-  ro: boolean;
-  isOpen: boolean;
-  isEditing: boolean;
-  draftDests: DestAllocation[] | null;
-  onToggleExpand: () => void;
-  onStartEdit: () => void;
-  onCancelEdit: () => void;
-  onSave: () => void;
-  onPatchDraft: (fn: (d: DestAllocation[]) => void) => void;
-}
-
-function DestRow({ p, ro, isOpen, isEditing, draftDests, onToggleExpand, onStartEdit, onCancelEdit, onSave, onPatchDraft }: DestRowProps) {
-  const m = num(p.mc);
-  const a = p.dests.reduce((x, d) => x + num(d.al), 0);
-  const edok = p.per === CUR_PER && !ro;
-  const dList = isEditing && draftDests ? draftDests : p.dests;
-  const dAlloc = dList.reduce((x, d) => x + num(d.al), 0);
-  const dOver = dAlloc > m;
-  const dUnder = dAlloc < m;
-  // Every row needs a destination before the mapping can be saved (OP-04).
-  const dMissing = dList.some((d) => !d.d);
-  // One row per destination + order type (the same destination may be mapped again with another order type).
-  const dDup = dList.some((d, i) => d.d && dList.findIndex((x) => x.d === d.d && (x.ot || '**') === (d.ot || '**')) !== i);
-  const saveBlockedTitle = !dList.length ? 'Add at least one destination' : dOver ? 'Allocation exceeds Max Case/Day' : dMissing ? 'Select a destination for every row' : dDup ? 'Destination and order type used twice' : 'Save mapping';
-  const share = m ? `${Math.round((a / m) * 100)}%` : '—';
-
-  const editViewDisp = ro || isEditing || !edok ? 'none' : 'inline-flex';
-  const roPerDisp = !edok && !ro ? 'inline-flex' : 'none';
-  const editingDisp = isEditing ? 'inline-flex' : 'none';
-  const splitDisp = isEditing && dList.length > 1 ? 'inline-flex' : 'none';
-
-  const splitEven = () =>
-    onPatchDraft((x) => {
-      const n = x.length;
-      const base = Math.floor(m / n);
-      const rem = m - base * n;
-      x.forEach((d, i) => {
-        d.al = base + (i < rem ? 1 : 0);
-      });
-    });
-
-  return (
-    <>
-      <tr className="row-hover">
-        <td style={{ ...td, padding: '0 16px', whiteSpace: 'nowrap' }}>{p.per}</td>
-        <td style={td}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              onClick={onToggleExpand}
-              title="Destination details"
-              style={{ cursor: 'pointer', border: 0, background: 'transparent', width: 20, height: 20, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--color-neutral-700)' }}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, transition: 'transform .12s' }}>
-                <polyline points="9 6 15 12 9 18" />
-              </svg>
-            </button>
-            <span title={p.n} style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 600 }}>{p.p}</span>
-          </span>
-        </td>
-        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(p.pc)}</td>
-        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-          <b>{fmt(a)}</b>
-          <span style={{ color: 'var(--color-neutral-700)' }}> / {fmt(m)}</span>
-        </td>
-        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-neutral-700)' }}>{fmt(num(p.pc) * a)}</td>
-        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--color-neutral-800)' }}>{share}</td>
-        <td style={td}>
-          <SyncChip target="AP POLE" s={p.apSync} last={p.apSyncDt} />
-        </td>
-        <td style={{ ...td, borderRight: 0 }}>
-          <SyncChip target="GTOPAS" s={p.gtSync} last={p.lastSyncDt} />
-        </td>
-      </tr>
-      <tr style={{ display: isOpen ? 'table-row' : 'none' }}>
-        <td colSpan={8} style={{ padding: '0 16px 16px 46px', borderBottom: '1px solid var(--color-divider)', background: 'var(--color-surface)', position: 'relative' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '11px 0 10px' }}>
-            <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--color-accent-2-800)' }}>Destination mapping</span>
-            <span style={{ fontSize: 11.5, color: dOver ? 'var(--color-danger)' : 'var(--color-neutral-700)', fontVariantNumeric: 'tabular-nums' }}>
-              {!dList.length ? 'no destination yet' : dOver ? `${fmt(dAlloc - m)} case/day over` : dUnder ? `${fmt(m - dAlloc)} case/day left` : 'capacity fully allocated'}
-            </span>
-            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <span style={{ display: roPerDisp, alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 999, background: 'var(--color-neutral-200)', color: 'var(--color-neutral-700)' }}>
-                Past period: read only
-              </span>
-              <button className="btn btn-ghost" onClick={splitEven} style={{ display: splitDisp, color: 'var(--color-accent-700)', fontSize: 12, padding: '4px 10px' }}>
-                Split evenly
-              </button>
-              <button className="btn btn-secondary" onClick={onStartEdit} style={{ display: editViewDisp, fontSize: 12, padding: '4px 14px' }}>
-                Edit mapping
-              </button>
-              <button className="btn btn-ghost" onClick={onCancelEdit} style={{ display: editingDisp, fontSize: 12, padding: '4px 12px' }}>
-                Cancel
-              </button>
-              <button className="btn btn-primary" onClick={onSave} disabled={dOver || dMissing || dDup || !dList.length} title={saveBlockedTitle} style={{ display: editingDisp, fontSize: 12, padding: '4px 16px' }}>
-                Save
-              </button>
-            </span>
-          </div>
-
-          <div style={{ border: '1px solid var(--color-divider)', borderRadius: 14, overflow: 'hidden', background: 'var(--color-neutral-100)' }}>
-            {dList.length > 0 && (
-              <table className="dest-grid" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5 }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left', padding: '7px 16px', fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)' }}>
-                      Destination (CD)
-                    </th>
-                    <th style={{ textAlign: 'left', padding: '7px 14px', width: 120, fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)' }}>
-                      Order Type
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '7px 14px', width: 160, fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)' }}>
-                      Case/Day
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '7px 14px', width: 120, fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)' }}>
-                      Pcs/Day
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '7px 14px', width: 150, fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)' }}>
-                      PERCENTAGE
-                    </th>
-                    <th style={{ width: 48, background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)' }} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {dList.map((d, i) => {
-                    const dot = DOTS[d.d] || 'var(--color-neutral-500)';
-                    const pcsDay = fmt(num(p.pc) * num(d.al));
-                    const rowShare = dAlloc ? `${Math.round((num(d.al) / dAlloc) * 100)}%` : '0%';
-                    const inputBg = isEditing ? 'var(--color-neutral-100)' : 'var(--color-surface)';
-                    return (
-                      <tr key={i}>
-                        <td style={{ padding: '0 16px', height: 44, borderBottom: '1px solid var(--color-divider)' }}>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                            <span style={{ width: 7, height: 7, borderRadius: 999, background: dot }} />
-                            <select
-                              className="input"
-                              value={d.d}
-                              onChange={(e) => onPatchDraft((x) => {
-                                const sel = MASTER_DESTS.find((m) => m.name === e.target.value);
-                                x[i].d = e.target.value;
-                                x[i].cd = sel ? sel.code : '';
-                              })}
-                              disabled={!isEditing}
-                              style={{ width: 210, minHeight: 32, padding: '2px 8px', fontSize: 13, fontFamily: 'var(--font-mono)', fontWeight: 600, background: inputBg, appearance: 'none' }}
-                            >
-                              <option value="">Select destination</option>
-                              {MASTER_DESTS.map((m) => (
-                                <option key={m.name} value={m.name}>
-                                  {m.code} - {m.name}
-                                </option>
-                              ))}
-                            </select>
-                          </span>
-                        </td>
-                        <td style={{ padding: '0 14px', borderBottom: '1px solid var(--color-divider)' }}>
-                          <select
-                            className="input"
-                            value={d.ot || '**'}
-                            onChange={(e) => onPatchDraft((x) => { x[i].ot = e.target.value; })}
-                            disabled={!isEditing}
-                            title="Order Type (system master)"
-                            style={{ width: 80, minHeight: 32, padding: '2px 8px', fontSize: 13, fontFamily: 'var(--font-mono)', background: inputBg, appearance: 'none' }}
-                          >
-                            {ORDER_TYPES.map((o) => <option key={o} value={o}>{o}</option>)}
-                          </select>
-                        </td>
-                        <td style={{ padding: '0 14px', borderBottom: '1px solid var(--color-divider)', textAlign: 'right' }}>
-                          <input
-                            className="input"
-                            value={String(d.al)}
-                            onChange={(e) => onPatchDraft((x) => { x[i].al = e.target.value; })}
-                            readOnly={!isEditing}
-                            style={{ width: 108, minHeight: 32, padding: '2px 12px', fontSize: 13, textAlign: 'right', fontVariantNumeric: 'tabular-nums', background: inputBg }}
-                          />
-                        </td>
-                        <td style={{ padding: '0 14px', borderBottom: '1px solid var(--color-divider)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-neutral-800)' }}>{pcsDay}</td>
-                        <td style={{ padding: '0 14px', borderBottom: '1px solid var(--color-divider)', textAlign: 'right' }}>
-                          <span style={{ fontSize: 12, color: 'var(--color-neutral-700)', fontVariantNumeric: 'tabular-nums' }}>{rowShare}</span>
-                        </td>
-                        <td style={{ padding: '0 10px', borderBottom: '1px solid var(--color-divider)', textAlign: 'right' }}>
-                          {isEditing && (
-                            <button
-                              onClick={() => onPatchDraft((x) => { x.splice(i, 1); })}
-                              title="Remove destination"
-                              className="remove-btn-hover"
-                              style={{ cursor: 'pointer', border: 0, background: 'transparent', width: 30, height: 30, borderRadius: 8, display: 'grid', placeItems: 'center', color: 'var(--color-danger)' }}
-                            >
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
-                              </svg>
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-
-            {dList.length === 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '24px 20px', gap: 3 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700 }}>No destination yet</div>
-                <div style={{ fontSize: 12, color: 'var(--color-neutral-700)', maxWidth: 380 }}>Click Edit mapping and add at least one destination so the part is included in the volume calculation.</div>
-              </div>
-            )}
-
-            {isEditing && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '11px 16px', borderTop: '1px solid var(--color-divider)', background: 'var(--color-surface)' }}>
-                <button
-                  onClick={() => onPatchDraft((x) => { x.push({ d: '', cd: '', ot: '**', al: 0, st: 'Active' }); })}
-                  className="add-dest-row"
-                  style={{ cursor: 'pointer', fontFamily: 'var(--font-body)', display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, padding: '6px 13px', borderRadius: 8, border: '1px dashed var(--color-accent)', background: 'var(--color-accent-100)', color: 'var(--color-accent-800)', fontWeight: 600 }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  Add destination
-                </button>
-                <span style={{ fontSize: 12, color: 'var(--color-neutral-600)' }}>New row: pick a destination from the destination master in the Destination (CD) column.</span>
-              </div>
-            )}
-          </div>
-
-          {dOver && <MappingAlert>Allocation of {fmt(dAlloc)} case/day exceeds Max Case/Day ({fmt(m)}). Reduce one of the destinations.</MappingAlert>}
-          {isEditing && dMissing && <MappingAlert>Select a destination for every row, or remove the empty row, before saving.</MappingAlert>}
-          {isEditing && dDup && <MappingAlert>The same destination is used twice with the same order type. Choose another order type or remove the row.</MappingAlert>}
-        </td>
-      </tr>
     </>
   );
 }
 
-/** Banner under the destination table explaining why the mapping cannot be saved. */
-function MappingAlert({ children }: { children: ReactNode }) {
+interface MappingRowProps {
+  p: Part;
+  isOpen: boolean;
+  onToggle: () => void;
+  onEdit: (i: number) => void;
+  onDelete: (i: number) => void;
+}
+
+/** One part + period of the grid with its expand view (Item_Desc B55-B67; Operation_Desc B234: display only, the
+ * rows are changed through the Edit / Delete actions). */
+function MappingRow({ p, isOpen, onToggle, onEdit, onDelete }: MappingRowProps) {
+  const { allocated, percentage } = allocationOf(p);
+  // Created / Changed of the grid row come from TB_M_PART_CANDIDATE_DEST (Item_Desc P51-P54)
+  const audit = destAuditOf(p);
+  const badge = syncBadge(p.syncStatus);
+  const cell = { ...td, fontSize: 11.5, color: 'var(--color-neutral-700)', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+  const rowBtn: React.CSSProperties = { fontSize: 12, padding: '4px 10px' };
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11, padding: '11px 14px', borderRadius: 13, background: 'var(--color-accent-100)', border: '1px solid var(--color-accent-300)', marginTop: 11, fontSize: 12.5, color: 'var(--color-accent-800)' }}>
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" style={{ flex: 'none', marginTop: 1 }}>
-        <line x1="12" y1="8" x2="12" y2="13" />
-        <line x1="12" y1="17" x2="12" y2="17" />
-        <circle cx="12" cy="12" r="9" />
-      </svg>
-      <span>{children}</span>
-    </div>
+    <>
+      <tr className="row-hover">
+        <td style={{ ...td, padding: '0 10px 0 16px' }}>
+          <button onClick={onToggle} title={isOpen ? 'Collapse' : 'Expand'} aria-expanded={isOpen} style={{ cursor: 'pointer', border: '1px solid var(--color-neutral-400)', background: 'var(--color-neutral-100)', borderRadius: 4, width: 24, height: 24, display: 'grid', placeItems: 'center', color: 'var(--color-neutral-700)' }}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" style={{ transform: `rotate(${isOpen ? 90 : 0}deg)`, transition: 'transform .12s' }}>
+              <polyline points="9 6 15 12 9 18" />
+            </svg>
+          </button>
+        </td>
+        <td style={{ ...td, fontVariantNumeric: 'tabular-nums' }}>{p.per}</td>
+        <td style={{ ...td, fontFamily: 'var(--font-mono)', fontWeight: 600, overflow: 'hidden' }}>{p.p}</td>
+        <td style={{ ...td, overflow: 'hidden', textOverflow: 'ellipsis' }} title={p.n}>{p.n}</td>
+        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(p.pc)}</td>
+        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(p.mc)}</td>
+        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmt(allocated)}</td>
+        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-neutral-700)' }}>{fmt(p.totalPcsDay)}</td>
+        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: allocated > num(p.mc) ? 'var(--color-danger)' : undefined }}>{percentage}</td>
+        <td style={{ ...td, overflow: 'hidden' }}>
+          <span title={p.syncMessage ?? (p.syncDt ? `Sync ${p.syncDt}` : undefined)} style={{ display: 'inline-flex', alignItems: 'center', fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: badge.bg, color: badge.fg }}>{badge.t}</span>
+        </td>
+        <td style={cell} title={audit.createdBy ?? ''}>{audit.createdBy ?? ''}</td>
+        <td style={{ ...cell, fontVariantNumeric: 'tabular-nums' }}>{fmtDateOnly(audit.createdDt)}</td>
+        <td style={cell} title={audit.changedBy ?? ''}>{audit.changedBy ?? ''}</td>
+        <td style={{ ...cell, fontVariantNumeric: 'tabular-nums' }}>{fmtDateOnly(audit.changedDt)}</td>
+      </tr>
+      {isOpen && (
+        <tr>
+          <td colSpan={COLS} style={{ padding: '10px 16px 14px 46px', borderBottom: '1px solid var(--color-divider)', background: 'var(--color-surface)' }}>
+            <div style={{ border: '1px solid var(--color-divider)', borderRadius: 8, overflow: 'auto', background: 'var(--color-neutral-100)' }}>
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
+                <thead>
+                  <tr>
+                    <th style={sub}>Action</th>
+                    <th style={sub}>Destination Code</th>
+                    <th style={sub}>Destination Name</th>
+                    <th style={{ ...sub, textAlign: 'center' }}>Order Type</th>
+                    <th style={{ ...sub, textAlign: 'right' }}>Period</th>
+                    <th style={{ ...sub, textAlign: 'right' }}>Case/Day</th>
+                    <th style={{ ...sub, textAlign: 'right' }}>Pcs/Day</th>
+                    <th style={{ ...sub, textAlign: 'right' }}>Percentage (%)</th>
+                    <th style={sub}>Created By</th>
+                    <th style={sub}>Created Date</th>
+                    <th style={sub}>Changed By</th>
+                    <th style={sub}>Changed Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.dests.length === 0 && (
+                    <tr>
+                      <td colSpan={12} style={{ ...subTd, textAlign: 'center', color: 'var(--color-neutral-700)', height: 48 }}>{MSG.noData}</td>
+                    </tr>
+                  )}
+                  {p.dests.map((d, i) => (
+                    <tr key={`${d.destCode}|${d.orderType}`} className="row-hover">
+                      <td style={subTd}>
+                        <span style={{ display: 'flex', gap: 4 }}>
+                          <button className="btn btn-secondary" onClick={() => onEdit(i)} style={rowBtn}>Edit</button>
+                          <button className="btn btn-ghost" onClick={() => onDelete(i)} style={{ ...rowBtn, color: 'var(--color-danger)' }}>Delete</button>
+                        </span>
+                      </td>
+                      <td style={{ ...subTd, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{d.destCode}</td>
+                      <td style={subTd}>{destName(d.destCode)}</td>
+                      <td style={{ ...subTd, textAlign: 'center', fontFamily: 'var(--font-mono)' }}>{d.orderType}</td>
+                      <td style={{ ...subTd, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.per}</td>
+                      <td style={{ ...subTd, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(d.caseDay)}</td>
+                      <td style={{ ...subTd, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmt(d.pcsDay)}</td>
+                      <td style={{ ...subTd, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{d.percentage}</td>
+                      <td style={{ ...subTd, fontSize: 11.5, color: 'var(--color-neutral-700)' }}>{d.createdBy}</td>
+                      <td style={{ ...subTd, fontSize: 11.5, color: 'var(--color-neutral-700)', fontVariantNumeric: 'tabular-nums' }}>{fmtDateOnly(d.createdDt)}</td>
+                      <td style={{ ...subTd, fontSize: 11.5, color: 'var(--color-neutral-700)' }}>{d.changedBy ?? ''}</td>
+                      <td style={{ ...subTd, fontSize: 11.5, color: 'var(--color-neutral-700)', fontVariantNumeric: 'tabular-nums' }}>{fmtDateOnly(d.changedDt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }

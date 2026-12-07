@@ -10,7 +10,7 @@ export function BreadcrumbBar({ simLabel, onSwitch }: { simLabel: string; onSwit
       <span style={{ color: '#c1c9d2' }}>/</span>
       <span style={{ color: '#6c757d' }}>Master</span>
       <span style={{ color: '#c1c9d2' }}>/</span>
-      <span style={{ color: '#3a4757', fontWeight: 700 }}>Crossdock Master Setting</span>
+      <span style={{ color: '#3a4757', fontWeight: 700 }}>Cross Dock Part Master</span>
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: '#6c757d' }}>
         <span>
           Preview <span style={{ fontFamily: 'var(--font-mono)', color: '#3a4757', fontWeight: 600 }}>{simLabel}</span>

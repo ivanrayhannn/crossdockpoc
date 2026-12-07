@@ -1,5 +1,5 @@
 import { num, parseDt } from '../../lib/format';
-import type { DestAllocation, Part } from '../../types';
+import type { DestRow, Part, PartStatus } from '../../types';
 
 /**
  * Staging tables of the final ERD (2-Dec-2026), written in the same save as the master and read by the RPA:
@@ -17,13 +17,13 @@ export interface StgRow {
   p: string;
   per: string;
   act: 'ADD' | 'EDIT' | 'DELETE' | 'KEEP';
-  /** PART_STATUS (Kanban). */
-  ps?: 'Active' | 'Inactive';
+  /** PART_STATUS code (Kanban): '2' Active, '1' Inactive. */
+  ps?: PartStatus;
   /** SHIPPING_BOX_QTY, MAX_SHIPPING_BOX_QTY, OPERATION_TYPE 1-5 (Kanban). */
   pcs?: number;
   max?: number;
   op?: 1 | 2 | 3 | 4 | 5;
-  /** DEST_CODE / DESTINATION_CODE (Export, GTOPAS), ORDER_TYPE and MAX_SHIPPING_BOX_PCS (Export). */
+  /** DEST_CODE / DESTINATION_CODE (Export, GTOPAS); ORDER_TYPE (PK) and MAX_SHIPPING_BOX_PCS (Export, always set). */
   dest?: string;
   ot?: string;
   cd?: number;
@@ -43,7 +43,7 @@ export interface NewRow {
   p: string;
   per: string;
   act: 'ADD' | 'EDIT' | 'DELETE';
-  ps?: 'Active' | 'Inactive';
+  ps?: PartStatus;
   pcs?: number;
   max?: number;
   dest?: string;
@@ -54,32 +54,32 @@ export interface NewRow {
   dt: string;
 }
 
-const destKey = (d: DestAllocation) => `${d.cd || d.d}|${d.ot || '**'}`;
+const destKey = (d: DestRow) => `${d.destCode}|${d.orderType}`;
 const keyOf = (r: { tbl: StgTable; p: string; per: string; dest?: string; ot?: string }) =>
   r.tbl === 'KANBAN' ? `K|${r.per}|${r.p}` : r.tbl === 'EXPORT' ? `E|${r.per}|${r.p}|${r.dest}|${r.ot}` : `G|${r.per}|${r.p}|${r.dest}`;
 
-/** Kanban save: Candidate -> Active = KANBAN ADD; Pcs/Case or Max Case/Day changed = KANBAN EDIT;
- * Active -> Inactive = EXPORT DELETE (0) per destination and GTOPAS DELETE. */
+/** Kanban save: Candidate (0) -> Active (2) = KANBAN ADD; Pcs/Case or Max Case/Day changed = KANBAN EDIT;
+ * Active -> Inactive (1) = EXPORT DELETE (0) per destination and GTOPAS DELETE. */
 export function kanbanRows(prev: Part | undefined, next: Part, by: string, dt: string, src: NewRow['src'] = 'SCREEN'): NewRow[] {
   const base = { p: next.p, per: next.per, src, by, dt };
-  if (!prev || next.st === 'Candidate') return [];
-  if (prev.st === 'Active' && next.st === 'Inactive') {
-    return prev.dests.filter((d) => num(d.al) > 0).flatMap((d) => [
-      { ...base, tbl: 'EXPORT' as const, act: 'DELETE' as const, dest: d.cd || d.d, ot: d.ot || '**', cd: 0 },
-      { ...base, tbl: 'GTOPAS' as const, act: 'DELETE' as const, dest: d.cd || d.d },
+  if (!prev || next.st === '0') return [];
+  if (prev.st === '2' && next.st === '1') {
+    return prev.dests.filter((d) => num(d.caseDay) > 0).flatMap((d) => [
+      { ...base, tbl: 'EXPORT' as const, act: 'DELETE' as const, dest: d.destCode, ot: d.orderType, cd: 0 },
+      { ...base, tbl: 'GTOPAS' as const, act: 'DELETE' as const, dest: d.destCode },
     ]);
   }
-  if (next.st !== 'Active') return [];
-  const kan = { ...base, tbl: 'KANBAN' as const, ps: 'Active' as const, pcs: num(next.pc), max: num(next.mc) };
-  if (prev.st === 'Candidate') return [{ ...kan, act: 'ADD' }];
+  if (next.st !== '2') return [];
+  const kan = { ...base, tbl: 'KANBAN' as const, ps: '2' as const, pcs: num(next.pc), max: num(next.mc) };
+  if (prev.st === '0') return [{ ...kan, act: 'ADD' }];
   return num(prev.pc) !== num(next.pc) || num(prev.mc) !== num(next.mc) ? [{ ...kan, act: 'EDIT' }] : [];
 }
 
 /** Export save: one EXPORT row per added / changed / removed destination; GTOPAS ADD / DELETE when a destination appears / goes. */
-export function exportRows(part: Part, prev: DestAllocation[], next: DestAllocation[], by: string, dt: string, src: NewRow['src'] = 'SCREEN'): NewRow[] {
+export function exportRows(part: Part, prev: DestRow[], next: DestRow[], by: string, dt: string, src: NewRow['src'] = 'SCREEN'): NewRow[] {
   const base = { p: part.p, per: part.per, src, by, dt };
-  const a = new Map(prev.map((d) => [destKey(d), num(d.al)]));
-  const b = new Map(next.map((d) => [destKey(d), num(d.al)]));
+  const a = new Map(prev.map((d) => [destKey(d), num(d.caseDay)]));
+  const b = new Map(next.map((d) => [destKey(d), num(d.caseDay)]));
   const codes = (m: Map<string, number>) => new Set([...m].filter(([, v]) => v > 0).map(([k]) => k.split('|')[0]));
   const out: NewRow[] = [];
   for (const [k, v] of b) {
@@ -127,7 +127,7 @@ export function addRows(stg: StgRow[], rows: NewRow[]): StgRow[] {
       const kk = `K|${r.per}|${r.p}`;
       if (!next.some((x) => keyOf(x) === kk && x.st === 0)) {
         const last = next.filter((x) => keyOf(x) === kk).pop();
-        write({ tbl: 'KANBAN', p: r.p, per: r.per, act: 'KEEP', ps: 'Active', pcs: last?.pcs, max: last?.max, op: 5, src: r.src, by: r.by, dt: r.dt });
+        write({ tbl: 'KANBAN', p: r.p, per: r.per, act: 'KEEP', ps: '2', pcs: last?.pcs, max: last?.max, op: 5, src: r.src, by: r.by, dt: r.dt });
       }
     }
   }
@@ -166,40 +166,40 @@ export function syncOfPart(stg: StgRow[], p: string, per: string) {
   } as { ap: 0 | 1 | null; gt: 0 | 1 | null; apDt: string | null; gtDt: string | null };
 }
 
-/** Seed: the rows of an earlier send for every part that was sent before, plus the waiting rows of the parts shown Non Sync.
+/** Seed: the rows of an earlier send for every part that was sent before, plus the waiting rows of the parts shown No Sync.
  * Past-period rows are all sent (a past period is never taken again). */
 export function seedStaging(parts: Part[], curPer: string): StgRow[] {
   const rows: StgRow[] = [];
   for (const p of parts) {
-    if (p.st === 'Candidate') continue;
+    if (p.st === '0') continue;
     const past = p.per !== curPer;
-    const sent = p.apSyncDt || p.lastSyncDt || (past ? '28-Aug-2026 10:05' : null);
-    const pending = !past && p.syncStatus === 0;
-    const ps = p.st === 'Inactive' ? 'Inactive' : 'Active';
-    const base = { p: p.p, per: p.per, src: 'BATCH', by: 'XD05BATCH', dt: '27-Aug-2026 02:00' } as const;
+    const sent = p.syncDt || (past ? '2026-08-28 10:05' : null);
+    const pending = !past && p.syncStatus === '0';
+    const ps: PartStatus = p.st === '1' ? '1' : '2';
+    const base = { p: p.p, per: p.per, src: 'BATCH', by: 'XD05BATCH', dt: '2026-08-27 02:00' } as const;
     const sync = (at: string | null) => (at ? { st: 1 as const, sdt: at } : { st: 0 as const, sdt: null });
     rows.push({ ...base, tbl: 'KANBAN', act: 'ADD', ps, pcs: num(p.pc), max: num(p.mc), op: 4, ...sync(sent) });
-    if (p.st === 'Inactive') {
-      // an Inactive part that was sent and is Non Sync now waits for the EXPORT DELETE (0) and GTOPAS DELETE of its destinations
+    if (p.st === '1') {
+      // an Inactive part that was sent and is No Sync now waits for the EXPORT DELETE (0) and GTOPAS DELETE of its destinations
       if (sent && pending) {
-        const w = { ...base, src: 'SCREEN', by: 'D. Anggraini', dt: '03-Sep-2026 08:30' } as const;
-        for (const d of p.dests.filter((x) => num(x.al) > 0)) {
-          rows.push({ ...w, tbl: 'EXPORT', act: 'DELETE', dest: d.cd || d.d, ot: d.ot || '**', cd: 0, st: 0, sdt: null });
-          rows.push({ ...w, tbl: 'GTOPAS', act: 'DELETE', dest: d.cd || d.d, st: 0, sdt: null });
+        const w = { ...base, src: 'SCREEN', by: 'D. Anggraini', dt: '2026-09-03 08:30' } as const;
+        for (const d of p.dests.filter((x) => num(x.caseDay) > 0)) {
+          rows.push({ ...w, tbl: 'EXPORT', act: 'DELETE', dest: d.destCode, ot: d.orderType, cd: 0, st: 0, sdt: null });
+          rows.push({ ...w, tbl: 'GTOPAS', act: 'DELETE', dest: d.destCode, st: 0, sdt: null });
         }
         rows.push({ ...w, tbl: 'KANBAN', act: 'KEEP', ps, pcs: num(p.pc), max: num(p.mc), op: 5, st: 0, sdt: null });
       }
       continue;
     }
     for (const d of p.dests) {
-      rows.push({ ...base, tbl: 'EXPORT', act: 'ADD', dest: d.cd || d.d, ot: d.ot || '**', cd: num(d.al), ...sync(sent) });
+      rows.push({ ...base, tbl: 'EXPORT', act: 'ADD', dest: d.destCode, ot: d.orderType, cd: num(d.caseDay), ...sync(sent) });
     }
-    for (const code of new Set(p.dests.map((d) => d.cd || d.d))) {
-      rows.push({ ...base, tbl: 'GTOPAS', act: 'ADD', dest: code, ...sync(sent ? (p.lastSyncDt ?? sent) : null) });
+    for (const code of new Set(p.dests.map((d) => d.destCode))) {
+      rows.push({ ...base, tbl: 'GTOPAS', act: 'ADD', dest: code, ...sync(sent) });
     }
-    // a sent part shown Non Sync: one change after the last send (Max Case/Day lowered by 1 on the screen), Kanban EDIT
+    // a sent part shown No Sync: one change after the last send (Max Case/Day lowered by 1 on the screen), Kanban EDIT
     if (sent && pending) {
-      rows.push({ ...base, src: 'SCREEN', by: 'D. Anggraini', dt: '02-Sep-2026 09:00', tbl: 'KANBAN', act: 'EDIT', ps, pcs: num(p.pc), max: num(p.mc), op: 1, st: 0, sdt: null });
+      rows.push({ ...base, src: 'SCREEN', by: 'D. Anggraini', dt: '2026-09-02 09:00', tbl: 'KANBAN', act: 'EDIT', ps, pcs: num(p.pc), max: num(p.mc), op: 1, st: 0, sdt: null });
     }
   }
   return rows;

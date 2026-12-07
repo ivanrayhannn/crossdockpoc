@@ -139,6 +139,7 @@ Tidak dipakai: X9 H0202 Demand History Sync, X15 Menu Settings, XD12 (digabung k
 ### Fase 10 · 2–7 Dec · ERD final
 - 2-Dec: **ERD final** dari tim (Visual Paradigm, 14 tabel), disimpan di `erd/final/` sebagai PDF dan JSON.
 - 7-Dec: **ERD final jadi acuan** ("yang di ERD itu yang paling benar"). Staging: PK = business key + ACTION, **tanpa STG_ID dan UPLOAD_ID**. Perubahan berikutnya pada key menulis ulang baris PK-nya, termasuk baris yang sudah terkirim (SYNC_STATUS kembali 0). Satu baris belum terkirim per key. ROW_ORDER di view dari ACTION (DELETE, EDIT, ADD, lalu DEST_CODE). Export: PART_NO dengan "-", NSP_PART_NO tanpa "-", MAX_SHIPPING_BOX_PCS. TB_H_PART_CANDIDATE: PK PART_NO, PERIOD, EVENT_TYPE. Web, SQL, UISS (XD01 0.18, XD02 0.9, XD03 0.9, XD04 0.2, XD05 0.11, XD06 1.4, XD07 1.6, XD08 0.2, XD13 0.2), DB Structure, column mapping, langkah RPA, simulasi Excel dan knowledge file mengikuti ERD.
+- 7-Dec (sore): **web mengikuti DR UISS** yang diedit user (`deliverables/dr_uiss/`: DR XD01 screen, DR XD02 / XD03 upload) di atas ERD final. Satu layar "Cross Dock Part Master" dengan dua tab (Kanban Part Master / Export Customer Cross Dock Master) tanpa pilih role; kode TB_M_SYSTEM (PART_STATUS 0/1/2, SYNC_STATUS 0/1/2/3, ORDER_TYPE ** / 9 / 3) tampil "kode - nilai"; PERIOD YYYYMM dengan month picker; grid, kriteria, tombol dan pesan sesuai Item_Desc / Operation_Desc / Display_Message; upload membaca file .xlsx sungguhan dan menjalankan langkah XD02 / XD03 (log per langkah di modal); template download sesuai Template_Upload. **Effective Start Date dibuang** (tidak ada di ERD; Period = N+1 saat Add) — open point.
 
 ---
 
@@ -294,6 +295,7 @@ OPERATION_TYPE: **1** Max turun, **2** Max naik, **3** Max sama, **4** belum per
 5. Langkah upload di AP POLE (Common File Upload) TBC dengan tim AP POLE.
 6. AB19: sisa PO qty dari order yang di-cancel belum punya pemilik. AB20: qty cancel di ASN tanpa kandidat menunggu tanpa batas waktu.
 7. Nama tabel staging dan konstanta yang disimpan per baris (Operator ID P6, Transport Code 2, dll.).
+8. DR UISS vs ERD final (web mengikuti ERD): Effective Start Date, HIST_ID / SEQ_NO di TB_H_PART_CANDIDATE, PERIOD di history (UISS tulis Null), ORDER_TYPE varchar(4) vs 2, PART_NO length 12 vs 15, SYNC_DT SystemDate pada insert EXPORT, MAX_SHIPPING_BOX_RCS vs _PCS, staging KANBAN ditulis untuk setiap Save (UISS, SOURCE BATCH) vs hanya part Active (web); operator 5.b / 5.C (>= atau >) di upload; PCS/Day grid induk (TOTAL_PCS_DAY vs PCS_CASE x Allocated).
 
 ---
 
