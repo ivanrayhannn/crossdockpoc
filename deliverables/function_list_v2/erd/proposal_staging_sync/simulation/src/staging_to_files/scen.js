@@ -21,7 +21,7 @@ function base() {
 const ORDER = {
   kanFirst: { label: 'KANBAN before the Export rows', rows: (f) => [...f.kan.map((x) => ['k', x]), ...f.pre.map((x) => ['e', x]), ...f.post.map((x) => ['e', x])] },
   expFirst: { label: 'Export rows before KANBAN', rows: (f) => [...f.pre.map((x) => ['e', x]), ...f.post.map((x) => ['e', x]), ...f.kan.map((x) => ['k', x])] },
-  upFirst: { label: 'up / ADD rows before down / DELETE rows (ROW_ORDER ignored)', rows: (f) => {
+  upFirst: { label: 'ADD rows before DELETE / EDIT rows (ROW_ORDER reversed)', rows: (f) => {
     const flip = (l) => [...l].sort((a, b) => b.ro - a.ro);
     return [...flip(f.pre).map((x) => ['e', x]), ...f.kan.map((x) => ['k', x]), ...flip(f.post).map((x) => ['e', x])];
   } },
@@ -31,8 +31,8 @@ const SCEN = [
     story: 'Procurement lowers DUMMY-001 Max Case/Day 20 → 16. The destinations have to fit first, so D/S changes the mapping before: JAPAN 12 → 6, KOREA 8 → 10 (total 16, still ≤ 20 when saved).',
     acts: [['10-Dec 09:00', DS, 'Export Crossdock Master: DUMMY-001 JAPAN 12 → 6, KOREA 8 → 10', () => saveMapping(PER, 'DUMMY-001', { 'JAPAN|**': 6, 'KOREA|**': 10 }, DS)],
            ['10-Dec 09:30', PR, 'Kanban Crossdock Master: DUMMY-001 Max 20 → 16', () => savePart(PER, 'DUMMY-001', { max: 16 }, PR)]],
-    why: 'OPERATION_TYPE 1: AP POLE still has Max 20 until the KANBAN file. The Export rows go first (EXPORT_PRE), the down row (ROW_ORDER 1) before the up row (2), so the total never passes the Max that AP POLE has at that moment.',
-    wrong: ['kanFirst', 'upFirst'] },
+    why: 'OPERATION_TYPE 1: AP POLE still has Max 20 until the KANBAN file, so the Export rows go first (EXPORT_PRE). Final ERD: JAPAN (down) and KOREA (up) are both EDIT and go by DEST_CODE, so KOREA 10 is uploaded first: 12 + 10 = 22 > 20, AP POLE rejects file 1 and the run stops. The value sent before is not kept, so the view cannot put the down row first.',
+    wrong: ['kanFirst'] },
   { id: 'max-up', ot: [2], title: 'Max goes up', short: 'Max up',
     story: 'Procurement raises DUMMY-002 Max 16 → 24, then D/S uses the room: TAIWAN 10 → 14, USA 6 → 10 (total 24).',
     acts: [['10-Dec 09:00', PR, 'Kanban Crossdock Master: DUMMY-002 Max 16 → 24', () => savePart(PER, 'DUMMY-002', { max: 24 }, PR)],
@@ -53,7 +53,7 @@ const SCEN = [
   { id: 'dest-only', ot: [5], title: 'Only the destinations change', short: 'Destinations only',
     story: 'D/S changes DUMMY-002 only: USA 6 → 4 and adds THAILAND 2 (total 16 = Max). Pcs/Case and Max do not change.',
     acts: [['10-Dec 09:00', DS, 'Export Crossdock Master: DUMMY-002 USA 6 → 4, THAILAND new 2', () => saveMapping(PER, 'DUMMY-002', { 'TAIWAN|**': 10, 'USA|**': 4, 'THAILAND|**': 2 }, DS)]],
-    why: 'OPERATION_TYPE 5: SP_STG_WRITE writes a header row (ACTION KEEP) with the current Kanban values. The header is not uploaded: only EXPORT_POST, USA (down, ROW_ORDER 1) before THAILAND (add, 2). THAILAND is a new destination: GTOPAS ADD, scenario 1.',
+    why: 'OPERATION_TYPE 5: SP_STG_WRITE writes a header row (ACTION KEEP) with the current Kanban values. The header is not uploaded: only EXPORT_POST, USA (EDIT, ROW_ORDER 2) before THAILAND (ADD, 3). THAILAND is a new destination: GTOPAS ADD, scenario 1.',
     wrong: ['upFirst'] },
   { id: 'order-type', ot: [5], title: 'Order Type changes', short: 'Order Type',
     story: 'D/S changes DUMMY-001 JAPAN from order type ** to C, same 12.',
@@ -80,7 +80,7 @@ const SCEN = [
            ['10-Dec 10:00', PR, 'DUMMY-003 Pcs/Case 8 → 10', () => savePart(PER, 'DUMMY-003', { pcs: 10 }, PR)],
            ['10-Dec 10:10', PR, 'DUMMY-004 Candidate → Active', () => savePart(PER, 'DUMMY-004', { st: 'Active' }, PR)],
            ['10-Dec 10:20', DS, 'DUMMY-004 KOREA 12, USA 8', () => saveMapping(PER, 'DUMMY-004', { 'KOREA|**': 12, 'USA|**': 8 }, DS)]],
-    why: 'The file of an Export row follows the OPERATION_TYPE of its own part: DUMMY-001 (1) in EXPORT_PRE, DUMMY-002 (2) and DUMMY-004 (4) in EXPORT_POST. KANBAN holds all four parts. Each file is sorted by part, then ROW_ORDER.',
+    why: 'The file of an Export row follows the OPERATION_TYPE of its own part: DUMMY-001 (1) in EXPORT_PRE, DUMMY-002 (2) and DUMMY-004 (4) in EXPORT_POST. KANBAN holds all four parts. Each file is sorted by part, then ROW_ORDER (ACTION). As in the first scenario, DUMMY-001 KOREA (up) goes before JAPAN (down) and AP POLE rejects file 1.',
     wrong: ['kanFirst', 'expFirst'] },
 ];
 function runScen(s) {

@@ -48,7 +48,7 @@ const LIST_COLUMNS: (Column<Part> & { width: number })[] = [
   // RPA source (XD07): the parts not synced yet are No Sync / Waiting / Failed
   { header: { value: 'Sync Status AP POLE', ...HEADER }, cell: (p) => ({ value: targetBadge(p.apSync).t }), width: 14 },
   { header: { value: 'Sync Status GTOPAS', ...HEADER }, cell: (p) => ({ value: targetBadge(p.gtSync).t }), width: 14 },
-  // Sync Status and Last Sent are worked out from TB_H_PART_CANDIDATE_STG_SYNC (22-Nov); the bots write nothing back.
+  // Sync Status and Last Sent are worked out from the staging tables of the final ERD (TB_H_STG_*); the bots write nothing back.
   { header: { value: 'Last Sent GTOPAS', ...HEADER }, cell: (p) => ({ value: p.lastSyncDt || '' }), width: 18 },
   { header: { value: 'Last Sent AP POLE', ...HEADER }, cell: (p) => ({ value: p.apSyncDt || '' }), width: 18 },
   // audit log of the part (TB_M_PART_CANDIDATE CREATED_* / CHANGED_*); technical names in the file, labels on the screen

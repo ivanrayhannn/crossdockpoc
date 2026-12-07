@@ -48,7 +48,7 @@ export interface Part {
   lastSyncDt?: string | null;
   /** Date-time of the last send to AP POLE (XD07); lastSyncDt is the last send to GTOPAS (XD06). Two columns since 20-Nov. */
   apSyncDt?: string | null;
-  /** Sync Status per target, worked out from TB_H_PART_CANDIDATE_STG_SYNC (22-Nov): 0 Non Sync, 1 Sync, null = nothing for that target. */
+  /** Sync Status per target, worked out from the staging tables of the final ERD (TB_H_STG_*): 0 Non Sync, 1 Sync, null = nothing for that target. */
   apSync?: 0 | 1 | null;
   gtSync?: 0 | 1 | null;
 }

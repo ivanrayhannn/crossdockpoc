@@ -15,44 +15,56 @@ function lastSent(arr, keyOf, key, per, beforeSeq) {
 }
 const kKey = (r) => r.p, eKey = (r) => r.p + '|' + r.d + '|' + r.ot, gKey = (r) => r.p + '|' + r.d;
 
-// one unsent row per key (26-Nov): a new change updates it, a change back to the value sent deletes it; no status 2
+// Final ERD (2-Dec): no STG_ID. PK = business key + ACTION (Kanban PART_NO, PERIOD, ACTION; Export PERIOD, PART_NO, DEST_CODE,
+// BUYER_PD, ORDER_TYPE, ACTION; GTOPAS PERIOD, P_NO, DESTINATION_CODE, ACTION). One row per PK: a new change of the key
+// writes the row of its PK again (also a sent row: back to SYNC_STATUS 0, its sent values are gone); an unsent row of the key
+// with another ACTION is deleted (one unsent row per key). r.id is only the order of the inserts in this simulation.
 function delRow(arr, tag, r, why) {
   arr.splice(arr.indexOf(r), 1);
   deleted.push({ tag: tag + r.id, tbl: tag, row: clone(r), why });
   touched.push(tag + r.id);
 }
+function upsert(arr, tag, pend, row, vals, fresh) {
+  if (pend && pend !== row) delRow(arr, tag, pend, 'replaced by the row of ACTION ' + vals.act);
+  if (row) {
+    const was = row.st, { by, ...v } = vals;   // CREATED_BY / CREATED_DT stay, CHANGED_BY / CHANGED_DT = this save
+    Object.assign(row, v, { st: 0, run: null, sdt: null, seq: null, chb: by, chd: now });
+    touched.push(tag + row.id);
+    return `${tag}${row.id} (same PK) written again` + (was === 1 ? ': the sent row is overwritten, SYNC_STATUS 1 → 0' : '');
+  }
+  const r = { id: ++ids[tag.toLowerCase()], ...fresh, ...vals, st: 0, dt: now, run: null, sdt: null, seq: null };
+  arr.push(r); touched.push(tag + r.id);
+  return `${tag}${r.id} inserted, SYNC_STATUS 0`;
+}
 function spKanban(act, per, p, by, src) {
   const m = M[per][p];
   const sent = lastSent(K, kKey, p, per);
-  const pend = K.find((r) => r.p === p && r.per === per && r.st === 0);
-  const op = !sent ? 4 : m.max < sent.max ? 1 : m.max > sent.max ? 2 : 3;
   const a = sent && sent.per === per ? 'EDIT' : 'ADD';
-  const why = sent ? `last sent Max ${sent.max} in ${sent.per}` : 'never sent';
+  const pend = K.find((r) => r.p === p && r.per === per && r.st === 0);
+  const row = K.find((r) => r.p === p && r.per === per && r.act === a);
   let line = `SP_STG_WRITE('KANBAN', '${per}', '${p}', Pcs ${m.pcs}, Max ${m.max})\n  → `;
-  if (sent && sent.per === per && sent.max === m.max && sent.pcs === m.pcs) {
-    if (pend) { delRow(K, 'K', pend, 'back to the values sent'); line += `back to the values sent for ${per}: unsent K${pend.id} deleted (nothing to send)`; }
-    else line += `same as the values sent for ${per}: no row`;
-  } else if (pend) {
-    Object.assign(pend, { act: a, ps: m.st, pcs: m.pcs, max: m.max, op, src });
-    touched.push('K' + pend.id);
-    line += `K${pend.id} updated (one unsent row per key): OPERATION_TYPE ${op} (${why})`;
-  } else {
-    const r = { id: ++ids.k, per, act: a, ps: m.st, p, pcs: m.pcs, max: m.max, op, st: 0, src, by, dt: now, run: null, sdt: null, seq: null };
-    K.push(r); touched.push('K' + r.id);
-    line += `K${r.id} inserted: OPERATION_TYPE ${op} (${why}), SYNC_STATUS 0`;
+  if (row && row.st === 1 && row.max === m.max && row.pcs === m.pcs) {
+    if (pend) delRow(K, 'K', pend, 'back to the values sent');
+    calls.push(line + `same as the sent row K${row.id}: no change`);
+    return header(per, p, by, src);
   }
+  // OPERATION_TYPE against the Max in the row before this save (the sent row, or the unsent row of the key)
+  const base = row ? row : pend && pend.op !== 5 ? pend : sent;
+  const op = !base ? 4 : m.max < base.max ? 1 : m.max > base.max ? 2 : 3;
+  const vals = { act: a, ps: m.st, pcs: m.pcs, max: m.max, op, src, by };
+  line += upsert(K, 'K', pend, row, vals, { per, p }) + `: ACTION ${a}, OPERATION_TYPE ${op} (${base ? 'against Max ' + base.max : 'never sent'})`;
   calls.push(line);
   header(per, p, by, src);
 }
-// header rule (code 5): a part + period with an unsent Export row always has one unsent Kanban row
+// header rule (code 5): a part + period with an unsent Export row always has one unsent Kanban row; PK (PART_NO, PERIOD, 'KEEP')
 function header(per, p, by, src) {
   const pe = E.filter((r) => r.per === per && r.p === p && r.st === 0).length;
   const pk = K.find((r) => r.per === per && r.p === p && r.st === 0);
   if (pe && !pk) {
     const m = M[per][p];
-    const r = { id: ++ids.k, per, act: 'KEEP', ps: m.st, p, pcs: m.pcs, max: m.max, op: 5, st: 0, src, by, dt: now, run: null, sdt: null, seq: null };
-    K.push(r); touched.push('K' + r.id);
-    calls.push(`  header: no unsent Kanban row of ${p} ${per} → K${r.id} OPERATION_TYPE 5 (Kanban unchanged, current values, not uploaded)`);
+    const row = K.find((r) => r.per === per && r.p === p && r.act === 'KEEP');
+    const txt = upsert(K, 'K', null, row, { act: 'KEEP', ps: m.st, pcs: m.pcs, max: m.max, op: 5, src, by }, { per, p });
+    calls.push(`  header: no unsent Kanban row of ${p} ${per} → ${txt} as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)`);
   } else if (!pe && pk && pk.op === 5) {
     delRow(K, 'K', pk, 'header without Export row');
     calls.push(`  header: no unsent Export row of ${p} ${per} any more → header K${pk.id} deleted`);
@@ -61,20 +73,15 @@ function header(per, p, by, src) {
 function spExport(act, per, p, d, ot, cd, by, src) {
   const key = p + '|' + d + '|' + ot;
   const sent = lastSent(E, eKey, key, per);
+  const a = cd === 0 ? 'DELETE' : sent && sent.per === per && sent.cd > 0 ? 'EDIT' : 'ADD';
   const pend = E.find((r) => eKey(r) === key && r.per === per && r.st === 0);
-  const a = cd === 0 ? 'DELETE' : sent && sent.per === per ? 'EDIT' : 'ADD';
+  const row = E.find((r) => eKey(r) === key && r.per === per && r.act === a);
   let line = `SP_STG_WRITE('EXPORT', '${per}', '${p}', ${d} ${ot}, ${cd})\n  → `;
   if ((sent && sent.per === per && sent.cd === cd) || (!sent && cd === 0)) {
     if (pend) { delRow(E, 'E', pend, 'back to the value sent'); line += `back to the value sent: unsent E${pend.id} deleted (nothing to send)`; }
     else line += 'same as the value sent: no row';
-  } else if (pend) {
-    Object.assign(pend, { act: a, cd, src });
-    touched.push('E' + pend.id);
-    line += `E${pend.id} updated to ${cd} (one unsent row per key)`;
   } else {
-    const r = { id: ++ids.e, per, act: a, p, d, ot, cd, st: 0, src, by, dt: now, run: null, sdt: null, seq: null };
-    E.push(r); touched.push('E' + r.id);
-    line += `E${r.id} inserted, SYNC_STATUS 0`;
+    line += upsert(E, 'E', pend, row, { act: a, cd, src, by }, { per, p, d, ot }) + `: ACTION ${a}`;
   }
   // GTOPAS: what the master needs for part + destination (any order type) against what GTOPAS has
   const need = Object.entries(M[per][p].d).some(([k, v]) => k.split('|')[0] === d && v > 0) ? 'ADD' : 'DELETE';
@@ -84,12 +91,11 @@ function spExport(act, per, p, d, ot, cd, by, src) {
   if (need === gSent) {
     if (gp) { delRow(G, 'G', gp, 'GTOPAS already has it'); line += `; GTOPAS G${gp.id} deleted (GTOPAS already has this state)`; }
     else line += '; GTOPAS: no change for ' + d;
-  } else if (gp) {
-    if (gp.act !== need) { gp.act = need; gp.src = src; touched.push('G' + gp.id); line += `; GTOPAS G${gp.id} updated to ${need}`; }
-    else line += `; GTOPAS G${gp.id} ${need} already waits`;
+  } else if (gp && gp.act === need) {
+    line += `; GTOPAS G${gp.id} ${need} already waits`;
   } else {
-    const g = { id: ++ids.g, per, act: need, p, d, st: 0, src, by, dt: now, run: null, sdt: null, seq: null };
-    G.push(g); touched.push('G' + g.id); line += `; GTOPAS G${g.id} ${need} inserted`;
+    const grow = G.find((r) => gKey(r) === p + '|' + d && r.per === per && r.act === need);
+    line += '; GTOPAS ' + upsert(G, 'G', gp, grow, { act: need, src, by, ot }, { per, p, d }) + ` (${need})`;
   }
   calls.push(line);
   header(per, p, by, src);
@@ -146,12 +152,14 @@ function apRow(kind, r) {
 }
 function view(run) {
   const kr = K.filter((r) => r.st === 1 && r.run === run), er = E.filter((r) => r.st === 1 && r.run === run);
+  // final ERD: the value sent before is not kept (the row of a PK is written again), so ROW_ORDER comes from ACTION:
+  // DELETE (0) first, then EDIT, then ADD; inside an ACTION by DEST_CODE
+  const RO = { DELETE: 1, EDIT: 2, ADD: 3 };
   const rows = er.map((e) => {
     const h = kr.find((k) => k.per === e.per && k.p === e.p);   // always found: code 5 when the Kanban did not change
-    const prev = lastSent(E, eKey, eKey(e), e.per, e.seq);
-    return { r: e, file: h && h.op === 1 ? 'PRE' : 'POST', ro: prev && e.cd < prev.cd ? 1 : 2, prev: prev ? prev.cd : null };
+    return { r: e, file: h && h.op === 1 ? 'PRE' : 'POST', ro: RO[e.act], prev: null };
   });
-  const sortE = (a, b) => (a.r.per !== b.r.per ? (a.r.per < b.r.per ? -1 : 1) : a.r.p !== b.r.p ? (a.r.p < b.r.p ? -1 : 1) : (a.ro - b.ro) || (a.r.id - b.r.id));
+  const sortE = (a, b) => (a.r.per !== b.r.per ? (a.r.per < b.r.per ? -1 : 1) : a.r.p !== b.r.p ? (a.r.p < b.r.p ? -1 : 1) : (a.ro - b.ro) || (DEST[a.r.d] < DEST[b.r.d] ? -1 : DEST[a.r.d] > DEST[b.r.d] ? 1 : 0));
   return {
     pre: rows.filter((x) => x.file === 'PRE').sort(sortE),
     kan: kr.filter((r) => r.op !== 5).sort((a, b) => (a.per !== b.per ? (a.per < b.per ? -1 : 1) : a.p < b.p ? -1 : 1)).map((r) => ({ r })),
