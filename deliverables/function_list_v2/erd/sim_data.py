@@ -20,14 +20,15 @@ COLS = {
     'TB_M_H0125_DESTINATION': ['DESTINATION_CD', 'CUSTOMER_CD', 'DESTINATION_NAME_ENG', 'COUNTRY_NAME_ENG'],
     'TB_M_PART_MASTER': ['PART_NO', 'SUPPLIER_CD', 'SUPPLIER_PLANT_CD', 'DOCK_CD', 'VALID_FROM', 'PART_NAME'],
     'TB_M_PART_CANDIDATE': ['PART_NO', 'PART_NAME', 'MIN_MAD', 'PCS_CASE', 'MAX_CASE_DAY', 'TOTAL_PCS_DAY', 'PART_STATUS', 'LAST_SOURCE'],
-    'TB_H_STG_APPOLE_KANBAN': ['STG_ID', 'PERIOD', 'PART_NO', 'ACTION', 'PART_STATUS', 'SHIPPING_BOX_QTY', 'MAX_SHIPPING_BOX_QTY', 'OPERATION_TYPE',
+    # staging tables: columns of the final ERD (PK = key + ACTION, no STG_ID)
+    'TB_H_STG_APPOLE_KANBAN': ['PART_NO', 'PERIOD', 'ACTION', 'PART_STATUS', 'SHIPPING_BOX_QTY', 'MAX_SHIPPING_BOX_QTY', 'OPERATION_TYPE',
                                'SYNC_STATUS', 'SYNC_DT'],
-    'TB_H_STG_APPOLE_EXPORT': ['STG_ID', 'PERIOD', 'NSP_PART_NO', 'DEST_CODE', 'ACTION', 'BUYER_PD', 'MAX_SHIPPING_BOX_RCS', 'SYNC_STATUS', 'SYNC_DT'],
-    'TB_H_STG_GTOPAS': ['STG_ID', 'PERIOD', 'ACTION', 'P_NO', 'DESTINATION_CODE', 'SYNC_STATUS', 'SYNC_DT'],
+    'TB_H_STG_APPOLE_EXPORT': ['PERIOD', 'PART_NO', 'DEST_CODE', 'BUYER_PD', 'ORDER_TYPE', 'ACTION', 'MAX_SHIPPING_BOX_PCS', 'SYNC_STATUS', 'SYNC_DT'],
+    'TB_H_STG_GTOPAS': ['PERIOD', 'P_NO', 'DESTINATION_CODE', 'ACTION', 'SYNC_STATUS', 'SYNC_DT'],
     'TB_R_ACTUAL_DEMAND_SUMMARY': ['GROUPING_BUYER_CD', 'GROUPING_PD_CD', 'ORDER_TYPE_GROUP', 'DEMAND_MONTH_YEAR', 'PART_NO', 'MAD'],
     'TB_R_PART_DAD_RESULT': ['PERIOD', 'PART_NO', 'MONTH_FROM', 'MONTH_TO', 'NUM_OF_MONTH', 'TOTAL_MAD', 'AVG_MAD', 'MIN_MAD', 'OLD_STATUS', 'NEW_STATUS'],
     'TB_M_PART_CANDIDATE_DEST': ['PART_NO', 'PERIOD', 'DEST_CODE', 'CASE_DAY'],
-    'TB_H_PART_CANDIDATE': ['HIST_ID', 'PART_NO', 'PERIOD', 'EVENT_TYPE', 'SOURCE', 'DEST_CODE', 'FIELD_NAME', 'OLD_VALUE', 'NEW_VALUE', 'CREATED_BY'],
+    'TB_H_PART_CANDIDATE': ['PART_NO', 'PERIOD', 'EVENT_TYPE', 'SOURCE', 'DEST_CODE', 'FIELD_NAME', 'OLD_VALUE', 'NEW_VALUE', 'CREATED_BY'],
     'TB_R_H0253_ORDER_CONTROL_PRE': ['CUSTOMER_CD', 'CUSTOMER_ORDER_NO', 'ORDER_DT', 'DESTINATION_CD', 'DETAILED_ITEM_NO', 'SERIAL_NO', 'SHIPPING_PART_NO', 'ORDER_STATUS_QTY',
                                      'ORDER_STATUS', 'HOLD_FLAG', 'PO_MAPPED_FLAG', 'UPD_STATUS'],
     'TB_R_PRA_DAILY_ORDER_MANIFEST': ['MANIFEST_NO', 'PO_NO', 'SUPPLIER_CD', 'SUPPLIER_PLANT', 'PO_DT', 'CROSS_DOCK_FLAG', 'TOTAL_QTY', 'DELIVERY_DT', 'SUB_ROUTE_CD'],
@@ -489,14 +490,37 @@ SCENARIOS = [
                 ('new', [4102, '202610', 'ADD', 'PART-X', D4, '0', None])]),
             ('', 'TB_H_STG_APPOLE_KANBAN', [
                 ('new', [2101, '202610', 'PART-X', 'KEEP', 'Active', 6, 10, 5, '0', None])]),
-            ('3. D/S [Sync] (scenario 1: GTOPAS rows in the run, XD06 first; header 5: every Export row in EXPORT_POST, down / delete before add)', 'TB_H_STG_APPOLE_KANBAN', [
+            ('3. D/S [Sync] (scenario 1: GTOPAS rows in the run, XD06 first; header 5: every Export row in EXPORT_POST, ROW_ORDER from ACTION: DELETE, EDIT, ADD)', 'TB_H_STG_APPOLE_KANBAN', [
                 ('upd', [2101, '202610', 'PART-X', 'KEEP', 'Active', 6, 10, 5, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'Header only, not uploaded')]),
             ('', 'TB_H_STG_GTOPAS', [
                 ('upd', [4101, '202610', 'DELETE', 'PART-X', PH, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'XD06 Delete'),
                 ('upd', [4102, '202610', 'ADD', 'PART-X', D4, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'XD06 Add; XD07 starts after GTOPAS OK')]),
             ('', 'TB_H_STG_APPOLE_EXPORT', [
-                ('upd', [3101, '202610', 'PART-X', VN, 'EDIT', BPD(VN), 5, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'EXPORT_POST row order 1 (down)'),
-                ('upd', [3102, '202610', 'PART-X', PH, 'DELETE', BPD(PH), 0, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'Row order 1 (delete)'),
-                ('upd', [3103, '202610', 'PART-X', D4, 'ADD', BPD(D4), 2, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'Row order 2 (add)')]),
+                ('upd', [3101, '202610', 'PART-X', VN, 'EDIT', BPD(VN), 5, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'EXPORT_POST row order 2 (EDIT)'),
+                ('upd', [3102, '202610', 'PART-X', PH, 'DELETE', BPD(PH), 0, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'Row order 1 (DELETE)'),
+                ('upd', [3103, '202610', 'PART-X', D4, 'ADD', BPD(D4), 2, '1', '2026-10-14 10:00:00'], ['SYNC_STATUS', 'SYNC_DT'], 'Row order 3 (ADD)')]),
         ]},
 ]
+
+
+# final ERD (7-Dec): the rows above are written in the old layout (with a running number); turn them into the columns of COLS
+def _erd_row(table, v):
+    if table == 'TB_H_STG_APPOLE_KANBAN':
+        _, per, p, act, ps, pcs, mx, op, st, sdt = v
+        return [p, per, act, ps[0], pcs, mx, op, st, sdt]
+    if table == 'TB_H_STG_APPOLE_EXPORT':
+        _, per, p, d, act, bpd, cd, st, sdt = v
+        return [per, p, d, bpd, '**', act, cd, st, sdt]
+    if table == 'TB_H_STG_GTOPAS':
+        _, per, act, p, d, st, sdt = v
+        return [per, p, d, act, st, sdt]
+    if table == 'TB_H_PART_CANDIDATE':
+        return list(v[1:])
+    return v
+
+
+for _sc in SCENARIOS:
+    _steps = []
+    for _title, _table, _rows in _sc['steps']:
+        _steps.append((_title, _table, [(r[0], _erd_row(_table, r[1])) + tuple(r[2:]) for r in _rows]))
+    _sc['steps'] = _steps

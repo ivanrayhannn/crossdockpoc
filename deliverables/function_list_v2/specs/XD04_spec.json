@@ -6,7 +6,9 @@
   "block_name": "Batch",
   "function_name": "XD04 Actual Demand Summary Synch to NSP",
   "created_date": "18-Oct-26",
-  "created_by": "FID Rayhan"
+  "created_by": "FID Rayhan",
+  "updated_date": "07-Dec-26",
+  "updated_by": "FID Rayhan"
  },
  "revisions": [
   {
@@ -15,6 +17,13 @@
    "date": "18-Oct-26",
    "reviewed_by": "",
    "description": "Initial Draft"
+  },
+  {
+   "revision": "0.2",
+   "author": "FID Rayhan",
+   "date": "07-Dec-26",
+   "reviewed_by": "",
+   "description": "Final ERD (2-Dec) as the reference: tables, column names, types and PK as in the ERD (audit columns CREATED_* / CHANGED_*)."
   }
  ],
  "general": {
@@ -152,7 +161,7 @@
      ],
      [
       "Order",
-      "Runs before XD05. XD05 is started by its trigger when the NSP table has new rows (CREATE_DT later than the last XD05 run), also after a manual run outside NSP. When XD04 still fails, there is no new data and XD05 is not started (decided 6-Nov)."
+      "Runs before XD05. XD05 is started by its trigger when the NSP table has new rows (CREATED_DT later than the last XD05 run), also after a manual run outside NSP. When XD04 still fails, there is no new data and XD05 is not started (decided 6-Nov)."
      ]
     ]
    }
@@ -382,22 +391,22 @@
      },
      {
       "source_field": "CREATE_DT",
-      "dest_field": "CREATE_DT",
+      "dest_field": "CREATED_DT",
       "description": "Same value as the source (insert and update)"
      },
      {
       "source_field": "CREATE_BY",
-      "dest_field": "CREATE_BY",
+      "dest_field": "CREATED_BY",
       "description": "Same value as the source (insert and update)"
      },
      {
       "source_field": "UPDATE_DT",
-      "dest_field": "UPDATE_DT",
+      "dest_field": "CHANGED_DT",
       "description": "Same value as the source (insert and update)"
      },
      {
       "source_field": "UPDATE_BY",
-      "dest_field": "UPDATE_BY",
+      "dest_field": "CHANGED_BY",
       "description": "Same value as the source (insert and update)"
      },
      {
@@ -507,7 +516,7 @@
     "Upsert per key (GROUPING_BUYER_CD + GROUPING_PD_CD + ORDER_TYPE_GROUP + DEMAND_MONTH_YEAR + PART_NO): a new key is inserted, an existing key is updated. All columns are copied with the same names and values; no conversion is done.",
     "Upsert runs in one transaction (all-or-nothing). When the run fails it is rolled back and the watermark is not changed, so no changed row is skipped.",
     "Auto retry up to 3 times. After that the run is handled manually outside NSP (no NSP screen).",
-    "XD05 DAD Volume Calculation is started by its own trigger when the NSP table has new data (CREATE_DT later than the last XD05 run). XD04 failed after the retries: no new data, so XD05 is not started.",
+    "XD05 DAD Volume Calculation is started by its own trigger when the NSP table has new data (CREATED_DT later than the last XD05 run). XD04 failed after the retries: no new data, so XD05 is not started.",
     "The source never deletes rows; its data is updated daily / weekly by adding new rows, so only rows not taken before are read (decided 6-Nov)."
    ]
   },
@@ -789,143 +798,157 @@
    "columns": [
     [
      "GROUPING_BUYER_CD",
-     "VARCHAR(5)",
+     "varchar(5)",
      "Y",
      "N",
      "Grouping buyer code, e.g. 9722D. With GROUPING_PD_CD it forms the 7-digit destination code"
     ],
     [
      "GROUPING_PD_CD",
-     "VARCHAR(2)",
+     "varchar(2)",
      "Y",
      "N",
      "Grouping PD code, e.g. 10"
     ],
     [
      "ORDER_TYPE_GROUP",
-     "CHAR(1)",
+     "varchar(1)",
      "Y",
      "N",
      "Order type group: N / S (both are summed by Crossdock)"
     ],
     [
      "DEMAND_MONTH_YEAR",
-     "CHAR(6)",
+     "varchar(6)",
      "Y",
      "N",
      "Demand month YYYYMM, e.g. 202604"
     ],
     [
      "PART_NO",
-     "VARCHAR(TBD)",
+     "varchar(15)",
      "Y",
      "N",
      "Part number"
     ],
     [
      "MAD",
-     "NUMBER(TBD,2)",
+     "numeric(30, 15)",
      "",
      "Y",
      "Monthly average demand of the row; used by Crossdock"
     ],
     [
      "DAD",
-     "NUMBER(TBD,2)",
+     "numeric(30, 15)",
      "",
      "Y",
      "Daily average demand (not used by Crossdock)"
     ],
     [
-     "CREATE_DT",
-     "TIMESTAMP",
-     "",
-     "Y",
-     "Created date and time (from source)"
-    ],
-    [
-     "CREATE_BY",
-     "VARCHAR(TBD)",
-     "",
-     "Y",
-     "Created by (from source)"
-    ],
-    [
-     "UPDATE_DT",
-     "TIMESTAMP",
-     "",
-     "Y",
-     "Updated date and time (from source)"
-    ],
-    [
-     "UPDATE_BY",
-     "VARCHAR(TBD)",
-     "",
-     "Y",
-     "Updated by (from source)"
-    ],
-    [
      "N01_QTY",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Quantity month N-1 (not used by Crossdock)"
     ],
     [
      "N02_QTY",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Quantity month N-2 (not used by Crossdock)"
     ],
     [
      "N03_QTY",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Quantity month N-3 (not used by Crossdock)"
     ],
     [
      "N04_QTY",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Quantity month N-4 (not used by Crossdock)"
     ],
     [
      "N05_QTY",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Quantity month N-5 (not used by Crossdock)"
     ],
     [
      "N06_QTY",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Quantity month N-6 (not used by Crossdock)"
     ],
     [
      "NUM_OF_OLD_PART_NO",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Number of old part numbers (not used by Crossdock)"
     ],
     [
      "NUM_OF_WORKINGDAY_6M",
-     "NUMBER",
+     "integer(9)",
      "",
      "Y",
      "Working days in 6 months (not used by Crossdock)"
     ],
     [
      "EM_MS_FLAG",
-     "CHAR(1)",
+     "varchar(1)",
      "",
      "Y",
      "EM / MS flag (not used by Crossdock)"
+    ],
+    [
+     "CREATED_BY",
+     "varchar(20)",
+     "",
+     "Y",
+     "Created by (from source) (named CREATE_BY before the final ERD)"
+    ],
+    [
+     "CREATED_DT",
+     "date",
+     "",
+     "Y",
+     "Created date and time (from source) (named CREATE_DT before the final ERD)"
+    ],
+    [
+     "CHANGED_BY",
+     "varchar(20)",
+     "",
+     "Y",
+     "Updated by (from source) (named UPDATE_BY before the final ERD)"
+    ],
+    [
+     "CHANGED_DT",
+     "date",
+     "",
+     "Y",
+     "Updated date and time (from source) (named UPDATE_DT before the final ERD)"
+    ],
+    [
+     "TB_R_PART_MAD_RESULTPERIOD",
+     "varchar(6)",
+     "",
+     "Y",
+     "Added by the ERD tool (Visual Paradigm) as the foreign key of TB_R_PART_MAD_RESULT (PERIOD); in the final ERD as it is (to confirm with the team)"
+    ],
+    [
+     "TB_R_PART_MAD_RESULTPART_NO",
+     "varchar(15)",
+     "",
+     "Y",
+     "Added by the ERD tool (Visual Paradigm) as the foreign key of TB_R_PART_MAD_RESULT (PART_NO); in the final ERD as it is (to confirm with the team)"
     ]
    ]
   }

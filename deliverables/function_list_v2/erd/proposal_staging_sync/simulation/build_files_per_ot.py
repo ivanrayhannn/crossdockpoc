@@ -24,7 +24,7 @@ bpd = lambda d: DEST[d][:5] + '-' + DEST[d][5:]
 # sheet name, short Indonesian text per scenario id
 SHEETS = {
     'max-down': ('OT1 Max turun', 'Max DUMMY-001 turun 20 → 16. D/S turunkan destinasi dulu (JAPAN 12 → 6, KOREA 8 → 10), baru Procurement turunkan Max.',
-                 'AP POLE masih punya Max 20 sampai file KANBAN masuk. Jadi destinasi dikirim dulu di EXPORT_PRE (yang turun dulu, baru yang naik), baru KANBAN dengan Max 16.'),
+                 'AP POLE masih punya Max 20 sampai file KANBAN masuk. Jadi destinasi dikirim dulu di EXPORT_PRE, baru KANBAN dengan Max 16. ERD final: nilai terkirim sebelumnya tidak disimpan, ROW_ORDER dari ACTION; JAPAN dan KOREA sama-sama EDIT, jadi urut DEST_CODE: KOREA (9715310) naik ke 10 sebelum JAPAN turun, total 22 > Max 20, AP POLE menolak file (hasil yang sudah diketahui).'),
     'max-up': ('OT2 Max naik', 'Max DUMMY-002 naik 16 → 24, lalu D/S pakai ruangnya: TAIWAN 10 → 14, USA 6 → 10.',
                'Max baru dikirim dulu (KANBAN), baru destinasi (EXPORT_POST). Kalau dibalik, TAIWAN 14 + USA 6 = 20 lebih dari Max lama 16, ditolak.'),
     'pcs-only': ('OT3 Max sama', 'Pcs/Case DUMMY-003 berubah 8 → 10, Max tetap 10, mapping tidak berubah.',
@@ -38,16 +38,16 @@ SHEETS = {
     'inactive': ('OT5 Inactive', 'DUMMY-003 jadi Inactive, mapping THAILAND dihapus.',
                  'Kanban tetap ada di AP POLE (header 5, tidak diupload); semua destinasi dikirim 0 di EXPORT_POST. GTOPAS DELETE THAILAND.'),
     'twice': ('OT5 Edit 2x', 'D/S ubah DUMMY-002 USA 6 → 4 lalu 4 → 5, dan TAIWAN 10 → 8 lalu balik ke 10, semua sebelum [Sync].',
-              'Satu baris belum terkirim per key: baris USA di-update jadi 5. TAIWAN balik ke nilai terkirim, barisnya dihapus. Yang dikirim cuma USA 5.'),
+              'Satu baris per PK (key + ACTION): baris USA (EDIT) ditulis ulang jadi 5. TAIWAN balik ke nilai terkirim, baris belum terkirimnya dihapus. Yang dikirim cuma USA 5.'),
     'mixed': ('Campuran OT1-4', 'Perubahan OT1 sampai OT4 di atas disimpan di hari yang sama dan dikirim satu [Sync].',
-              'File baris Export ikut OPERATION_TYPE part-nya: DUMMY-001 (1) di EXPORT_PRE, DUMMY-002 (2) dan DUMMY-004 (4) di EXPORT_POST. KANBAN isi keempat part.'),
+              'File baris Export ikut OPERATION_TYPE part-nya: DUMMY-001 (1) di EXPORT_PRE, DUMMY-002 (2) dan DUMMY-004 (4) di EXPORT_POST. KANBAN isi keempat part. EXPORT_PRE ditolak seperti di OT1 (dua EDIT, urut DEST_CODE).'),
 }
 KAN_HEAD = [('Effective Month', 1), ('Effective Year', 1), ('Operator ID', 1), ('Part No.', 1), ('Part Name', 1), ('Shipping Box Qty', 1),
             ('Max Shipping Box Qty', 1), ('Max Allowance Qty', 0), ('Packing/Pallet Type ... Outer-Qty (20 kolom)', 0)]
 EXP_HEAD = [('Effective Month', 1), ('Effective Year', 1), ('Part No.', 1), ('Shipping Box Qty', 0), ('Max Shipping Box by Part No.', 0), ('Buyer-PD', 1),
             ('Order Type', 1), ('Transport Code', 1), ('Max Shipping Box (RCS)', 1), ('Max Allowance Qty', 0), ('Packing/Pallet Type', 0)]
 WRONG = {'KANBAN before the Export rows': 'KANBAN sebelum baris Export', 'Export rows before KANBAN': 'baris Export sebelum KANBAN',
-         'up / ADD rows before down / DELETE rows (ROW_ORDER ignored)': 'yang naik / ADD sebelum yang turun / DELETE (ROW_ORDER diabaikan)'}
+         'ADD rows before DELETE / EDIT rows (ROW_ORDER reversed)': 'baris ADD sebelum DELETE / EDIT (ROW_ORDER dibalik)'}
 
 
 class Sheet:
@@ -117,7 +117,7 @@ lg.title('Simulasi file AP POLE per OPERATION_TYPE',
          f'Semua skenario mulai dari kondisi yang sama (period 202612 sudah terkirim), user simpan perubahan, lalu D/S klik [Sync] (SYNC_DT {SDT}). Data dummy.')
 lg.h('OPERATION_TYPE (header di TB_H_STG_APPOLE_KANBAN)')
 lg.table(['Kode', 'Artinya', 'Urutan upload part itu'], [
-    [1, 'Max turun (dibanding Max terakhir yang terkirim: period sama, atau period sebelumnya)', 'EXPORT_PRE → KANBAN'],
+    [1, 'Max turun (dibanding Max baris sebelum save: baris terkirim PK itu, baris belum terkirim key itu, atau baris terakhir yang terkirim)', 'EXPORT_PRE → KANBAN'],
     [2, 'Max naik', 'KANBAN → EXPORT_POST'],
     [3, 'Max sama (cuma Pcs/Case berubah, atau period baru dengan Max sama)', 'KANBAN → EXPORT_POST'],
     [4, 'Part belum pernah dikirim', 'KANBAN → EXPORT_POST'],
@@ -144,18 +144,21 @@ for x in D['res']:
     sh.h('1. Yang disimpan user')
     sh.table(['Jam', 'User', 'Save'], [a for a in x['s']['acts']])
     sh.h('2. AP POLE sebelum run (Effective Month 12/2026)')
-    sh.table(['Part', 'Shipping Box Qty', 'Max Shipping Box Qty', 'Buyer-PD (Order Type) RCS', 'Total RCS'], ap_before(x))
+    sh.table(['Part', 'Shipping Box Qty', 'Max Shipping Box Qty', 'Buyer-PD (Order Type) Max Shipping Box', 'Total'], ap_before(x))
     sh.h(f'3. Baris staging di run (SYNC_STATUS 1, SYNC_DT {SDT})')
     hdr = {k['p']: k for k in x['K']}
-    sh.table(['STG_ID', 'PERIOD', 'ACTION', 'PART_NO', 'SHIPPING_BOX_QTY', 'MAX_SHIPPING_BOX_QTY', 'OPERATION_TYPE', 'Masuk file 2?'],
-             [[k['id'], k['per'], k['act'], k['p'], k['pcs'], k['max'], k['op'], 'Tidak (header 5)' if k['op'] == 5 else 'Ya'] for k in x['K']] or [['-'] * 8])
-    ex = sorted(x['f']['pre'] + x['f']['post'], key=lambda v: v['r']['id'])
-    sh.table(['STG_ID', 'PERIOD', 'NSP_PART_NO', 'BUYER_PD', 'ORDER_TYPE', 'ACTION', 'MAX_SHIPPING_BOX_RCS', 'Nilai terkirim sebelumnya', 'ROW_ORDER', 'FILE_NO'],
-             [[v['r']['id'], v['r']['per'], v['r']['p'], bpd(v['r']['d']), v['r']['ot'], v['r']['act'], v['r']['cd'], v['prev'] if v['prev'] is not None else 'baru',
+    sh.note('Kolom staging sesuai ERD final (PK = key + ACTION, tanpa STG_ID). Export: PART_NO dengan "-", NSP_PART_NO tanpa "-" (Part No. di file). '
+            'ROW_ORDER dari ACTION: DELETE 1, EDIT 2, ADD 3, lalu DEST_CODE.')
+    sh.table(['PART_NO', 'PERIOD', 'ACTION', 'SHIPPING_BOX_QTY', 'MAX_SHIPPING_BOX_QTY', 'OPERATION_TYPE', 'Masuk file 2?'],
+             [[k['p'], k['per'], k['act'], k['pcs'], k['max'], k['op'], 'Tidak (header 5)' if k['op'] == 5 else 'Ya'] for k in x['K']] or [['-'] * 7])
+    ex = sorted(x['f']['pre'] + x['f']['post'], key=lambda v: (1 if hdr[v['r']['p']]['op'] == 1 else 3, v['r']['per'], v['r']['p'], v['ro'], DEST[v['r']['d']]))
+    sh.table(['PERIOD', 'PART_NO', 'DEST_CODE', 'BUYER_PD', 'ORDER_TYPE', 'ACTION', 'NSP_PART_NO', 'MAX_SHIPPING_BOX_PCS', 'ROW_ORDER', 'FILE_NO'],
+             [[v['r']['per'], v['r']['p'], DEST[v['r']['d']], bpd(v['r']['d']), v['r']['ot'], v['r']['act'], v['r']['p'].replace('-', ''), v['r']['cd'],
                v['ro'], 1 if hdr[v['r']['p']]['op'] == 1 else 3] for v in ex] or [['-'] * 10])
     if x['deleted']:
         sh.note('Baris yang dihapus SP_STG_WRITE sebelum [Sync] (nggak dikirim): ' + '; '.join(
-            f"{d['tag']} {d['row']['p']} {bpd(d['row']['d']) if 'd' in d['row'] else ''} ({d['why']})" for d in x['deleted']))
+            f"{'Kanban' if d['tbl'] == 'K' else 'Export' if d['tbl'] == 'E' else 'GTOPAS'} {d['row']['p']} {d['row']['per']} "
+            f"{bpd(d['row']['d']) + ' ' if 'd' in d['row'] else ''}ACTION {d['row'].get('act')} ({d['why']})" for d in x['deleted']))
     sh.h('4. File upload AP POLE (urutan upload)')
     sh.note(why)
     for key, n, nm, tpl in (('pre', 1, 'EXPORT_PRE', 'LLM9Q880'), ('kan', 2, 'KANBAN', 'LLM9Q910'), ('post', 3, 'EXPORT_POST', 'LLM9Q880')):
@@ -172,14 +175,14 @@ for x in D['res']:
                 if key == 'kan' else
                 [[v['r']['per'][4:], v['r']['per'][:4], v['r']['p'].replace('-', ''), '', '', bpd(v['r']['d']), v['r']['ot'], '2', v['r']['cd'], '', ''] for v in rows])
         sh.table([h for h, _ in head], data, head_fills=[GREEN if on else GREY for _, on in head])
-    sh.h('5. Cek AP POLE setelah tiap baris diupload (total RCS semua Buyer-PD part ≤ Max)')
+    sh.h('5. Cek AP POLE setelah tiap baris diupload (total Max Shipping Box (RCS) semua Buyer-PD part ≤ Max)')
     ok = [('e', v, 1) for v in x['f']['pre']] + [('k', v, 2) for v in x['f']['kan']] + [('e', v, 3) for v in x['f']['post']]
-    sh.table(['#', 'File', 'Baris', 'Total RCS part', 'Max di AP POLE', 'Hasil'],
+    sh.table(['#', 'File', 'Baris', 'Total Max Shipping Box part', 'Max di AP POLE', 'Hasil'],
              [[i + 1, n, row_name(kd, v), v['chk']['t'], v['chk'].get('mx') if v['chk'].get('mx') is not None else '- (part belum ada)', 'OK' if v['chk']['ok'] else 'Ditolak']
               for i, (kd, v, n) in enumerate(ok)], fills=[OK if v['chk']['ok'] else NG for _, v, _ in ok])
     for w in x['wrong']:
         sh.h(f"Kalau urutannya salah: {WRONG.get(w['label'], w['label'])}")
-        sh.table(['#', 'File', 'Baris', 'Total RCS part', 'Max di AP POLE', 'Hasil'],
+        sh.table(['#', 'File', 'Baris', 'Total Max Shipping Box part', 'Max di AP POLE', 'Hasil'],
                  [[i + 1, 'KANBAN' if y['kind'] == 'k' else 'Export', row_name(y['kind'], y['x'])] + (['', '', 'tidak diupload (run berhenti)'] if y.get('skip') else
                   [y['chk']['t'], y['chk'].get('mx') if y['chk'].get('mx') is not None else '- (part belum ada)', 'OK' if y['chk']['ok'] else 'Ditolak'])
                   for i, y in enumerate(w['rows'])],

@@ -11,6 +11,7 @@
 | Rev | Author | Date | Reviewed by | Description |
 |---|---|---|---|---|
 | 0.1 | FID Rayhan | 18-Oct-26 |  | Initial Draft |
+| 0.2 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column names, types and PK as in the ERD (audit columns CREATED_* / CHANGED_*). |
 
 ## 1. General
 
@@ -164,8 +165,8 @@ flowchart TB
 |  | UPD_STATUS | Insert: NULL when the source status is 7, else the source status ('6' / '2'). Update: source ORDER_STATUS when it is '6' or '2'; not changed when '7' |
 |  | CREATE_DT | Batch system date-time / batch user ID on insert; not changed on update |
 |  | CREATE_BY | Batch system date-time / batch user ID on insert; not changed on update |
-|  | UPDATE_DT | Batch system date-time / batch user ID |
-|  | UPDATE_BY | Batch system date-time / batch user ID |
+|  | CHANGED_DT | Batch system date-time / batch user ID |
+|  | CHANGED_BY | Batch system date-time / batch user ID |
 
 #### 2. Delete TB_R_INSTRUCTION – Every run: all drafts (Create ASN not submitted) are released, whatever changed
 - Source: TB_R_INSTRUCTION (rows with ASN_NO NULL = drafts)
@@ -192,7 +193,7 @@ flowchart TB
 | Source field | Destination field | Description |
 |---|---|---|
 |  | PO_MAPPED_FLAG | 'N' |
-|  | UPDATE_BY / UPDATE_DT | Batch user ID / system date-time |
+|  | CHANGED_BY / CHANGED_DT | Batch user ID / system date-time |
 
 #### 5. Insert Log – One record per run
 - Source: Result of this run
@@ -237,57 +238,57 @@ Order control data, pre-order picking info (I/F H02-53, DVJO950) replicated from
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| CUSTOMER_CD | VARCHAR(7) | Y | N | No.1 Customer Code |
-| CUSTOMER_ORDER_NO | VARCHAR(8) | Y | N | No.2 Customer Order No. |
-| ORDER_DT | DATE | Y | N | No.3 Order Date |
-| ORDER_TIME | VARCHAR(6) | Y | N | No.4 Order Time |
-| DESTINATION_CD | VARCHAR(7) | Y | N | No.5 Destination Code |
-| DETAILED_ITEM_NO | VARCHAR(4) | Y | N | No.6 Detailed Item No. |
-| SERIAL_NO | VARCHAR(7) | Y | N | No.7 Serial No., Card No. Part of the key; distinguishes split records of the same order line. Added to the source table by the DB Surrounding team (decided 19-Oct). |
-| TOPAS_ORDER_TYPE | VARCHAR(1) |  | Y | No.8 TOPAS Order Type: '1': VOR, '2': E/O, '3': S/O, 'F': F/O |
-| DEMAND_HISTORY_UPDATE_DT | DATE |  | Y | No.9 Demand History Update Date |
-| SHIPPING_MAKER_CD | VARCHAR(1) |  | Y | No.10 Shipping Maker Code |
-| SHIPPING_PART_NO | VARCHAR(15) |  | Y | No.11 Shipping P/No. |
-| ORIGINAL_SHIPPING_QTY | NUMBER(8) |  | Y | No.12 Original Shipping Qty or Estimated Shipping Qty |
-| ORDER_STATUS_QTY | NUMBER(8) |  | Y | No.13 Order Status Qty |
-| ORDER_STATUS | VARCHAR(1) |  | Y | No.14 Order Status: '1': Pending '2': Reject/Cancel '3': B/O '4': Firm Order '5': Vender Direct '6': Allocation '7': Cross Dock In NSP: value of the first replication (normally '7'); a later change is written to UPD_STATUS |
-| BO_INSTRUCTION_CD | VARCHAR(1) |  | Y | No.15 B/O Instruction Code: '1': B/O Cancel, '9': Follow-up |
-| BO_RELEASE_DT | DATE |  | Y | No.16 B/O Release Date |
-| ORDER_GROUP | VARCHAR(2) |  | Y | No.17 Order Group |
-| DIRECT_DELIVERY_CD | VARCHAR(1) |  | Y | No.18 Direct Delivery Code: Blank: Not vendor direct delivery '1': Vendor direct delivery |
-| DIRECT_DELIVERY_FLAG | VARCHAR(1) |  | Y | No.19 Direct Delivery Flag: '0': Not direct delivery, '1': Direct delivery |
-| CURRENCY_CD | VARCHAR(3) |  | Y | No.20 Currency Code |
-| LANDED_COST | NUMBER(14,3) |  | Y | No.21 Landed Cost: Constant '0' |
-| NET_PRICE | NUMBER(14,3) |  | Y | No.22 Nett Price |
-| SALES_PRICE | NUMBER(14,3) |  | Y | No.23 Sales Price |
-| EXPORT_SALES_PRICE | NUMBER(14,3) |  | Y | No.24 Export Sales Price |
-| SPECIAL_PRICE_CD | VARCHAR(1) |  | Y | No.25 Special Price Code: '1': Special price, Blank: Not applicable |
-| ORDER_DISCOUNT_CD | VARCHAR(4) |  | Y | No.26 Order Discount Code |
-| ITEM_DISCOUNT_RATE | NUMBER(6,1) |  | Y | No.27 Item Discount Rate |
-| FIRST_ALLOCATION_DT | DATE |  | Y | No.28 1st Allocation Date |
-| BO_HISTORY_CD | VARCHAR(1) |  | Y | No.29 B/O History Code: '0': Default, '1': B/O |
-| ORDER_ERROR_CD | VARCHAR(2) |  | Y | No.30 Order Error Code |
-| RA_CD | VARCHAR(2) |  | Y | No.31 R/A Code |
-| PENDING_ORDER_CD | VARCHAR(2) |  | Y | No.32 Pending Order Code |
-| ORDER_PORTION_CD | VARCHAR(1) |  | Y | No.33 Order Portion Code: '1': Reject '2': Alteration '3': Process '4': Amendment |
-| ORDER_STATUS_DT | DATE |  | Y | No.34 Order Status Date |
-| SHIPPING_PROCESS_CTRL_CD | VARCHAR(1) |  | Y | No.35 Shipping Process Control Code: Blank: No change '1': Higher priority to B/O |
-| PROCUREMENT_PROCESS_CTRL_CD | VARCHAR(1) |  | Y | No.36 Procurement Process Control Code: '1': Skip substitution check '2': Skip large order division (including skipping irregular order check) '3': '2' + skip order taking check '4 |
-| DANGEROUS_GOODS_CLASS | VARCHAR(4) |  | Y | No.37 Dangerous Goods Class |
-| CREATE_DEMAND_FLAG | VARCHAR(1) |  | Y | No.38 Created Demand Flag: '0': Not created demand, '1': Created demand |
-| SPECIAL_CUSTOMER_FLAG | VARCHAR(1) |  | Y | No.39 Special Customer Flag: '0': Regular, '1': Special |
-| POSS_TRANSMISSION_JUDG_FLAG | VARCHAR(1) |  | Y | No.40 POSS Transmission Judgment Flag: '0': Out of target, '1': Transmission target |
-| REGISTRANT_ID | VARCHAR(13) |  | Y | No.41 Registrant ID |
-| UPDATE_JOB_ID | VARCHAR(8) |  | Y | No.42 Update Job ID |
-| UPDATE_OPERATION_ID | VARCHAR(13) |  | Y | No.43 Update Operator ID |
-| INTF_UPDATE_DT | TIMESTAMP |  | Y | No.44 Update Date & Time |
-| HOLD_FLAG | VARCHAR(1) |  | N | NSP column: hold by the D/S team in ASN Cross Dock Creation (XD10) ('Y' / 'N'); 'N' on insert, never changed by XD08 |
-| PO_MAPPED_FLAG | VARCHAR(1) |  | N | NSP column: 'Y' when the whole line is in TB_R_INSTRUCTION ([Create ASN] XD10, Change Order Number XD11); 'N' on insert; set back to 'N' by XD08 when a draft of the line is released |
-| UPD_STATUS | VARCHAR(1) |  | Y | NSP column: status change in GTOPAS after the first replication: NULL = no change (status 7) / '6' = received or allocated (source ORDER_STATUS 6) / '2' = cancelled (source ORDER_STATUS 2). Set by XD08; lines with UPD_STATUS are not taken by XD09 |
-| CREATE_DT | TIMESTAMP |  | Y | Created date and time (NSP) |
-| CREATE_BY | VARCHAR(TBD) |  | Y | Created by (NSP) |
-| UPDATE_DT | TIMESTAMP |  | Y | Updated date and time (NSP) |
-| UPDATE_BY | VARCHAR(TBD) |  | Y | Updated by (NSP) |
+| CUSTOMER_CD | varchar(7) | Y | N | No.1 Customer Code |
+| CUSTOMER_ORDER_NO | varchar(8) | Y | N | No.2 Customer Order No. |
+| ORDER_DT | date | Y | N | No.3 Order Date |
+| ORDER_TIME | varchar(6) | Y | N | No.4 Order Time |
+| DESTINATION_CD | varchar(7) | Y | N | No.5 Destination Code |
+| DETAILED_ITEM_NO | varchar(4) | Y | N | No.6 Detailed Item No. |
+| SHIPPING_PART_NO | varchar(15) | Y | N | No.11 Shipping P/No. |
+| SERIAL_NO | varchar(7) | Y | N | No.7 Serial No., Card No. Part of the key; distinguishes split records of the same order line. Added to the source table by the DB Surrounding team (decided 19-Oct). |
+| TOPAS_ORDER_TYPE | varchar(1) |  | Y | No.8 TOPAS Order Type: '1': VOR, '2': E/O, '3': S/O, 'F': F/O |
+| DEMAND_HISTORY_UPDATE_DT | date |  | Y | No.9 Demand History Update Date |
+| SHIPPING_MAKER_CD | varchar(1) |  | Y | No.10 Shipping Maker Code |
+| ORIGINAL_SHIPPING_QTY | integer(10) |  | Y | No.12 Original Shipping Qty or Estimated Shipping Qty |
+| ORDER_STATUS_QTY | integer(10) |  | Y | No.13 Order Status Qty |
+| ORDER_STATUS | varchar(1) |  | Y | No.14 Order Status: '1': Pending '2': Reject/Cancel '3': B/O '4': Firm Order '5': Vender Direct '6': Allocation '7': Cross Dock In NSP: value of the first replication (normally '7'); a later change is written to UPD_STATUS |
+| BO_INSTRUCTION_CD | varchar(1) |  | Y | No.15 B/O Instruction Code: '1': B/O Cancel, '9': Follow-up |
+| BO_RELEASE_DT | date |  | Y | No.16 B/O Release Date |
+| ORDER_GROUP | varchar(2) |  | Y | No.17 Order Group |
+| DIRECT_DELIVERY_CD | varchar(1) |  | Y | No.18 Direct Delivery Code: Blank: Not vendor direct delivery '1': Vendor direct delivery |
+| DIRECT_DELIVERY_FLAG | varchar(1) |  | Y | No.19 Direct Delivery Flag: '0': Not direct delivery, '1': Direct delivery |
+| CURRENCY_CD | varchar(3) |  | Y | No.20 Currency Code |
+| LANDED_COST | numeric(14, 3) |  | Y | No.21 Landed Cost: Constant '0' |
+| NET_PRICE | numeric(14, 3) |  | Y | No.22 Nett Price |
+| SALES_PRICE | numeric(14, 3) |  | Y | No.23 Sales Price |
+| EXPORT_SALES_PRICE | numeric(14, 3) |  | Y | No.24 Export Sales Price |
+| SPECIAL_PRICE_CD | varchar(1) |  | Y | No.25 Special Price Code: '1': Special price, Blank: Not applicable |
+| ORDER_DISCOUNT_CD | varchar(4) |  | Y | No.26 Order Discount Code |
+| ITEM_DISCOUNT_RATE | numeric(6, 1) |  | Y | No.27 Item Discount Rate |
+| FIRST_ALLOCATION_DT | date |  | Y | No.28 1st Allocation Date |
+| BO_HISTORY_CD | varchar(1) |  | Y | No.29 B/O History Code: '0': Default, '1': B/O |
+| ORDER_ERROR_CD | varchar(2) |  | Y | No.30 Order Error Code |
+| RA_CD | varchar(2) |  | Y | No.31 R/A Code |
+| PENDING_ORDER_CD | varchar(2) |  | Y | No.32 Pending Order Code |
+| ORDER_PORTION_CD | varchar(1) |  | Y | No.33 Order Portion Code: '1': Reject '2': Alteration '3': Process '4': Amendment |
+| ORDER_STATUS_DT | date |  | Y | No.34 Order Status Date |
+| SHIPPING_PROCESS_CTRL_CD | varchar(1) |  | Y | No.35 Shipping Process Control Code: Blank: No change '1': Higher priority to B/O |
+| PROCUREMENT_PROCESS_CTRL_CD | varchar(1) |  | Y | No.36 Procurement Process Control Code: '1': Skip substitution check '2': Skip large order division (including skipping irregular order check) '3': '2' + skip order taking check '4 |
+| DANGEROUS_GOODS_CLASS | varchar(4) |  | Y | No.37 Dangerous Goods Class |
+| CREATE_DEMAND_FLAG | varchar(1) |  | Y | No.38 Created Demand Flag: '0': Not created demand, '1': Created demand |
+| SPECIAL_CUSTOMER_FLAG | varchar(1) |  | Y | No.39 Special Customer Flag: '0': Regular, '1': Special |
+| POSS_TRANSMISSION_JUDG_FLAG | varchar(1) |  | Y | No.40 POSS Transmission Judgment Flag: '0': Out of target, '1': Transmission target |
+| REGISTRANT_ID | varchar(13) |  | Y | No.41 Registrant ID |
+| UPDATE_JOB_ID | varchar(8) |  | Y | No.42 Update Job ID |
+| UPDATE_OPERATION_ID | varchar(13) |  | Y | No.43 Update Operator ID |
+| INTF_UPDATE_DT | date |  | Y | No.44 Update Date & Time |
+| HOLD_FLAG | varchar(1) |  | N | NSP column: hold by the D/S team in ASN Cross Dock Creation (XD10) ('Y' / 'N'); 'N' on insert, never changed by XD08 |
+| PO_MAPPED_FLAG | varchar(1) |  | N | NSP column: 'Y' when the whole line is in TB_R_INSTRUCTION ([Create ASN] XD10, Change Order Number XD11); 'N' on insert; set back to 'N' by XD08 when a draft of the line is released |
+| UPD_STATUS | varchar(1) |  | Y | NSP column: status change in GTOPAS after the first replication: NULL = no change (status 7) / '6' = received or allocated (source ORDER_STATUS 6) / '2' = cancelled (source ORDER_STATUS 2). Set by XD08; lines with UPD_STATUS are not taken by XD09 |
+| CREATE_DT | date |  | Y | Created date and time (NSP) |
+| CREATE_BY | varchar(20) |  | Y | Created by (NSP) |
+| CHANGED_DT | date |  | Y | Updated date and time (NSP) (named UPDATE_DT before the final ERD) |
+| CHANGED_BY | varchar(20) |  | Y | Updated by (NSP) (named UPDATE_BY before the final ERD) |
 
 #### TB_R_INSTRUCTION (transaction, proposed)
 Real mapping made by [Create ASN]: one row per supplier case x customer order line x PO of the chosen blocks (case and line sequence of XD09). Rows are deleted by [Back] / [Cancel] on the Case List; [Submit ASN] (5.7) fills ASN_NO and CASE_NO. Columns proposed. Rows without ASN_NO are a draft: every run of XD08 releases all drafts (decided 23-Oct); a cancelled line in a submitted ASN is moved to other lines in Change Order Number (XD11).

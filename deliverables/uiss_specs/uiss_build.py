@@ -11,6 +11,8 @@ import argparse, glob, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = glob.glob('/root/.claude/skills/synced/*/uiss-generator/scripts')
+# fallback: the same build_uiss.py ships with the ur-generator skill of this repository
+SKILL += glob.glob(os.path.join(HERE, '..', '..', '.claude', 'skills', 'ur-generator', 'scripts'))
 if not SKILL:
     raise SystemExit('uiss-generator skill not found')
 sys.path.insert(0, SKILL[0])

@@ -27,11 +27,11 @@ The robot reads V_GTOPAS_CROSSDOCK with the SYNC_DT of the run: one row per part
 SELECT * FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '2026-11-10 11:00:00' ORDER BY P_NO, DESTINATION_CODE
 ```
 
-| STG_ID* | PERIOD* | ACTION* | DEPOT_CODE | P_NO | DESTINATION_CODE | MAKER_CODE | DOMESTIC_OVERSEAS | TOPAS_ORDER_TYPE | ORDER_TRANSPORTATION_CODE |
-|---|---|---|---|---|---|---|---|---|---|
-| 6 | 202611 | ADD | 01 | DUMMY-004 | 9715310 | A | 2 | 3 | 2 |
-| 7 | 202611 | ADD | 01 | DUMMY-004 | 9600110 | A | 2 | 3 | 2 |
-| 8 | 202611 | ADD | 01 | DUMMY-002 | 9655510 | A | 2 | 3 | 2 |
+| PERIOD* | P_NO | DESTINATION_CODE | ACTION* | DEPOT_CODE | MAKER_CODE | DOMESTIC_OVERSEAS | TOPAS_ORDER_TYPE | ORDER_TRANSPORTATION_CODE |
+|---|---|---|---|---|---|---|---|---|
+| 202611 | DUMMY-004 | 9715310 | ADD | 01 | A | 2 | 3 | 2 |
+| 202611 | DUMMY-004 | 9600110 | ADD | 01 | A | 2 | 3 | 2 |
+| 202611 | DUMMY-002 | 9655510 | ADD | 01 | A | 2 | 3 | 2 |
 
 ### 3. Get data: rows of the run (Period Rollover)
 
@@ -41,11 +41,11 @@ Example: rollover of 01-Jan, two DELETE rows (part became Inactive) and one ADD 
 SELECT * FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '2027-01-01 00:10:00' ORDER BY P_NO, DESTINATION_CODE
 ```
 
-| STG_ID* | PERIOD* | ACTION* | DEPOT_CODE | P_NO | DESTINATION_CODE | MAKER_CODE | DOMESTIC_OVERSEAS | TOPAS_ORDER_TYPE | ORDER_TRANSPORTATION_CODE |
-|---|---|---|---|---|---|---|---|---|---|
-| 14 | 202701 | DELETE | 01 | DUMMY-004 | 9715310 | A | 2 | 3 | 2 |
-| 15 | 202701 | DELETE | 01 | DUMMY-004 | 9600110 | A | 2 | 3 | 2 |
-| 16 | 202701 | ADD | 01 | DUMMY-006 | 9811110 | A | 2 | 3 | 2 |
+| PERIOD* | P_NO | DESTINATION_CODE | ACTION* | DEPOT_CODE | MAKER_CODE | DOMESTIC_OVERSEAS | TOPAS_ORDER_TYPE | ORDER_TRANSPORTATION_CODE |
+|---|---|---|---|---|---|---|---|---|
+| 202701 | DUMMY-004 | 9715310 | DELETE | 01 | A | 2 | 3 | 2 |
+| 202701 | DUMMY-004 | 9600110 | DELETE | 01 | A | 2 | 3 | 2 |
+| 202701 | DUMMY-006 | 9811110 | ADD | 01 | A | 2 | 3 | 2 |
 
 ### 4. GTOPAS: open Crossdock Master and search the row
 

@@ -33,7 +33,7 @@ XD07 = {
          'This is the only manual step; everything below is the robot.', 'r01_nsp_sync.png'),
         ('step', 'Get data: file 1 EXPORT_PRE',
          'The robot reads the Export rows of the run for file 1: parts whose Max Case/Day goes down (OPERATION_TYPE 1). '
-         'Per part, ROW_ORDER 1 (down or delete) comes before 2 (up or add).', 'r02_view_export_pre.png'),
+         'Per part, ROW_ORDER from ACTION: 1 DELETE, 2 EDIT, 3 ADD, then DEST_CODE (final ERD). Two EDIT rows of one part (one down, one up) follow DEST_CODE: AP POLE can reject the file.', 'r02_view_export_pre.png'),
         ('step', 'Get data: file 2 KANBAN',
          'The Kanban rows of the run with OPERATION_TYPE 1 to 4 (a header with 5 is not uploaded).', 'r03_view_kanban.png'),
         ('step', 'Get data: file 3 EXPORT_POST',
@@ -67,7 +67,7 @@ XD07 = {
               'The AP POLE screens are the screens given by the user (16-Nov), not taken during a robot run.',
               'Order of the files: EXPORT_PRE before KANBAN when Max goes down, so AP POLE never has destinations above the Max.',
               'Column mapping per template column: prepare_code/rpa/Column_Mapping_Staging_To_Upload.md (Column_Mapping_Staging_To_Upload.xlsx).',
-              'One row per key: a part edited twice before [Sync] has one row with the last value (the unsent row is updated, not added). [Re-send last Sync] reads MAX(SYNC_DT).'],
+              'One row per PK (key + ACTION, final ERD): a part edited twice before [Sync] has one row with the last value; a change after [Sync] writes the row of its PK again, also a sent row (it leaves its run). [Re-send last Sync] reads MAX(SYNC_DT).'],
 }
 
 XD06 = {

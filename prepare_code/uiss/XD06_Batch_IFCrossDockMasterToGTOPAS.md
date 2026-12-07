@@ -23,6 +23,7 @@
 | 1.1 | FID Rayhan | 23-Nov-26 |  | Source TB_H_STG_GTOPAS (rows ADD / DELETE of the run); started by the RPA parent flow: scenario 1 GTOPAS before AP POLE, a failed GTOPAS stops AP POLE; Period Rollover XD06 only (23-Nov). |
 | 1.2 | FID Rayhan | 26-Nov-26 |  | Staging: no SYNC_RUN_ID, the run is SYNC_DT (one value per [Sync] click / rollover); one unsent row per key (a new change updates it, back to the sent value deletes it); SYNC_STATUS 0 / 1. SQL: prepare_code/sql/crossdock_staging_sync.sql. |
 | 1.3 | FID Rayhan | 26-Nov-26 |  | The robots read views only: new view V_GTOPAS_CROSSDOCK (TB_H_STG_GTOPAS rows with SYNC_STATUS 1) for XD06 and the parent flow; view definitions added to the Tables. |
+| 1.4 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with "-", NSP_PART_NO without "-", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql. Views: ROW_ORDER from ACTION (DELETE 1, EDIT 2, ADD 3, then DEST_CODE); no STG_ID column. |
 
 ## 1. General
 
@@ -216,42 +217,40 @@ flowchart TB
 ## 7. Tables
 
 #### TB_H_STG_GTOPAS (history, proposed)
-GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_WRITE only when the destination appears or disappears for the part (any order type) and GTOPAS does not have that state yet (one unsent row per key). Sent by [Sync] (Current period) or the Period Rollover (new Current period). Read by XD06.
+GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_WRITE only when the destination appears or disappears for the part (any order type) and GTOPAS does not have that state yet. Sent by [Sync] (Current period) or the Period Rollover (new Current period). Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row.
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| STG_ID | BIGINT | Y | N | Running number: order of the inserts |
-| PERIOD | CHAR(6) |  | N | Calculation period YYYYMM (GTOPAS has no period: [Sync] sends the Current period, the Period Rollover the new Current). FK1 (P_NO, PERIOD) -> TB_M_PART_CANDIDATE |
-| ACTION | VARCHAR(6) |  | N | ADD / DELETE: the destination appears or disappears for the part (any order type). No row for a Case/Day change or for a state GTOPAS already has. File / screen column: Add / Delete (MT = DEL) |
-| DEPOT_CODE | CHAR(2) |  | N | Always 01. File / screen column: Depot Code. Default '01' |
-| P_NO | VARCHAR(TBD) |  | N | Part number with "-"; FK1. File / screen column: P/No. |
-| DESTINATION_CODE | CHAR(7) |  | N | 7-digit code, the same in NSP and GTOPAS. File / screen column: Destination Code |
-| MAKER_CODE | CHAR(1) |  | N | Always A. File / screen column: Maker Code. Default 'A' |
-| DOMESTIC_OVERSEAS | CHAR(1) |  | N | Always 2. File / screen column: Domestic/Overseas. Default '2' |
-| TOPAS_ORDER_TYPE | CHAR(1) |  | N | Always 3. File / screen column: TOPAS Order Type. Default '3' |
-| ORDER_TRANSPORTATION_CODE | CHAR(1) |  | N | Always 2. File / screen column: Order Transportation Code. Default '2' |
-| SOURCE | VARCHAR(6) |  | N | SCREEN / UPLOAD / BATCH (XD05) |
-| UPLOAD_ID | VARCHAR(TBD) |  | Y | Upload of the Kanban or Export Excel (Log); NULL when SOURCE is not UPLOAD |
-| SYNC_STATUS | CHAR(1) |  | N | 0 = to send (written or updated by SP_STG_WRITE), 1 = sent (SP_STG_SYNC at [Sync], SP_STG_ROLLOVER for GTOPAS). One row with 0 per key at a time: a new change of the key updates it. Default '0' |
-| SYNC_DT | DATETIME2(0) |  | Y | Time of the [Sync] click (or of the Period Rollover), the same value for every row of that click: the RPA reads the rows of a run by SYNC_DT; [Re-send last Sync] = MAX(SYNC_DT); Last Sent on the screen = latest value |
-| CREATED_BY | VARCHAR(20) |  | N | User of the save / upload, or XD05BATCH |
-| CREATED_DT | DATETIME |  | N | Time of the insert (same transaction as the master update) |
-| CHANGED_BY | VARCHAR(20) |  | Y | User of the save that updated the unsent row, of [Sync], or XD05BATCH (Period Rollover) |
-| CHANGED_DT | DATETIME |  | Y | Time of that update |
+| PERIOD | varchar(6) | Y | N | Calculation period YYYYMM (GTOPAS has no period: [Sync] sends the Current period, the Period Rollover the new Current); PK; FK |
+| P_NO | varchar(15) | Y | N | Part number with "-"; PK; FK (P_NO, PERIOD) -> TB_M_PART_CANDIDATE. Screen column: P/No. |
+| DESTINATION_CODE | varchar(7) | Y | N | 7-digit code, the same in NSP and GTOPAS; PK; FK -> TB_M_PART_CANDIDATE_DEST. Screen column: Destination Code |
+| ACTION | varchar(10) | Y | N | PK. ADD / DELETE (screen MT = DEL): the destination appears or disappears for the part (any order type). No row for a Case/Day change or a state GTOPAS already has |
+| DEPOT_CODE | varchar(4) |  | N | Always 01. Screen column: Depot Code |
+| MAKER_CODE | varchar(4) |  | N | Always A. Screen column: Maker Code |
+| DOMESTIC_OVERSEAS | varchar(4) |  | N | Always 2. Screen column: Domestic/Overseas |
+| TOPAS_ORDER_TYPE | varchar(4) |  | N | Always 3 (3 or *: open point). Screen column: TOPAS Order Type |
+| ORDER_TRANSPORTATION_CODE | integer(10) |  | N | Always 2. Screen column: Order Transportation Code |
+| SOURCE | varchar(20) |  | N | SCREEN / UPLOAD / BATCH (XD05) of the save that wrote the row |
+| SYNC_STATUS | varchar(1) |  | N | 0 = to send, 1 = sent. Written 0 by SP_STG_WRITE at a save, set 1 by SP_STG_SYNC at [Sync] (SP_STG_ROLLOVER for GTOPAS). One row per PK: a new change of the key writes the row of its PK again with 0, also a sent row (its sent values are gone). Default '0' |
+| SYNC_DT | date |  | Y | Time of the [Sync] click (or of the Period Rollover), one value for every row of that click: the run the RPA reads; [Re-send last Sync] = MAX(SYNC_DT). NULL while SYNC_STATUS is 0. ERD type date (the time is needed to tell two [Sync] of one day apart: to confirm) |
+| CREATED_BY | varchar(20) |  | N | User of the save / upload that inserted the row, or XD05BATCH |
+| CREATED_DT | date |  | N | Time of the insert |
+| CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
+| CHANGED_DT | date |  | Y | Time of that change |
+| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 #### V_GTOPAS_CROSSDOCK (view, proposed)
 View (Rows of the GTOPAS screen Crossdock Master (WVJA5204) of XD06). GTOPAS rows of a run. FROM TB_H_STG_GTOPAS g WHERE g.SYNC_STATUS = '1'. The robot filters WHERE SYNC_DT = :sync_dt ORDER BY P_NO, DESTINATION_CODE; the parent flow counts the same rows (scenario 1 when > 0).
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| SYNC_DT | DATETIME2(0) |  | Y | Helper, not written: Run filter ([Sync] or Period Rollover). Source: g.SYNC_DT |
-| STG_ID | BIGINT |  | Y | Helper, not written: Row of the staging table. Source: g.STG_ID |
-| PERIOD | CHAR(6) |  | Y | Helper, not written: Period of the row (GTOPAS has no period). Source: g.PERIOD |
-| ACTION | VARCHAR(6) |  | Y | MT (DELETE = DEL): ADD = register the row, DELETE = MT DEL on the row. Source: g.ACTION |
-| DEPOT_CODE | CHAR(2) |  | Y | Depot Code: '01' (also the search condition). Source: g.DEPOT_CODE |
-| P_NO | VARCHAR(TBD) |  | Y | P/No.: With "-". Source: g.P_NO |
-| DESTINATION_CODE | CHAR(7) |  | Y | Destination Code: 7 digits. Source: g.DESTINATION_CODE |
-| MAKER_CODE | CHAR(1) |  | Y | Maker Code: 'A'. Source: g.MAKER_CODE |
-| DOMESTIC_OVERSEAS | CHAR(1) |  | Y | Domestic/Overseas: '2'. Source: g.DOMESTIC_OVERSEAS |
-| TOPAS_ORDER_TYPE | CHAR(1) |  | Y | TOPAS Order Type: '3'. Source: g.TOPAS_ORDER_TYPE |
-| ORDER_TRANSPORTATION_CODE | CHAR(1) |  | Y | Order Transportation Code: '2'. Source: g.ORDER_TRANSPORTATION_CODE |
+| SYNC_DT | date |  | Y | Helper, not written: Run filter ([Sync] or Period Rollover). Source: g.SYNC_DT |
+| PERIOD | varchar(6) |  | Y | Helper, not written: Period of the row (GTOPAS has no period). Source: g.PERIOD |
+| P_NO | varchar(15) |  | Y | P/No.: With "-". Source: g.P_NO |
+| DESTINATION_CODE | varchar(7) |  | Y | Destination Code: 7 digits. Source: g.DESTINATION_CODE |
+| ACTION | varchar(10) |  | Y | MT (DELETE = DEL): ADD = register the row, DELETE = MT DEL on the row. Source: g.ACTION |
+| DEPOT_CODE | varchar(4) |  | Y | Depot Code: '01' (also the search condition). Source: g.DEPOT_CODE |
+| MAKER_CODE | varchar(4) |  | Y | Maker Code: 'A'. Source: g.MAKER_CODE |
+| DOMESTIC_OVERSEAS | varchar(4) |  | Y | Domestic/Overseas: '2'. Source: g.DOMESTIC_OVERSEAS |
+| TOPAS_ORDER_TYPE | varchar(4) |  | Y | TOPAS Order Type: '3'. Source: g.TOPAS_ORDER_TYPE |
+| ORDER_TRANSPORTATION_CODE | integer(10) |  | Y | Order Transportation Code: 2. Source: g.ORDER_TRANSPORTATION_CODE |

@@ -3376,10 +3376,6 @@
     },
     "mappings": [
      {
-      "dest_field": "HIST_ID",
-      "description": "Auto (identity)"
-     },
-     {
       "dest_field": "PART_NO",
       "description": "Part of the event"
      },
@@ -3402,11 +3398,6 @@
      {
       "dest_field": "DEST_CODE",
       "description": "NULL"
-     },
-     {
-      "source_field": "ORDER_TYPE",
-      "dest_field": "ORDER_TYPE",
-      "description": "Order Type of the destination row for MAPPING; NULL for other events"
      },
      {
       "dest_field": "FIELD_NAME",
@@ -3601,10 +3592,6 @@
     },
     "mappings": [
      {
-      "dest_field": "HIST_ID",
-      "description": "Auto (identity)"
-     },
-     {
       "dest_field": "PART_NO",
       "description": "Part of the event"
      },
@@ -3627,11 +3614,6 @@
      {
       "dest_field": "DEST_CODE",
       "description": "Destination added, changed or removed"
-     },
-     {
-      "source_field": "ORDER_TYPE",
-      "dest_field": "ORDER_TYPE",
-      "description": "Order Type of the destination row for MAPPING; NULL for other events"
      },
      {
       "dest_field": "FIELD_NAME",
@@ -3664,13 +3646,13 @@
     "destination": {
      "table": "TB_H_STG_APPOLE_KANBAN",
      "operation": "Insert",
-     "description": "SP_STG_WRITE (KANBAN): changed Pcs/Case or Max Case/Day of an Active part, Candidate -> Active, part of a new period; header 5 when only the destinations changed (when the key has no unsent row yet)"
+     "description": "SP_STG_WRITE (KANBAN): changed Pcs/Case or Max Case/Day of an Active part, Candidate -> Active, part of a new period; header 5 when only the destinations changed (when the row of the PK, key + ACTION, does not exist yet)"
     },
     "mappings": [
      {
-      "source_field": "-",
-      "dest_field": "STG_ID",
-      "description": "Identity"
+      "source_field": "PART_NO",
+      "dest_field": "PART_NO",
+      "description": "With \"-\""
      },
      {
       "source_field": "PERIOD",
@@ -3691,11 +3673,6 @@
       "source_field": "-",
       "dest_field": "OPERATOR_ID",
       "description": "'P6'"
-     },
-     {
-      "source_field": "PART_NO",
-      "dest_field": "PART_NO",
-      "description": "With \"-\""
      },
      {
       "source_field": "PART_NAME",
@@ -3729,11 +3706,6 @@
      },
      {
       "source_field": "-",
-      "dest_field": "UPLOAD_ID",
-      "description": "Upload ID when SOURCE = UPLOAD, else NULL"
-     },
-     {
-      "source_field": "-",
       "dest_field": "SYNC_STATUS",
       "description": "'0'"
      },
@@ -3769,14 +3741,9 @@
     "destination": {
      "table": "TB_H_STG_APPOLE_EXPORT",
      "operation": "Insert",
-     "description": "SP_STG_WRITE (EXPORT): one row per added, changed or removed destination + order type (when the key has no unsent row yet)"
+     "description": "SP_STG_WRITE (EXPORT): one row per added, changed or removed destination + order type (when the row of the PK, key + ACTION, does not exist yet)"
     },
     "mappings": [
-     {
-      "source_field": "-",
-      "dest_field": "STG_ID",
-      "description": "Identity"
-     },
      {
       "source_field": "PERIOD",
       "dest_field": "PERIOD",
@@ -3784,23 +3751,13 @@
      },
      {
       "source_field": "PART_NO",
-      "dest_field": "NSP_PART_NO",
+      "dest_field": "PART_NO",
       "description": "With \"-\""
      },
      {
       "source_field": "DEST_CODE",
       "dest_field": "DEST_CODE",
       "description": "7 digits"
-     },
-     {
-      "source_field": "-",
-      "dest_field": "ACTION",
-      "description": "'ADD' / 'EDIT' / 'DELETE'"
-     },
-     {
-      "source_field": "PART_NO",
-      "dest_field": "PART_NO",
-      "description": "Without \"-\""
      },
      {
       "source_field": "DEST_CODE",
@@ -3814,23 +3771,28 @@
      },
      {
       "source_field": "-",
+      "dest_field": "ACTION",
+      "description": "'ADD' / 'EDIT' / 'DELETE'"
+     },
+     {
+      "source_field": "PART_NO",
+      "dest_field": "NSP_PART_NO",
+      "description": "Without \"-\""
+     },
+     {
+      "source_field": "-",
       "dest_field": "TRANSPORT_CODE",
       "description": "'2'"
      },
      {
-      "source_field": "CASE_DAY",
-      "dest_field": "MAX_SHIPPING_BOX_RCS",
-      "description": "Value after the change; 0 for DELETE"
+      "source_field": "-",
+      "dest_field": "MAX_SHIPPING_BOX_PCS",
+      "description": "Case/Day of the destination; 0 = delete the destination. File / screen column: Max Shipping Box (RCS). File / screen column: Max Shipping Box (RCS)"
      },
      {
       "source_field": "-",
       "dest_field": "SOURCE",
       "description": "'SCREEN' / 'UPLOAD' / 'BATCH' (caller)"
-     },
-     {
-      "source_field": "-",
-      "dest_field": "UPLOAD_ID",
-      "description": "Upload ID when SOURCE = UPLOAD, else NULL"
      },
      {
       "source_field": "-",
@@ -3869,17 +3831,22 @@
     "destination": {
      "table": "TB_H_STG_GTOPAS",
      "operation": "Insert",
-     "description": "SP_STG_WRITE (EXPORT branch): the destination appears or disappears for the part and GTOPAS does not have that state yet (when the key has no unsent row yet)"
+     "description": "SP_STG_WRITE (EXPORT branch): the destination appears or disappears for the part and GTOPAS does not have that state yet (when the row of the PK, key + ACTION, does not exist yet)"
     },
     "mappings": [
      {
-      "source_field": "-",
-      "dest_field": "STG_ID",
-      "description": "Identity"
-     },
-     {
       "source_field": "PERIOD",
       "dest_field": "PERIOD",
+      "description": ""
+     },
+     {
+      "source_field": "PART_NO",
+      "dest_field": "P_NO",
+      "description": "With \"-\""
+     },
+     {
+      "source_field": "DEST_CODE",
+      "dest_field": "DESTINATION_CODE",
       "description": ""
      },
      {
@@ -3891,16 +3858,6 @@
       "source_field": "-",
       "dest_field": "DEPOT_CODE",
       "description": "'01'"
-     },
-     {
-      "source_field": "PART_NO",
-      "dest_field": "P_NO",
-      "description": "With \"-\""
-     },
-     {
-      "source_field": "DEST_CODE",
-      "dest_field": "DESTINATION_CODE",
-      "description": ""
      },
      {
       "source_field": "-",
@@ -3929,11 +3886,6 @@
      },
      {
       "source_field": "-",
-      "dest_field": "UPLOAD_ID",
-      "description": "Upload ID when SOURCE = UPLOAD, else NULL"
-     },
-     {
-      "source_field": "-",
       "dest_field": "SYNC_STATUS",
       "description": "'0'"
      },
@@ -3961,6 +3913,11 @@
       "source_field": "-",
       "dest_field": "CHANGED_DT",
       "description": "NULL"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "TB_M_PART_CANDIDATE_DESTORDER_TYPE",
+      "description": "Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team)"
      }
     ]
    },
@@ -3969,14 +3926,23 @@
     "destination": {
      "table": "TB_H_STG_APPOLE_KANBAN",
      "operation": "Update",
-     "description": "SP_STG_WRITE: a new change of a key that already has an unsent row (SYNC_STATUS 0) updates that row"
+     "description": "SP_STG_WRITE: the row of the PK (key + ACTION) exists: it is written again, also when it was sent (SYNC_STATUS 1 -> 0, SYNC_DT NULL: the sent values are gone)",
+     "keys": [
+      {
+       "field": "PART_NO",
+       "value": "Of the key"
+      },
+      {
+       "field": "PERIOD",
+       "value": "Of the key"
+      },
+      {
+       "field": "ACTION",
+       "value": "Of the key; ACTION of this change"
+      }
+     ]
     },
     "mappings": [
-     {
-      "source_field": "-",
-      "dest_field": "ACTION",
-      "description": "'EDIT' (ADD when the key was not sent in the period)"
-     },
      {
       "source_field": "-",
       "dest_field": "PART_STATUS",
@@ -4000,7 +3966,7 @@
      {
       "source_field": "-",
       "dest_field": "OPERATION_TYPE",
-      "description": "Again against the last Max sent (a header 5 becomes 1 to 4)"
+      "description": "Against the Max of the row before the save (the sent row of the PK, the unsent row of the key, else the last row sent)"
      },
      {
       "source_field": "-",
@@ -4009,8 +3975,13 @@
      },
      {
       "source_field": "-",
-      "dest_field": "UPLOAD_ID",
-      "description": "Upload ID when SOURCE = UPLOAD"
+      "dest_field": "SYNC_STATUS",
+      "description": "'0'"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "SYNC_DT",
+      "description": "NULL"
      },
      {
       "source_field": "-",
@@ -4029,13 +4000,23 @@
     "destination": {
      "table": "TB_H_STG_APPOLE_KANBAN",
      "operation": "Delete",
-     "description": "SP_STG_WRITE: the unsent row of the key when the value is back to the value already sent for the period (Kanban: also the header 5 when no Export row of the part + period waits)"
+     "description": "SP_STG_WRITE: the unsent row (SYNC_STATUS 0) of the key when another ACTION is written (one unsent row per key), or when the value is back to the values of the sent row of the period (Kanban: also the header 5 when no Export row of the part + period waits)"
     },
     "mappings": [
      {
       "source_field": "-",
-      "dest_field": "STG_ID",
+      "dest_field": "PART_NO",
       "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "PERIOD",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "ACTION",
+      "description": "ACTION of the unsent row"
      }
     ]
    },
@@ -4044,17 +4025,38 @@
     "destination": {
      "table": "TB_H_STG_APPOLE_EXPORT",
      "operation": "Update",
-     "description": "SP_STG_WRITE: a new change of a key that already has an unsent row (SYNC_STATUS 0) updates that row"
+     "description": "SP_STG_WRITE: the row of the PK (key + ACTION) exists: it is written again, also when it was sent (SYNC_STATUS 1 -> 0, SYNC_DT NULL: the sent values are gone)",
+     "keys": [
+      {
+       "field": "PERIOD",
+       "value": "Of the key"
+      },
+      {
+       "field": "PART_NO",
+       "value": "Of the key"
+      },
+      {
+       "field": "DEST_CODE",
+       "value": "Of the key"
+      },
+      {
+       "field": "BUYER_PD",
+       "value": "Of the key"
+      },
+      {
+       "field": "ORDER_TYPE",
+       "value": "Of the key"
+      },
+      {
+       "field": "ACTION",
+       "value": "Of the key; ACTION of this change"
+      }
+     ]
     },
     "mappings": [
      {
       "source_field": "-",
-      "dest_field": "ACTION",
-      "description": "'ADD' / 'EDIT' / 'DELETE' against the last value sent"
-     },
-     {
-      "source_field": "-",
-      "dest_field": "MAX_SHIPPING_BOX_RCS",
+      "dest_field": "MAX_SHIPPING_BOX_PCS",
       "description": "New Case/Day; 0 for DELETE"
      },
      {
@@ -4064,8 +4066,13 @@
      },
      {
       "source_field": "-",
-      "dest_field": "UPLOAD_ID",
-      "description": "Upload ID when SOURCE = UPLOAD"
+      "dest_field": "SYNC_STATUS",
+      "description": "'0'"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "SYNC_DT",
+      "description": "NULL"
      },
      {
       "source_field": "-",
@@ -4084,13 +4091,38 @@
     "destination": {
      "table": "TB_H_STG_APPOLE_EXPORT",
      "operation": "Delete",
-     "description": "SP_STG_WRITE: the unsent row of the key when the value is back to the value already sent for the period"
+     "description": "SP_STG_WRITE: the unsent row (SYNC_STATUS 0) of the key when another ACTION is written (one unsent row per key), or when the value is back to the values of the sent row of the period"
     },
     "mappings": [
      {
       "source_field": "-",
-      "dest_field": "STG_ID",
+      "dest_field": "PERIOD",
       "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "PART_NO",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "DEST_CODE",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "BUYER_PD",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "ORDER_TYPE",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "ACTION",
+      "description": "ACTION of the unsent row"
      }
     ]
    },
@@ -4099,14 +4131,27 @@
     "destination": {
      "table": "TB_H_STG_GTOPAS",
      "operation": "Update",
-     "description": "SP_STG_WRITE: a new change of a key that already has an unsent row (SYNC_STATUS 0) updates that row"
+     "description": "SP_STG_WRITE: the row of the PK (key + ACTION) exists: it is written again, also when it was sent (SYNC_STATUS 1 -> 0, SYNC_DT NULL: the sent values are gone)",
+     "keys": [
+      {
+       "field": "PERIOD",
+       "value": "Of the key"
+      },
+      {
+       "field": "P_NO",
+       "value": "Of the key"
+      },
+      {
+       "field": "DESTINATION_CODE",
+       "value": "Of the key"
+      },
+      {
+       "field": "ACTION",
+       "value": "Of the key; ACTION of this change"
+      }
+     ]
     },
     "mappings": [
-     {
-      "source_field": "-",
-      "dest_field": "ACTION",
-      "description": "'ADD' / 'DELETE' (what the master needs)"
-     },
      {
       "source_field": "-",
       "dest_field": "SOURCE",
@@ -4114,8 +4159,13 @@
      },
      {
       "source_field": "-",
-      "dest_field": "UPLOAD_ID",
-      "description": "Upload ID when SOURCE = UPLOAD"
+      "dest_field": "SYNC_STATUS",
+      "description": "'0'"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "SYNC_DT",
+      "description": "NULL"
      },
      {
       "source_field": "-",
@@ -4126,6 +4176,11 @@
       "source_field": "-",
       "dest_field": "CHANGED_DT",
       "description": "Server date-time"
+     },
+     {
+      "source_field": "ORDER_TYPE",
+      "dest_field": "TB_M_PART_CANDIDATE_DESTORDER_TYPE",
+      "description": "Order Type of the Export row"
      }
     ]
    },
@@ -4134,13 +4189,28 @@
     "destination": {
      "table": "TB_H_STG_GTOPAS",
      "operation": "Delete",
-     "description": "SP_STG_WRITE: the unsent row of the key when the value is back to the value already sent for the period"
+     "description": "SP_STG_WRITE: the unsent row (SYNC_STATUS 0) of the key when another ACTION is written (one unsent row per key), or when the value is back to the values of the sent row of the period"
     },
     "mappings": [
      {
       "source_field": "-",
-      "dest_field": "STG_ID",
+      "dest_field": "PERIOD",
       "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "P_NO",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "DESTINATION_CODE",
+      "description": "Unsent row (SYNC_STATUS 0) of the key"
+     },
+     {
+      "source_field": "-",
+      "dest_field": "ACTION",
+      "description": "ACTION of the unsent row"
      }
     ]
    },
@@ -4419,95 +4489,102 @@
    ],
    "rows": [
     [
-     "HIST_ID",
-     "BIGINT",
+     "PART_NO",
+     "varchar(15)",
      "Y",
      "N",
-     "Running number (identity)"
-    ],
-    [
-     "PART_NO",
-     "VARCHAR(TBD)",
-     "",
-     "N",
-     "Part number; length follows TB_M_PART_MASTER"
+     "Part number; PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE"
     ],
     [
      "PERIOD",
-     "CHAR(6)",
-     "",
+     "varchar(6)",
      "Y",
-     "Calculation period YYYYMM for MAPPING / CALC; NULL for ADD / EDIT (Kanban Crossdock Master has no period)"
+     "N",
+     "Calculation period YYYYMM of the changed row; PK; FK"
     ],
     [
      "EVENT_TYPE",
-     "VARCHAR(10)",
-     "",
+     "varchar(10)",
+     "Y",
      "N",
-     "ADD / EDIT / MAPPING / CALC"
+     "ADD / EDIT / MAPPING / CALC; PK"
     ],
     [
      "SOURCE",
-     "VARCHAR(10)",
+     "varchar(10)",
      "",
      "N",
      "SCREEN / UPLOAD / BATCH"
     ],
     [
      "UPLOAD_ID",
-     "VARCHAR(TBD)",
+     "bigint(19)",
      "",
      "Y",
-     "Upload of the change (Log); NULL when not from an upload"
+     "Upload of the change (PROCESS_ID of the upload); NULL when not from an upload"
     ],
     [
      "DEST_CODE",
-     "CHAR(7)",
+     "varchar(7)",
      "",
      "Y",
      "Destination code (7 digits) for MAPPING; NULL for other events"
     ],
     [
      "FIELD_NAME",
-     "VARCHAR(30)",
+     "varchar(50)",
      "",
      "N",
      "Changed field: PCS_CASE, MAX_CASE_DAY, MIN_MAD, PART_STATUS, CASE_DAY"
     ],
     [
      "OLD_VALUE",
-     "VARCHAR(255)",
+     "varchar(255)",
      "",
      "Y",
      "Value before the change; NULL for ADD or an added destination"
     ],
     [
      "NEW_VALUE",
-     "VARCHAR(255)",
+     "varchar(255)",
      "",
      "Y",
      "Value after the change; NULL for a removed destination"
     ],
     [
      "REMARK",
-     "VARCHAR(500)",
+     "varchar(255)",
      "",
      "Y",
      "Free text"
     ],
     [
      "CREATED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "N",
      "User who made the change (batch user ID for BATCH)"
     ],
     [
      "CREATED_DT",
-     "DATETIME",
+     "date",
      "",
      "N",
      "Date and time of the change"
+    ],
+    [
+     "CHANGED_BY",
+     "varchar(20)",
+     "",
+     "Y",
+     "User who last changed the record"
+    ],
+    [
+     "CHANGED_DT",
+     "date",
+     "",
+     "Y",
+     "Last changed date"
     ]
    ]
   },
@@ -5042,16 +5119,16 @@
    "level": 0,
    "items": [
     "Every save calls the stored procedure SP_STG_WRITE once per changed value, in the same transaction and after the master tables are updated. A save without a changed value writes nothing.",
-    "Kanban (TB_H_STG_APPOLE_KANBAN): a change of Pcs/Case or Max Case/Day of an Active part writes a row with the values after the change (ACTION EDIT); Candidate -> Active and a part of a new period write ACTION ADD. OPERATION_TYPE compares the new Max with the last Max sent to AP POLE (same period, else the latest earlier period): 1 = Max down, 2 = Max up, 3 = Max same, 4 = never sent.",
+    "Kanban (TB_H_STG_APPOLE_KANBAN): a change of Pcs/Case or Max Case/Day of an Active part writes a row with the values after the change (ACTION EDIT); Candidate -> Active and a part of a new period write ACTION ADD. OPERATION_TYPE compares the new Max with the Max of the row before the save (the sent row of the PK, the unsent row of the key, else the last row sent for the part): 1 = Max down, 2 = Max up, 3 = Max same, 4 = never sent.",
     "Export (TB_H_STG_APPOLE_EXPORT): one row per added (ADD), changed (EDIT) or removed (DELETE, Max Shipping Box (RCS) 0) destination + order type. Active -> Inactive writes DELETE (0) for every destination of the part.",
     "GTOPAS (TB_H_STG_GTOPAS): a row only when the destination appears or disappears for the part (any order type) and GTOPAS does not have that state yet. A Case/Day change or an order type change of a destination that stays writes no GTOPAS row.",
     "Header: an Export change of a part + period without an unsent Kanban row writes the Kanban header with ACTION KEEP and OPERATION_TYPE 5 (current Kanban values, not uploaded). So every part of a run has one Kanban row that sets its upload order. The header is deleted when no Export row of the part + period waits any more.",
-    "One unsent row per key: a key has at most one row with SYNC_STATUS 0. A new change of the key updates that row (value, ACTION, OPERATION_TYPE, CHANGED_BY / CHANGED_DT); a change back to the value already sent for the period deletes it (nothing to send); a sent row (SYNC_STATUS 1) is never changed, the next change inserts a new row. Keys: Kanban PERIOD + PART_NO; Export PERIOD + NSP_PART_NO + DEST_CODE + ORDER_TYPE; GTOPAS PERIOD + P_NO + DESTINATION_CODE. TB_H_PART_CANDIDATE keeps every change.",
+    "One row per PK (final ERD): the PK of a staging row is the key + ACTION (Kanban PART_NO + PERIOD + ACTION; Export PERIOD + PART_NO + DEST_CODE + BUYER_PD + ORDER_TYPE + ACTION; GTOPAS PERIOD + P_NO + DESTINATION_CODE + ACTION), no running number. A new change of the key writes the row of its PK again (value, OPERATION_TYPE, SYNC_STATUS 0, SYNC_DT NULL, CHANGED_BY / CHANGED_DT), also when that row was sent (the sent values are gone); an unsent row of the key with another ACTION is deleted, so a key has at most one row with SYNC_STATUS 0; a change back to the values of the sent row of the period deletes the unsent row (nothing to send). TB_H_PART_CANDIDATE keeps every change.",
     "NSP keeps the end state valid before the save: total Case/Day of the destinations <= Max Case/Day of the part in the period (XD01 messages 14 and 20, XD02 / XD03 checks).",
-    "[Sync] takes the time of the click once (SYNC_DT, to the second) and calls SP_STG_SYNC with it. It calculates nothing: it locks the staging tables for a moment (a save at the same time waits), sets SYNC_STATUS 0 -> 1 and SYNC_DT on the AP POLE rows of the Current and Next period and on the GTOPAS rows of the Current period, and sets the System Master parameter LAST_SYNC_DATE_APPOLE. Then it starts the RPA parent flow with the same SYNC_DT: the robots read the rows of that click.",
-    "Upload files of AP POLE (views): EXPORT_PRE (LLM9Q880, order 1) = Export rows of the parts whose Kanban row of the run has OPERATION_TYPE 1; KANBAN (LLM9Q910, order 2) = Kanban rows of the run with OPERATION_TYPE 1 to 4; EXPORT_POST (LLM9Q880, order 3) = every other Export row of the run. Inside a file, per part, rows going down or DELETE (ROW_ORDER 1) come before rows going up or ADD (ROW_ORDER 2). An empty file is not made. File name <template>_<SYNC_DT YYYYMMDDHHMMSS>_<order>_<name>.xls.",
+    "[Sync] takes the time of the click once (SYNC_DT, to the second; ERD type date: to confirm) and calls SP_STG_SYNC with it. It calculates nothing: it locks the staging tables for a moment (a save at the same time waits), sets SYNC_STATUS 0 -> 1 and SYNC_DT on the AP POLE rows of the Current and Next period and on the GTOPAS rows of the Current period, and sets the System Master parameter LAST_SYNC_DATE_APPOLE. Then it starts the RPA parent flow with the same SYNC_DT: the robots read the rows of that click.",
+    "Upload files of AP POLE (views): EXPORT_PRE (LLM9Q880, order 1) = Export rows of the parts whose Kanban row of the run has OPERATION_TYPE 1; KANBAN (LLM9Q910, order 2) = Kanban rows of the run with OPERATION_TYPE 1 to 4; EXPORT_POST (LLM9Q880, order 3) = every other Export row of the run. Inside a file, per part, ROW_ORDER comes from ACTION: DELETE (1), then EDIT (2), then ADD (3), then DEST_CODE (the value sent before is not kept in the final ERD). One destination going down and another going up are both EDIT: their order follows DEST_CODE and AP POLE can reject the file. An empty file is not made. File name <template>_<SYNC_DT YYYYMMDDHHMMSS>_<order>_<name>.xls.",
     "RPA parent flow: a run with GTOPAS rows (a part becomes Active or Inactive, a destination is added or removed) runs XD06 first and XD07 only when GTOPAS succeeded; a run without GTOPAS rows runs XD07 only. The Period Rollover runs XD06 only.",
-    "The robots write nothing back to NSP; the result comes by the notification e-mail. When it says FAILED, the D/S team clicks [Re-send last Sync] before the next [Sync]: the same SYNC_DT, the same rows and order.",
+    "The robots write nothing back to NSP; the result comes by the notification e-mail. When it says FAILED, the D/S team clicks [Re-send last Sync] before the next [Sync]: the same SYNC_DT and the rows still in that run (final ERD: a row written again by a save after the [Sync] leaves the run).",
     "Rows of a past period that were not sent before the Period Rollover are never taken again: every selection has a PERIOD condition.",
     "Sync Status per part + period: AP POLE Non Sync while TB_H_STG_APPOLE_KANBAN or TB_H_STG_APPOLE_EXPORT has a row with SYNC_STATUS 0, else Sync; GTOPAS Non Sync while TB_H_STG_GTOPAS has a row with SYNC_STATUS 0, else Sync. Last Sent = latest SYNC_DT of the target.",
     "Rules and simulation: deliverables/function_list_v2/erd/proposal_staging_sync (Proposal_Tables_Staging_Per_Target.xlsx, simulation/Staging_Header_Order.html, simulation/Staging_Per_Target_Full_Flow_Simulation.xlsx)."
@@ -5237,7 +5314,7 @@
      "Every save above",
      "Staging tables",
      "Edit",
-     "The unsent row of the same key (SYNC_STATUS 0) takes the new value; it is deleted when the value is back to the value already sent."
+     "The row of the PK (key + ACTION) is written again with the new value and SYNC_STATUS 0, also a sent row; an unsent row of the key with another ACTION is deleted; the unsent row is deleted when the value is back to the values sent."
     ],
     [
      "[Sync]",
@@ -5625,105 +5702,105 @@
    "name": "TB_H_PART_CANDIDATE",
    "kind": "history",
    "proposed": true,
-   "description": "History of every change of a crossdock part for the History setting of XD01 (Add / Edit by screen or upload, mapping changes, status changes and mappings made by the calculation batches). The sync to GTOPAS / AP POLE is not recorded here: it is in the staging tables (TB_H_STG_APPOLE_KANBAN, TB_H_STG_APPOLE_EXPORT, TB_H_STG_GTOPAS). No retention limit.",
+   "description": "History of every change of a crossdock part for the History setting of XD01 (Add / Edit by screen or upload, mapping changes, status changes and mappings made by the calculation batches). The sync to GTOPAS / AP POLE is not recorded here: it is in the staging tables. PK as in the final ERD: PART_NO, PERIOD, EVENT_TYPE (one row per event type of a part + period: to confirm).",
    "columns": [
     [
-     "HIST_ID",
-     "BIGINT",
+     "PART_NO",
+     "varchar(15)",
      "Y",
      "N",
-     "Running number (identity)"
-    ],
-    [
-     "PART_NO",
-     "VARCHAR(TBD)",
-     "",
-     "N",
-     "Part number; length follows TB_M_PART_MASTER"
+     "Part number; PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE"
     ],
     [
      "PERIOD",
-     "CHAR(6)",
-     "",
+     "varchar(6)",
+     "Y",
      "N",
-     "Calculation period YYYYMM of the changed row (every event; Kanban and Export Crossdock Master are per period)"
+     "Calculation period YYYYMM of the changed row; PK; FK"
     ],
     [
      "EVENT_TYPE",
-     "VARCHAR(10)",
-     "",
+     "varchar(10)",
+     "Y",
      "N",
-     "ADD / EDIT / MAPPING / CALC"
+     "ADD / EDIT / MAPPING / CALC; PK"
     ],
     [
      "SOURCE",
-     "VARCHAR(10)",
+     "varchar(10)",
      "",
      "N",
      "SCREEN / UPLOAD / BATCH"
     ],
     [
      "UPLOAD_ID",
-     "VARCHAR(TBD)",
+     "bigint(19)",
      "",
      "Y",
-     "Upload of the change (Log); NULL when not from an upload"
+     "Upload of the change (PROCESS_ID of the upload); NULL when not from an upload"
     ],
     [
      "DEST_CODE",
-     "CHAR(7)",
+     "varchar(7)",
      "",
      "Y",
      "Destination code (7 digits) for MAPPING; NULL for other events"
     ],
     [
-     "ORDER_TYPE",
-     "VARCHAR(2)",
-     "",
-     "Y",
-     "Order Type of the destination row for MAPPING (with DEST_CODE); NULL for other events"
-    ],
-    [
      "FIELD_NAME",
-     "VARCHAR(30)",
+     "varchar(50)",
      "",
      "N",
      "Changed field: PCS_CASE, MAX_CASE_DAY, MIN_MAD, PART_STATUS, CASE_DAY"
     ],
     [
      "OLD_VALUE",
-     "VARCHAR(255)",
+     "varchar(255)",
      "",
      "Y",
      "Value before the change; NULL for ADD or an added destination"
     ],
     [
      "NEW_VALUE",
-     "VARCHAR(255)",
+     "varchar(255)",
      "",
      "Y",
      "Value after the change; NULL for a removed destination"
     ],
     [
      "REMARK",
-     "VARCHAR(500)",
+     "varchar(255)",
      "",
      "Y",
      "Free text"
     ],
     [
      "CREATED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "N",
      "User who made the change (batch user ID for BATCH)"
     ],
     [
      "CREATED_DT",
-     "DATETIME",
+     "date",
      "",
      "N",
      "Date and time of the change"
+    ],
+    [
+     "CHANGED_BY",
+     "varchar(20)",
+     "",
+     "Y",
+     "User who last changed the record"
+    ],
+    [
+     "CHANGED_DT",
+     "date",
+     "",
+     "Y",
+     "Last changed date"
     ]
    ]
   },
@@ -5733,140 +5810,126 @@
    "proposed": true,
    "columns": [
     [
-     "STG_ID",
-     "BIGINT",
+     "PART_NO",
+     "varchar(15)",
      "Y",
      "N",
-     "Running number: order of the inserts"
+     "Part number with \"-\" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No."
     ],
     [
      "PERIOD",
-     "CHAR(6)",
-     "",
+     "varchar(6)",
+     "Y",
      "N",
-     "Calculation period YYYYMM. FK1 (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored)"
+     "Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored)"
     ],
     [
      "ACTION",
-     "VARCHAR(6)",
-     "",
+     "varchar(10)",
+     "Y",
      "N",
-     "ADD (new part, new period) / EDIT (Pcs/Case or Max changed) / KEEP (header written by an Export save, Kanban unchanged)"
+     "PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged)"
     ],
     [
      "PART_STATUS",
-     "VARCHAR(10)",
+     "varchar(1)",
      "",
      "N",
-     "Active / Inactive in the period when the row is written (an Inactive part stays in the AP POLE Kanban)"
+     "Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban)"
     ],
     [
      "OPERATOR_ID",
-     "CHAR(2)",
+     "varchar(20)",
      "",
      "N",
      "Always P6. File / screen column: Operator ID. Default 'P6'"
     ],
     [
-     "PART_NO",
-     "VARCHAR(TBD)",
-     "",
-     "N",
-     "Part number with \"-\" (NSP format); FK1. File / screen column: Part No."
-    ],
-    [
      "PART_NAME",
-     "VARCHAR(TBD)",
+     "varchar(50)",
      "",
      "N",
-     "From TB_M_PART_CANDIDATE at the insert. File / screen column: Part Name"
+     "From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name"
     ],
     [
      "SHIPPING_BOX_QTY",
-     "NUMBER(5)",
+     "integer(8)",
      "",
      "N",
      "Pcs/Case. File / screen column: Shipping Box Qty"
     ],
     [
      "MAX_SHIPPING_BOX_QTY",
-     "NUMBER(5)",
+     "integer(8)",
      "",
      "N",
      "Max Case/Day. File / screen column: Max Shipping Box Qty"
     ],
     [
      "MAX_ALLOWANCE_QTY",
-     "NUMBER(9)",
+     "integer(8)",
      "",
-     "N",
-     "Shipping Box Qty x Max Shipping Box Qty. File / screen column: Max Allowance Qty"
+     "Y",
+     "Shipping Box Qty x Max Shipping Box Qty. Not sent: the Max Allowance Qty of the file is left empty (open point: remove or keep)"
     ],
     [
      "OPERATION_TYPE",
-     "NUMBER(1)",
+     "varchar(1)",
      "",
      "N",
-     "Header of the part, set by SP_STG_WRITE at the save: 1 = Max down, 2 = Max up, 3 = Max same (only Pcs/Case changed, or a new period with the same Max), 4 = never sent, 5 = Kanban unchanged, only the destinations changed (ACTION KEEP). 1 to 4 against the last Max sent: same period, else the latest earlier period. Upload: 1 -> the Export rows of the part in EXPORT_PRE before KANBAN; 2, 3, 4 -> KANBAN then EXPORT_POST; 5 -> EXPORT_POST only, the row is not in the KANBAN file"
+     "Header of the part, set by SP_STG_WRITE at the save against the Max of the row before the save (the sent row of the PK, the unsent row of the key, else the last row sent for the part): 1 = Max down, 2 = Max up, 3 = Max same, 4 = never sent, 5 = Kanban unchanged, only the destinations changed (ACTION KEEP). Upload: 1 -> the Export rows of the part in EXPORT_PRE before KANBAN; 2, 3, 4 -> KANBAN then EXPORT_POST; 5 -> EXPORT_POST only, the row is not in the KANBAN file"
     ],
     [
      "SOURCE",
-     "VARCHAR(6)",
+     "varchar(20)",
      "",
      "N",
-     "SCREEN / UPLOAD / BATCH (XD05)"
-    ],
-    [
-     "UPLOAD_ID",
-     "VARCHAR(TBD)",
-     "",
-     "Y",
-     "Upload of the Kanban or Export Excel (Log); NULL when SOURCE is not UPLOAD"
+     "SCREEN / UPLOAD / BATCH (XD05) of the save that wrote the row"
     ],
     [
      "SYNC_STATUS",
-     "CHAR(1)",
+     "varchar(1)",
      "",
      "N",
-     "0 = to send (written or updated by SP_STG_WRITE), 1 = sent (SP_STG_SYNC at [Sync], SP_STG_ROLLOVER for GTOPAS). One row with 0 per key at a time: a new change of the key updates it. Default '0'"
+     "0 = to send, 1 = sent. Written 0 by SP_STG_WRITE at a save, set 1 by SP_STG_SYNC at [Sync] (SP_STG_ROLLOVER for GTOPAS). One row per PK: a new change of the key writes the row of its PK again with 0, also a sent row (its sent values are gone). Default '0'"
     ],
     [
      "SYNC_DT",
-     "DATETIME2(0)",
+     "date",
      "",
      "Y",
-     "Time of the [Sync] click (or of the Period Rollover), the same value for every row of that click: the RPA reads the rows of a run by SYNC_DT; [Re-send last Sync] = MAX(SYNC_DT); Last Sent on the screen = latest value"
+     "Time of the [Sync] click (or of the Period Rollover), one value for every row of that click: the run the RPA reads; [Re-send last Sync] = MAX(SYNC_DT). NULL while SYNC_STATUS is 0. ERD type date (the time is needed to tell two [Sync] of one day apart: to confirm)"
     ],
     [
      "CREATED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "N",
-     "User of the save / upload, or XD05BATCH"
+     "User of the save / upload that inserted the row, or XD05BATCH"
     ],
     [
      "CREATED_DT",
-     "DATETIME",
+     "date",
      "",
      "N",
-     "Time of the insert (same transaction as the master update)"
+     "Time of the insert"
     ],
     [
      "CHANGED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "Y",
-     "User of the save that updated the unsent row, of [Sync], or XD05BATCH (Period Rollover)"
+     "User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover)"
     ],
     [
      "CHANGED_DT",
-     "DATETIME",
+     "date",
      "",
      "Y",
-     "Time of that update"
+     "Time of that change"
     ]
    ],
-   "description": "AP POLE Kanban rows in the format of the upload file LLM9Q910, one row per Kanban change of a part + period (one unsent row at a time: a new change updates it), plus the header row (OPERATION_TYPE 5) when only the destinations changed. Written by SP_STG_WRITE (XD01, XD02, XD05); SYNC_STATUS and SYNC_DT set by SP_STG_SYNC. Read by XD07 through V_APPOLE_UPLOAD_KANBAN and V_APPOLE_UPLOAD_EXPORT."
+   "description": "AP POLE Kanban rows in the format of the upload file LLM9Q910: one row per part + period + ACTION, plus the header row (ACTION KEEP, OPERATION_TYPE 5) when only the destinations changed. Written by SP_STG_WRITE (XD01, XD02, XD03, XD05); SYNC_STATUS / SYNC_DT set by SP_STG_SYNC. Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row."
   },
   {
    "name": "TB_H_STG_APPOLE_EXPORT",
@@ -5874,133 +5937,119 @@
    "proposed": true,
    "columns": [
     [
-     "STG_ID",
-     "BIGINT",
+     "PERIOD",
+     "varchar(6)",
      "Y",
      "N",
-     "Running number: order of the inserts"
-    ],
-    [
-     "PERIOD",
-     "CHAR(6)",
-     "",
-     "N",
-     "Calculation period YYYYMM. FK1 (NSP_PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored)"
-    ],
-    [
-     "NSP_PART_NO",
-     "VARCHAR(TBD)",
-     "",
-     "N",
-     "Part number with \"-\" (key back to NSP); FK1"
-    ],
-    [
-     "DEST_CODE",
-     "CHAR(7)",
-     "",
-     "N",
-     "Destination code, 7 digits. No FK: a DELETE row points to a removed destination"
-    ],
-    [
-     "ACTION",
-     "VARCHAR(6)",
-     "",
-     "N",
-     "ADD / EDIT / DELETE (DELETE = Max Shipping Box (RCS) 0)"
+     "Calculation period YYYYMM; PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view"
     ],
     [
      "PART_NO",
-     "VARCHAR(TBD)",
-     "",
+     "varchar(15)",
+     "Y",
      "N",
-     "Part number without \"-\". File / screen column: Part No."
+     "Part number with \"-\" (NSP format); PK; FK -> TB_M_PART_CANDIDATE"
+    ],
+    [
+     "DEST_CODE",
+     "varchar(7)",
+     "Y",
+     "N",
+     "Destination code, 7 digits; PK; FK -> TB_M_PART_CANDIDATE_DEST (a DELETE row points to a destination removed from the master)"
     ],
     [
      "BUYER_PD",
-     "CHAR(8)",
-     "",
+     "varchar(2)",
+     "Y",
      "N",
-     "DEST_CODE in 5-2 format. File / screen column: Buyer-PD"
+     "DEST_CODE in 5-2 format (e.g. 9722D-10); PK. File / screen column: Buyer-PD. ERD type varchar(2) (the value has 8 characters: to confirm)"
     ],
     [
      "ORDER_TYPE",
-     "VARCHAR(2)",
+     "varchar(2)",
+     "Y",
+     "N",
+     "Order Type ('**', 'C', '9', 'V'); PK; FK -> TB_M_PART_CANDIDATE_DEST. File / screen column: Order Type"
+    ],
+    [
+     "ACTION",
+     "varchar(10)",
+     "Y",
+     "N",
+     "PK. ADD (no value of the key sent for the period yet) / EDIT (a value of the period was sent) / DELETE (Max Shipping Box 0: destination removed)"
+    ],
+    [
+     "NSP_PART_NO",
+     "varchar(20)",
      "",
      "N",
-     "'**', 'C', '9', 'V' (system master). File / screen column: Order Type"
+     "Part number without \"-\" as written in the file (assumed from the ERD). File / screen column: Part No."
     ],
     [
      "TRANSPORT_CODE",
-     "CHAR(1)",
+     "varchar(4)",
      "",
      "N",
      "Always 2. File / screen column: Transport Code. Default '2'"
     ],
     [
-     "MAX_SHIPPING_BOX_RCS",
-     "NUMBER(5)",
+     "MAX_SHIPPING_BOX_PCS",
+     "integer(8)",
      "",
      "N",
-     "Case/Day of the destination; 0 = delete. File / screen column: Max Shipping Box (RCS)"
+     "Case/Day of the destination; 0 = delete the destination. File / screen column: Max Shipping Box (RCS)"
     ],
     [
      "SOURCE",
-     "VARCHAR(6)",
+     "varchar(20)",
      "",
      "N",
-     "SCREEN / UPLOAD / BATCH (XD05)"
-    ],
-    [
-     "UPLOAD_ID",
-     "VARCHAR(TBD)",
-     "",
-     "Y",
-     "Upload of the Kanban or Export Excel (Log); NULL when SOURCE is not UPLOAD"
+     "SCREEN / UPLOAD / BATCH (XD05) of the save that wrote the row"
     ],
     [
      "SYNC_STATUS",
-     "CHAR(1)",
+     "varchar(1)",
      "",
      "N",
-     "0 = to send (written or updated by SP_STG_WRITE), 1 = sent (SP_STG_SYNC at [Sync], SP_STG_ROLLOVER for GTOPAS). One row with 0 per key at a time: a new change of the key updates it. Default '0'"
+     "0 = to send, 1 = sent. Written 0 by SP_STG_WRITE at a save, set 1 by SP_STG_SYNC at [Sync] (SP_STG_ROLLOVER for GTOPAS). One row per PK: a new change of the key writes the row of its PK again with 0, also a sent row (its sent values are gone). Default '0'"
     ],
     [
      "SYNC_DT",
-     "DATETIME2(0)",
+     "date",
      "",
      "Y",
-     "Time of the [Sync] click (or of the Period Rollover), the same value for every row of that click: the RPA reads the rows of a run by SYNC_DT; [Re-send last Sync] = MAX(SYNC_DT); Last Sent on the screen = latest value"
+     "Time of the [Sync] click (or of the Period Rollover), one value for every row of that click: the run the RPA reads; [Re-send last Sync] = MAX(SYNC_DT). NULL while SYNC_STATUS is 0. ERD type date (the time is needed to tell two [Sync] of one day apart: to confirm)"
     ],
     [
      "CREATED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "N",
-     "User of the save / upload, or XD05BATCH"
+     "User of the save / upload that inserted the row, or XD05BATCH"
     ],
     [
      "CREATED_DT",
-     "DATETIME",
+     "date",
      "",
      "N",
-     "Time of the insert (same transaction as the master update)"
+     "Time of the insert"
     ],
     [
      "CHANGED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "Y",
-     "User of the save that updated the unsent row, of [Sync], or XD05BATCH (Period Rollover)"
+     "User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover)"
     ],
     [
      "CHANGED_DT",
-     "DATETIME",
+     "date",
      "",
      "Y",
-     "Time of that update"
+     "Time of that change"
     ]
    ],
-   "description": "AP POLE Export rows in the format of the upload file LLM9Q880, one row per added, changed or removed destination + order type of a part + period (one unsent row per key: a new change updates it). Written by SP_STG_WRITE (XD01, XD03, XD05); SYNC_STATUS and SYNC_DT set by SP_STG_SYNC. Read by XD07 through V_APPOLE_UPLOAD_EXPORT."
+   "description": "AP POLE Export rows in the format of the upload file LLM9Q880: one row per part + period + destination + order type + ACTION. Written by SP_STG_WRITE (XD01, XD03, XD05); SYNC_STATUS / SYNC_DT set by SP_STG_SYNC. Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row."
   },
   {
    "name": "TB_H_STG_GTOPAS",
@@ -6008,133 +6057,126 @@
    "proposed": true,
    "columns": [
     [
-     "STG_ID",
-     "BIGINT",
+     "PERIOD",
+     "varchar(6)",
      "Y",
      "N",
-     "Running number: order of the inserts"
-    ],
-    [
-     "PERIOD",
-     "CHAR(6)",
-     "",
-     "N",
-     "Calculation period YYYYMM (GTOPAS has no period: [Sync] sends the Current period, the Period Rollover the new Current). FK1 (P_NO, PERIOD) -> TB_M_PART_CANDIDATE"
-    ],
-    [
-     "ACTION",
-     "VARCHAR(6)",
-     "",
-     "N",
-     "ADD / DELETE: the destination appears or disappears for the part (any order type). No row for a Case/Day change or for a state GTOPAS already has. File / screen column: Add / Delete (MT = DEL)"
-    ],
-    [
-     "DEPOT_CODE",
-     "CHAR(2)",
-     "",
-     "N",
-     "Always 01. File / screen column: Depot Code. Default '01'"
+     "Calculation period YYYYMM (GTOPAS has no period: [Sync] sends the Current period, the Period Rollover the new Current); PK; FK"
     ],
     [
      "P_NO",
-     "VARCHAR(TBD)",
-     "",
+     "varchar(15)",
+     "Y",
      "N",
-     "Part number with \"-\"; FK1. File / screen column: P/No."
+     "Part number with \"-\"; PK; FK (P_NO, PERIOD) -> TB_M_PART_CANDIDATE. Screen column: P/No."
     ],
     [
      "DESTINATION_CODE",
-     "CHAR(7)",
+     "varchar(7)",
+     "Y",
+     "N",
+     "7-digit code, the same in NSP and GTOPAS; PK; FK -> TB_M_PART_CANDIDATE_DEST. Screen column: Destination Code"
+    ],
+    [
+     "ACTION",
+     "varchar(10)",
+     "Y",
+     "N",
+     "PK. ADD / DELETE (screen MT = DEL): the destination appears or disappears for the part (any order type). No row for a Case/Day change or a state GTOPAS already has"
+    ],
+    [
+     "DEPOT_CODE",
+     "varchar(4)",
      "",
      "N",
-     "7-digit code, the same in NSP and GTOPAS. File / screen column: Destination Code"
+     "Always 01. Screen column: Depot Code"
     ],
     [
      "MAKER_CODE",
-     "CHAR(1)",
+     "varchar(4)",
      "",
      "N",
-     "Always A. File / screen column: Maker Code. Default 'A'"
+     "Always A. Screen column: Maker Code"
     ],
     [
      "DOMESTIC_OVERSEAS",
-     "CHAR(1)",
+     "varchar(4)",
      "",
      "N",
-     "Always 2. File / screen column: Domestic/Overseas. Default '2'"
+     "Always 2. Screen column: Domestic/Overseas"
     ],
     [
      "TOPAS_ORDER_TYPE",
-     "CHAR(1)",
+     "varchar(4)",
      "",
      "N",
-     "Always 3. File / screen column: TOPAS Order Type. Default '3'"
+     "Always 3 (3 or *: open point). Screen column: TOPAS Order Type"
     ],
     [
      "ORDER_TRANSPORTATION_CODE",
-     "CHAR(1)",
+     "integer(10)",
      "",
      "N",
-     "Always 2. File / screen column: Order Transportation Code. Default '2'"
+     "Always 2. Screen column: Order Transportation Code"
     ],
     [
      "SOURCE",
-     "VARCHAR(6)",
+     "varchar(20)",
      "",
      "N",
-     "SCREEN / UPLOAD / BATCH (XD05)"
-    ],
-    [
-     "UPLOAD_ID",
-     "VARCHAR(TBD)",
-     "",
-     "Y",
-     "Upload of the Kanban or Export Excel (Log); NULL when SOURCE is not UPLOAD"
+     "SCREEN / UPLOAD / BATCH (XD05) of the save that wrote the row"
     ],
     [
      "SYNC_STATUS",
-     "CHAR(1)",
+     "varchar(1)",
      "",
      "N",
-     "0 = to send (written or updated by SP_STG_WRITE), 1 = sent (SP_STG_SYNC at [Sync], SP_STG_ROLLOVER for GTOPAS). One row with 0 per key at a time: a new change of the key updates it. Default '0'"
+     "0 = to send, 1 = sent. Written 0 by SP_STG_WRITE at a save, set 1 by SP_STG_SYNC at [Sync] (SP_STG_ROLLOVER for GTOPAS). One row per PK: a new change of the key writes the row of its PK again with 0, also a sent row (its sent values are gone). Default '0'"
     ],
     [
      "SYNC_DT",
-     "DATETIME2(0)",
+     "date",
      "",
      "Y",
-     "Time of the [Sync] click (or of the Period Rollover), the same value for every row of that click: the RPA reads the rows of a run by SYNC_DT; [Re-send last Sync] = MAX(SYNC_DT); Last Sent on the screen = latest value"
+     "Time of the [Sync] click (or of the Period Rollover), one value for every row of that click: the run the RPA reads; [Re-send last Sync] = MAX(SYNC_DT). NULL while SYNC_STATUS is 0. ERD type date (the time is needed to tell two [Sync] of one day apart: to confirm)"
     ],
     [
      "CREATED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "N",
-     "User of the save / upload, or XD05BATCH"
+     "User of the save / upload that inserted the row, or XD05BATCH"
     ],
     [
      "CREATED_DT",
-     "DATETIME",
+     "date",
      "",
      "N",
-     "Time of the insert (same transaction as the master update)"
+     "Time of the insert"
     ],
     [
      "CHANGED_BY",
-     "VARCHAR(20)",
+     "varchar(20)",
      "",
      "Y",
-     "User of the save that updated the unsent row, of [Sync], or XD05BATCH (Period Rollover)"
+     "User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover)"
     ],
     [
      "CHANGED_DT",
-     "DATETIME",
+     "date",
      "",
      "Y",
-     "Time of that update"
+     "Time of that change"
+    ],
+    [
+     "TB_M_PART_CANDIDATE_DESTORDER_TYPE",
+     "varchar(2)",
+     "",
+     "Y",
+     "Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team)"
     ]
    ],
-   "description": "GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_WRITE only when the destination appears or disappears for the part (any order type) and GTOPAS does not have that state yet (one unsent row per key). Sent by [Sync] (Current period) or the Period Rollover (new Current period). Read by XD06."
+   "description": "GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_WRITE only when the destination appears or disappears for the part (any order type) and GTOPAS does not have that state yet. Sent by [Sync] (Current period) or the Period Rollover (new Current period). Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row."
   }
  ],
  "header": {
@@ -6144,7 +6186,7 @@
   "function_name": "XD01 Cross Dock Part Master Screen",
   "created_date": "18-Oct-26",
   "created_by": "FID Rayhan",
-  "updated_date": "26-Nov-26",
+  "updated_date": "07-Dec-26",
   "updated_by": "FID Rayhan"
  },
  "revisions": [
@@ -6266,6 +6308,13 @@
    "date": "26-Nov-26",
    "reviewed_by": "",
    "description": "TB_H_STG_APPOLE_KANBAN / _EXPORT: EFFECTIVE_MONTH_YEAR removed (same value as PERIOD); the views make Effective Month / Year (MM/YYYY of PERIOD) for the upload file."
+  },
+  {
+   "revision": "0.18",
+   "author": "FID Rayhan",
+   "date": "07-Dec-26",
+   "reviewed_by": "",
+   "description": "Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with \"-\", NSP_PART_NO without \"-\", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql."
   }
  ]
 }

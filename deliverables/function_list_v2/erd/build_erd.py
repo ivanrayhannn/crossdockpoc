@@ -317,6 +317,7 @@ def sim_sheets(wb, tables):
 
 def build():
     tables, used = load_tables()
+    tables = {n: t for n, t in tables.items() if not n.startswith('V_')}   # views are not entities (DB Structure lists them)
     fk = fk_columns(tables)
     names = [n for g in LAYOUT for n in g]
     assert set(names) == set(tables), set(tables) ^ set(names)
