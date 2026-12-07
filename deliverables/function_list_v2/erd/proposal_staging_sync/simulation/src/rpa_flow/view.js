@@ -13,19 +13,19 @@ function shown(rows, tag, s) {
   return rows.filter((r) => r.del || filt === 'all' || (filt === 'step' ? s.touched.includes(r.tag) : r.st === 0));
 }
 function tK(s) {
-  const cols = [['STG_ID', H], ['PERIOD', H], ['ACTION', H], ['PART_STATUS', H], ['OPERATOR ID'], ['PART NO.'], ['PART NAME'], ['SHIPPING BOX QTY'], ['MAX SHIPPING BOX QTY'], ['MAX ALLOWANCE QTY'], ['OPERATION_TYPE', H], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['CREATED_BY', H], ['CREATED_DT', H]];
+  const cols = [['PERIOD', H], ['ACTION', H], ['PART_STATUS', H], ['OPERATOR ID'], ['PART NO.'], ['PART NAME'], ['SHIPPING BOX QTY'], ['MAX SHIPPING BOX QTY'], ['MAX ALLOWANCE QTY'], ['OPERATION_TYPE', H], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['CREATED_BY', H], ['CREATED_DT', H]];
   const rs = shown(clone(s.K), 'K', s);
-  return `<table><thead>${th(cols)}</thead><tbody>${rs.map((r) => `<tr class="${cls(r, s)}"><td>K${r.id}</td><td>${r.per}</td><td>${pill(r.act)}</td><td>${r.ps}</td><td>P6</td><td>${r.p}</td><td>${NAME(r.p)}</td><td class="n">${r.pcs}</td><td class="n">${r.max}</td><td class="n">${r.pcs * r.max}</td><td>${r.op}</td><td>${r.src}</td><td>${stTxt(r.st, r)}</td><td>${r.run ? sdtOf(r.run) : ''}</td><td>${r.by}</td><td>${r.dt}</td></tr>`).join('') || '<tr><td colspan="16">No row</td></tr>'}</tbody></table>`;
+  return `<table><thead>${th(cols)}</thead><tbody>${rs.map((r) => `<tr class="${cls(r, s)}"><td>${r.per}</td><td>${pill(r.act)}</td><td>${r.ps}</td><td>P6</td><td>${r.p}</td><td>${NAME(r.p)}</td><td class="n">${r.pcs}</td><td class="n">${r.max}</td><td class="n">${r.pcs * r.max}</td><td>${r.op}</td><td>${r.src}</td><td>${stTxt(r.st, r)}</td><td>${r.run ? sdtOf(r.run) : ''}</td><td>${r.by}</td><td>${r.dt}</td></tr>`).join('') || '<tr><td colspan="16">No row</td></tr>'}</tbody></table>`;
 }
 function tE(s) {
-  const cols = [['STG_ID', H], ['PERIOD', H], ['NSP_PART_NO', H], ['DEST_CODE', H], ['ACTION', H], ['PART NO.'], ['BUYER-PD'], ['ORDER TYPE'], ['TRANSPORT CODE'], ['MAX SHIPPING BOX (RCS)'], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['CREATED_BY', H], ['CREATED_DT', H]];
+  const cols = [['PERIOD', H], ['PART_NO', H], ['DEST_CODE', H], ['ACTION', H], ['NSP_PART_NO'], ['BUYER-PD'], ['ORDER TYPE'], ['TRANSPORT CODE'], ['MAX_SHIPPING_BOX_PCS'], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['CREATED_BY', H], ['CREATED_DT', H]];
   const rs = shown(clone(s.E), 'E', s);
-  return `<table><thead>${th(cols)}</thead><tbody>${rs.map((r) => `<tr class="${cls(r, s)}"><td>E${r.id}</td><td>${r.per}</td><td>${r.p}</td><td>${DEST[r.d]} ${r.d}</td><td>${pill(r.act)}</td><td>${r.p.replace(/-/g, '')}</td><td>${DEST[r.d].slice(0, 5)}-${DEST[r.d].slice(5)}</td><td>${r.ot}</td><td>2</td><td class="n">${r.cd}</td><td>${r.src}</td><td>${stTxt(r.st, r)}</td><td>${r.run ? sdtOf(r.run) : ''}</td><td>${r.by}</td><td>${r.dt}</td></tr>`).join('') || '<tr><td colspan="15">No row</td></tr>'}</tbody></table>`;
+  return `<table><thead>${th(cols)}</thead><tbody>${rs.map((r) => `<tr class="${cls(r, s)}"><td>${r.per}</td><td>${r.p}</td><td>${DEST[r.d]} ${r.d}</td><td>${pill(r.act)}</td><td>${r.p.replace(/-/g, '')}</td><td>${DEST[r.d].slice(0, 5)}-${DEST[r.d].slice(5)}</td><td>${r.ot}</td><td>2</td><td class="n">${r.cd}</td><td>${r.src}</td><td>${stTxt(r.st, r)}</td><td>${r.run ? sdtOf(r.run) : ''}</td><td>${r.by}</td><td>${r.dt}</td></tr>`).join('') || '<tr><td colspan="15">No row</td></tr>'}</tbody></table>`;
 }
 function tG(s) {
-  const cols = [['STG_ID', H], ['PERIOD', H], ['ACTION', H], ['DEPOT CODE'], ['P/NO.'], ['DESTINATION CODE'], ['MAKER CODE'], ['DOMESTIC / OVERSEAS'], ['TOPAS ORDER TYPE'], ['ORDER TRANSPORTATION CODE'], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['CREATED_DT', H]];
+  const cols = [['PERIOD', H], ['ACTION', H], ['DEPOT CODE'], ['P/NO.'], ['DESTINATION CODE'], ['MAKER CODE'], ['DOMESTIC / OVERSEAS'], ['TOPAS ORDER TYPE'], ['ORDER TRANSPORTATION CODE'], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['CREATED_DT', H]];
   const rs = shown(clone(s.G), 'G', s);
-  return `<table><thead>${th(cols)}</thead><tbody>${rs.map((r) => `<tr class="${cls(r, s)}"><td>G${r.id}</td><td>${r.per}</td><td>${pill(r.act)}</td><td>01</td><td>${r.p}</td><td>${DEST[r.d]} ${r.d}</td><td>A</td><td>2</td><td>3</td><td>2</td><td>${r.src}</td><td>${stTxt(r.st, r)}</td><td>${r.run ? sdtOf(r.run) : ''}</td><td>${r.dt}</td></tr>`).join('') || '<tr><td colspan="14">No row</td></tr>'}</tbody></table>`;
+  return `<table><thead>${th(cols)}</thead><tbody>${rs.map((r) => `<tr class="${cls(r, s)}"><td>${r.per}</td><td>${pill(r.act)}</td><td>01</td><td>${r.p}</td><td>${DEST[r.d]} ${r.d}</td><td>A</td><td>2</td><td>3</td><td>2</td><td>${r.src}</td><td>${stTxt(r.st, r)}</td><td>${r.run ? sdtOf(r.run) : ''}</td><td>${r.dt}</td></tr>`).join('') || '<tr><td colspan="14">No row</td></tr>'}</tbody></table>`;
 }
 const chk = (c) => `<td class="${c.ok ? 'okc' : 'ngc'}">${c.ok ? 'OK' : 'Rejected'}: total ${c.t} ≤ Max ${c.mx}</td>`.replace('≤', c.ok ? '≤' : '&gt;');
 function fileTable(title, list, kind) {

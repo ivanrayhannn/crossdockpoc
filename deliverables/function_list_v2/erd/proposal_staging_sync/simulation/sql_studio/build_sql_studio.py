@@ -1,7 +1,7 @@
 """SQL Studio of the staging tables: the tables and views of prepare_code/sql/crossdock_staging_sync.sql in SQLite (sql.js in the
 browser), filled with the simulation data (studio_data.json: six [Sync] runs with OPERATION_TYPE 1 to 5 and rows still waiting),
 plus saved queries: the robot queries of XD06 / XD07, queries that explain the file order, checks and the [Sync] update.
-Run: node gen_data.cjs && python3 build_sql_studio.py   ->  ../Staging_SQL_Studio.html"""
+Run: node gen_data.cjs && python3 build_sql_studio.py (SQL Server files); the web page: python3 build_sql_studio_erd.py"""
 import json
 import os
 import re
@@ -292,8 +292,8 @@ print('saved', os.path.relpath(GET_OUT, ROOT))
 page = open(os.path.join(HERE, 'studio_page.html'), encoding='utf-8').read()
 payload = json.dumps({'ddl': DDL, 'seed': SEED, 'runs': RUNS, 'defRun': DEF_RUN, 'queries': QUERIES}, ensure_ascii=False).replace('</', '<\\/')
 page = page.replace('/*__DATA__*/null', payload)
-open(OUT, 'w', encoding='utf-8').write(page)
-print('saved', os.path.relpath(OUT, HERE), len(page), 'bytes;', len(QUERIES), 'queries;', len(ins), 'rows')
+# the web page (Staging_SQL_Studio.html, menu Staging Sync SQL) follows the final ERD since 7-Dec: build_sql_studio_erd.py writes it.
+# This script keeps the SQL Server files of the documents (crossdock_staging_simulation.sql, get queries).
 
 
 # ---------- the same data for SQL Server Management Studio (T-SQL) ----------
@@ -365,9 +365,3 @@ FROM {K} k WHERE k.SYNC_STATUS = '1' ORDER BY k.OPERATION_TYPE, k.SYNC_DT, k.PAR
 open(TSQL_OUT, 'w', encoding='utf-8').write('\n'.join(lines))
 print('saved', os.path.relpath(TSQL_OUT, ROOT))
 
-# ---------- copy for the web app (menu Master > Staging Sync SQL): sql.js served with the app, not from the CDN ----------
-APP_SIM = os.path.join(ROOT, 'app', 'public', 'simulations')
-if os.path.isdir(APP_SIM):
-    open(os.path.join(APP_SIM, 'staging-sql-studio.html'), 'w', encoding='utf-8').write(
-        page.replace('https://cdn.jsdelivr.net/npm/sql.js@1.10.2/dist/sql-asm.js', 'sql-asm.js'))
-    print('saved app/public/simulations/staging-sql-studio.html')

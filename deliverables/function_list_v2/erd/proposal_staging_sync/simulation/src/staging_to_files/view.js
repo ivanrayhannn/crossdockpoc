@@ -26,28 +26,32 @@ function changes(x) {
   });
   return tbl([['Part'], ['Item'], ['Before (sent)'], ['After']], rows.map((r) => `<tr><td>${r[0]}</td><td class="t">${r[1]}</td><td>${r[2]}</td><td class="chg">${r[3]}</td></tr>`), 'No change');
 }
+// columns of the final ERD (2-Dec); PK columns marked "PK"; yellow header = not written to the file / screen
+const PKC = (c) => [c + ' PK', H];
 function staging(x) {
   const del = (tag) => x.deleted.filter((d) => d.tbl === tag).map((d) => ({ ...d.row, del: d.why }));
   const kr = [...x.K, ...del('K')].sort((a, b) => a.id - b.id), er = [...x.E, ...del('E')].sort((a, b) => a.id - b.id), gr = [...x.G, ...del('G')].sort((a, b) => a.id - b.id);
   const st = (r) => r.del ? `deleted (${r.del})` : '1';
   const sdt = (r) => r.del ? 'NULL' : sdtOf(RUN);
-  const k = tbl([['STG_ID', H], ['PERIOD', H], ['ACTION', H], ['PART_NO'], ['SHIPPING_BOX_QTY'], ['MAX_SHIPPING_BOX_QTY'], ['OPERATION_TYPE', H], ['SYNC_STATUS', H], ['SYNC_DT', H]],
-    kr.map((r) => `<tr class="${r.del ? 'del' : ''}"><td>${r.id}</td><td>${r.per}</td><td>${r.act}</td><td>${r.p}</td><td class="n">${r.pcs}</td><td class="n">${r.max}</td><td><span class="ot">${r.op}</span></td><td>${st(r)}</td><td>${sdt(r)}</td></tr>`), 'No Kanban row in the run');
-  const e = tbl([['STG_ID', H], ['PERIOD', H], ['NSP_PART_NO', H], ['DEST_CODE', H], ['ACTION', H], ['BUYER_PD'], ['ORDER_TYPE'], ['MAX_SHIPPING_BOX_RCS'], ['SYNC_STATUS', H], ['SYNC_DT', H]],
-    er.map((r) => `<tr class="${r.del ? 'del' : ''}"><td>${r.id}</td><td>${r.per}</td><td>${r.p}</td><td>${DEST[r.d]} <span class="note">${r.d}</span></td><td>${r.act}</td><td>${bpd(r.d)}</td><td>${r.ot}</td><td class="n">${r.cd}</td><td>${st(r)}</td><td>${sdt(r)}</td></tr>`), 'No Export row in the run');
-  const g = gr.length ? `<div class="stack"><h4>TB_H_STG_GTOPAS</h4>${tbl([['STG_ID', H], ['PERIOD', H], ['ACTION', H], ['P_NO'], ['DESTINATION_CODE'], ['SYNC_STATUS', H], ['SYNC_DT', H]],
-    gr.map((r) => `<tr class="${r.del ? 'del' : ''}"><td>${r.id}</td><td>${r.per}</td><td>${r.act}</td><td>${r.p}</td><td>${DEST[r.d]} <span class="note">${r.d}</span></td><td>${st(r)}</td><td>${sdt(r)}</td></tr>`), '')}</div>` : '';
-  return `<div class="stack"><h4>TB_H_STG_APPOLE_KANBAN</h4>${k}</div><div class="stack"><h4>TB_H_STG_APPOLE_EXPORT</h4>${e}</div>${g}`;
+  const k = tbl([PKC('PART_NO'), PKC('PERIOD'), PKC('ACTION'), ['PART_STATUS', H], ['OPERATOR_ID'], ['PART_NAME'], ['SHIPPING_BOX_QTY'], ['MAX_SHIPPING_BOX_QTY'], ['MAX_ALLOWANCE_QTY', H], ['OPERATION_TYPE', H], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H]],
+    kr.map((r) => `<tr class="${r.del ? 'del' : ''}"><td>${r.p}</td><td>${r.per}</td><td>${r.act}</td><td>${r.ps}</td><td>P6</td><td>${NAME(r.p)}</td><td class="n">${r.pcs}</td><td class="n">${r.max}</td><td class="n">${r.pcs * r.max}</td><td><span class="ot">${r.op}</span></td><td>${r.src}</td><td>${st(r)}</td><td>${sdt(r)}</td></tr>`), 'No Kanban row in the run');
+  const e = tbl([PKC('PERIOD'), PKC('PART_NO'), PKC('DEST_CODE'), PKC('BUYER_PD'), PKC('ORDER_TYPE'), PKC('ACTION'), ['NSP_PART_NO'], ['TRANSPORT_CODE'], ['MAX_SHIPPING_BOX_PCS'], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H]],
+    er.map((r) => `<tr class="${r.del ? 'del' : ''}"><td>${r.per}</td><td>${r.p}</td><td>${DEST[r.d]} <span class="note">${r.d}</span></td><td>${bpd(r.d)}</td><td>${r.ot}</td><td>${r.act}</td><td>${r.p.replace(/-/g, '')}</td><td>2</td><td class="n">${r.cd}</td><td>${r.src}</td><td>${st(r)}</td><td>${sdt(r)}</td></tr>`), 'No Export row in the run');
+  const g = gr.length ? `<div class="stack"><h4>TB_H_STG_GTOPAS</h4>${tbl([PKC('PERIOD'), PKC('P_NO'), PKC('DESTINATION_CODE'), PKC('ACTION'), ['DEPOT_CODE'], ['MAKER_CODE'], ['DOMESTIC_OVERSEAS'], ['TOPAS_ORDER_TYPE'], ['ORDER_TRANSPORTATION_CODE'], ['SOURCE', H], ['SYNC_STATUS', H], ['SYNC_DT', H], ['TB_M_PART_CANDIDATE_DESTORDER_TYPE', H]],
+    gr.map((r) => `<tr class="${r.del ? 'del' : ''}"><td>${r.per}</td><td>${r.p}</td><td>${DEST[r.d]} <span class="note">${r.d}</span></td><td>${r.act}</td><td>01</td><td>A</td><td>2</td><td>3</td><td>2</td><td>${r.src}</td><td>${st(r)}</td><td>${sdt(r)}</td><td>${r.ot || 'NULL'}</td></tr>`), '')}</div>` : '';
+  return `<p class="note">Columns of the final ERD (2-Dec); PK = business key + ACTION, no STG_ID: a new change of a key writes the row of its PK again, also a sent row. Audit columns (CREATED_* / CHANGED_*) not shown. PART_NO keeps the "-", NSP_PART_NO is the part number of the file (assumption: the ERD does not say).</p>`
+    + `<div class="stack"><h4>TB_H_STG_APPOLE_KANBAN</h4>${k}</div><div class="stack"><h4>TB_H_STG_APPOLE_EXPORT</h4>${e}</div>${g}`;
 }
 function viewRows(x) {
   const hdr = (p) => x.K.find((k) => k.p === p);
   const rows = [...x.f.pre.map((v) => [1, v]), ...x.f.post.map((v) => [3, v])].sort((a, b) => a[0] - b[0]);
-  const e = tbl([['STG_ID', H], ['NSP_PART_NO', H], ['FILE_NO', H], ['ROW_ORDER', H], ['BUYER_PD'], ['ORDER_TYPE'], ['MAX_SHIPPING_BOX_RCS'], ['Why', H]],
-    rows.map(([n, v]) => { const h = hdr(v.r.p); const dir = v.prev == null ? 'new key' : v.r.cd < v.prev ? `down ${v.prev} → ${v.r.cd}` : `up ${v.prev} → ${v.r.cd}`;
-      return `<tr><td>${v.r.id}</td><td>${v.r.p}</td><td><span class="fb f${n}">${n}</span></td><td>${v.ro}</td><td>${bpd(v.r.d)}</td><td>${v.r.ot}</td><td class="n">${v.r.cd}</td><td class="t">Header K${h.id} OPERATION_TYPE ${h.op} → file ${n}; ${dir} → ROW_ORDER ${v.ro}</td></tr>`; }), 'No row');
-  const kv = tbl([['STG_ID', H], ['PART_NO'], ['OPERATION_TYPE', H], ['In file 2?', H]],
-    x.K.map((r) => `<tr><td>${r.id}</td><td>${r.p}</td><td><span class="ot">${r.op}</span></td><td class="t">${r.op === 5 ? 'No: header only (ACTION KEEP), Kanban unchanged' : 'Yes'}</td></tr>`), 'No row');
-  return `<div class="stack"><div class="stack"><h4>V_APPOLE_UPLOAD_EXPORT</h4><code>WHERE SYNC_DT = '${sdtOf(RUN)}'</code>${e}</div><div class="stack"><h4>V_APPOLE_UPLOAD_KANBAN</h4><code>WHERE SYNC_DT = '${sdtOf(RUN)}'</code>${kv}</div></div>`;
+  const e = tbl([['PART_NO', H], ['DEST_CODE', H], ['ACTION', H], ['FILE_NO', H], ['ROW_ORDER', H], ['BUYER_PD'], ['ORDER_TYPE'], ['MAX_SHIPPING_BOX_PCS'], ['Why', H]],
+    rows.map(([n, v]) => { const h = hdr(v.r.p);
+      return `<tr><td>${v.r.p}</td><td>${DEST[v.r.d]}</td><td>${v.r.act}</td><td><span class="fb f${n}">${n}</span></td><td>${v.ro}</td><td>${bpd(v.r.d)}</td><td>${v.r.ot}</td><td class="n">${v.r.cd}</td><td class="t">Kanban row ${h.act} of the part: OPERATION_TYPE ${h.op} → file ${n}; ACTION ${v.r.act} → ROW_ORDER ${v.ro} (DELETE 1, EDIT 2, ADD 3)</td></tr>`; }), 'No row');
+  const kv = tbl([['PART_NO'], ['ACTION', H], ['OPERATION_TYPE', H], ['In file 2?', H]],
+    x.K.map((r) => `<tr><td>${r.p}</td><td>${r.act}</td><td><span class="ot">${r.op}</span></td><td class="t">${r.op === 5 ? 'No: header only (ACTION KEEP), Kanban unchanged' : 'Yes'}</td></tr>`), 'No row');
+  return `<p class="note">Final ERD: the value sent before is not kept, so the view orders the Export rows of a part by ACTION (DELETE, then EDIT, then ADD) and then by DEST_CODE. A destination going down and another going up are both EDIT: their order follows DEST_CODE, not the direction.</p>`
+    + `<div class="stack"><div class="stack"><h4>V_APPOLE_UPLOAD_EXPORT</h4><code>WHERE SYNC_DT = '${sdtOf(RUN)}'</code>${e}</div><div class="stack"><h4>V_APPOLE_UPLOAD_KANBAN</h4><code>WHERE SYNC_DT = '${sdtOf(RUN)}'</code>${kv}</div></div>`;
 }
 function orderStrip(x) {
   return `<div class="order">${FILES.map(([k, n, nm]) => { const l = x.f[k]; return `<div class="fstep f${n}${l.length ? '' : ' off'}"><span class="no">File ${n}</span><b>${nm}</b><span class="note">${l.length ? l.length + ' row(s)' : 'no row: file not made'}</span></div>`; }).join('')}</div>`;

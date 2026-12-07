@@ -197,7 +197,7 @@ export function DestMappingTab({ state }: { state: CrossdockState }) {
               className="btn btn-secondary"
               onClick={resendLast}
               disabled={!lastRun}
-              title={lastRun ? `Send run ${lastRun.run} (${lastRun.parts} part(s)) again with the same run ID (when the e-mail of the RPA says FAILED)` : 'No [Sync] yet in this session'}
+              title={lastRun ? `Send the rows of the last [Sync] again (SYNC_DT ${lastRun.run.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3 $4:$5:$6')}, ${lastRun.parts} part(s)) when the e-mail of the RPA says FAILED` : 'No [Sync] yet in this session'}
               style={{ fontSize: 12, padding: '4px 12px' }}
             >
               Re-send last Sync{lastRun ? ` (${lastRun.parts})` : ''}

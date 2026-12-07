@@ -69,6 +69,12 @@ poppler (`pdftoppm`), graphviz (`dot`, `neato`), Node with Playwright (checks an
 - Kanban Max Allowance Qty is left empty in the file; Kanban Part No. keeps the "-" for now.
 - Delivery Note and Case Label (ASN Inquiry) get the DOCK code; the dock code is stored in the System Master.
 
+- Decision 7-Dec: the web follows the final ERD as it is. Staging PK = business key + ACTION (no STG_ID): a new change of a key
+  writes the row of its PK again, also a sent row; the view orders Export rows by ACTION (DELETE, EDIT, ADD). The web pages
+  (Crossdock Master Setting, Staging Sync SQL, Staging Upload Files) and the simulation engine follow it; a destination going up
+  can be uploaded before one going down and AP POLE then rejects the file (shown in the simulation). The documents (SQL file,
+  UISS, DB Structure, Excel simulations) still describe the STG_ID design.
+
 ## 4. Open points
 
 1. `MAX_ALLOWANCE_QTY` is still a column of `TB_H_STG_APPOLE_KANBAN` and `V_APPOLE_UPLOAD_KANBAN` but is not sent: remove or keep.

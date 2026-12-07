@@ -29,7 +29,7 @@ function cloneDests(dests: DestAllocation[]): DestAllocation[] {
   return dests.map((d) => ({ ...d }));
 }
 
-/** Sync Status and Last Sent of a part, from the staging (no sync column on TB_M_PART_CANDIDATE since 22-Nov). */
+/** Sync Status and Last Sent of a part, from the staging tables of the final ERD (TB_H_STG_APPOLE_KANBAN / _EXPORT, TB_H_STG_GTOPAS). */
 function withSync(p: Part, stg: StgRow[]): Part {
   const s = syncOfPart(stg, p.p, p.per);
   return { ...p, apSync: s.ap, gtSync: s.gt, syncStatus: s.ap === 0 || s.gt === 0 ? 0 : 3, apSyncDt: s.apDt, lastSyncDt: s.gtDt };
@@ -37,7 +37,7 @@ function withSync(p: Part, stg: StgRow[]): Part {
 
 export function useCrossdockState() {
   const [rawParts, setParts] = useState<Part[]>(() => cloneSeedParts());
-  // TB_H_PART_CANDIDATE_STG_SYNC: one row per value change, written in the same save as the master (XD01 5.24).
+  // Staging of the final ERD: one row per PK (key + ACTION), written in the same save as the master (SP_STG_WRITE).
   const [stg, setStg] = useState<StgRow[]>(() => seedStaging([...cloneSeedParts(), ...PAST_ROWS], CUR_PER));
   const parts = useMemo(() => rawParts.map((p) => withSync(p, stg)), [rawParts, stg]);
   const pastRows = useMemo(() => PAST_ROWS.map((p) => withSync(p, stg)), [stg]);
@@ -132,7 +132,7 @@ export function useCrossdockState() {
     if (p) {
       const dests = draftDests.map((d) => ({ ...d, al: num(d.al) }));
       const at = nowStamp();
-      // One EXPORT row per added / changed / removed destination; no row (and no Last Update) when nothing changed.
+      // One EXPORT change per added / changed / removed destination (+ GTOPAS ADD / DELETE); nothing when nothing changed.
       const rows = exportRows(p, p.dests, dests, EDITOR, at);
       if (rows.length) {
         setParts((prev) => prev.map((x) => (x.p === p.p ? { ...x, dests, by: EDITOR, dt: at } : x)));
@@ -170,7 +170,7 @@ export function useCrossdockState() {
     const saved: Part = { ...form, pc: num(form.pc), mc: num(form.mc), minMad: num(form.minMad) };
     const at = nowStamp();
     const f: Part = { ...saved, by: EDITOR, dt: at };
-    // Staging rows of the save: KANBAN EDIT of Pcs/Case / Max Case/Day (Active part); Active -> Inactive: EXPORT DELETE (0) per destination.
+    // Staging of the save: KANBAN ADD / EDIT (Active part); Active -> Inactive: EXPORT DELETE (0) and GTOPAS DELETE per destination.
     const rows = kanbanRows(prev, f, EDITOR, at);
     if (rows.length) setStg((prevStg) => addRows(prevStg, rows));
     // The saved part goes to the top of the list, whether it was added or edited.
