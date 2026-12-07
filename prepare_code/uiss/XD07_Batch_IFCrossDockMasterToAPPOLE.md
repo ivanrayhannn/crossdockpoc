@@ -25,6 +25,7 @@
 | 1.3 | FID Rayhan | 26-Nov-26 |  | TB_H_STG_APPOLE_KANBAN / _EXPORT: EFFECTIVE_MONTH_YEAR removed (same value as PERIOD); the views make Effective Month / Year (MM/YYYY of PERIOD) for the upload file. |
 | 1.4 | FID Rayhan | 26-Nov-26 |  | Upload files after the template LLM9Q910: Effective Month and Effective Year in two columns (the robot splits EFFECTIVE_MONTH_YEAR of the view); Kanban Max Allowance Qty left empty (AP POLE calculates it); data from row 4 of the templates. |
 | 1.5 | FID Rayhan | 26-Nov-26 |  | The robots read views only: new view V_GTOPAS_CROSSDOCK (TB_H_STG_GTOPAS rows with SYNC_STATUS 1) for XD06 and the parent flow; view definitions added to the Tables. |
+| 1.6 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with "-", NSP_PART_NO without "-", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql. Views: ROW_ORDER from ACTION (DELETE 1, EDIT 2, ADD 3, then DEST_CODE); no STG_ID column. |
 
 ## 1. General
 
@@ -44,7 +45,7 @@
 
 | Name | Type | Description |
 |---|---|---|
-| V_APPOLE_UPLOAD_EXPORT | DB view | Export rows of the run with FILE_NO (1 EXPORT_PRE / 3 EXPORT_POST) and ROW_ORDER |
+| V_APPOLE_UPLOAD_EXPORT | DB view | Export rows of the run with FILE_NO (1 EXPORT_PRE / 3 EXPORT_POST) and ROW_ORDER (from ACTION) |
 | V_APPOLE_UPLOAD_KANBAN | DB view | Kanban rows of the run with OPERATION_TYPE 1 to 4 (file KANBAN) |
 | Templates LLM9Q910 / LLM9Q880 | File | Stored upload templates (not downloaded from AP POLE) |
 
@@ -91,7 +92,7 @@
 | Buyer-PD | BUYER_PD (DEST_CODE as 5-2, e.g. 9722D-10) |
 | Order Type | ORDER_TYPE |
 | Transport Code | TRANSPORT_CODE '2' |
-| Max Shipping Box (RCS) | MAX_SHIPPING_BOX_RCS (0 for DELETE) |
+| Max Shipping Box (RCS) | MAX_SHIPPING_BOX_PCS (0 for DELETE) |
 | Shipping Box Qty, Max Shipping Box by Part No., Max Allowance Qty, Packing/Pallet Type | Empty |
 | Layout | Row 1 title, row 3 header, data from row 4 |
 
@@ -118,10 +119,10 @@ flowchart TB
 
 1. The parent flow starts XD07 with SYNC_DT (scenario 1 after XD06 succeeded, scenario 2 at once). NSP has already set the rows to SYNC_STATUS 1 with this SYNC_DT. Write LOG1.
 2. Read the views (read-only DB user) for the SYNC_DT of the run:
-  - V_APPOLE_UPLOAD_EXPORT WHERE FILE_NO = 1 (EXPORT_PRE) and FILE_NO = 3 (EXPORT_POST), ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID.
+  - V_APPOLE_UPLOAD_EXPORT WHERE FILE_NO = 1 (EXPORT_PRE) and FILE_NO = 3 (EXPORT_POST), ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE.
   - V_APPOLE_UPLOAD_KANBAN (OPERATION_TYPE 1 to 4), ORDER BY PERIOD, PART_NO.
 3. Fill the stored templates: one file per kind, Current and Next period together (Effective Month and Effective Year per row, split from MM/YYYY; data from row 4). Name <template>_<SYNC_DT YYYYMMDDHHMMSS>_<order>_<name>.xls, e.g. LLM9Q880_20261204100000_1_EXPORT_PRE.xls. A file without rows is not made.
-  - Inside an Export file, per part: rows going down or DELETE (ROW_ORDER 1) first, then up or ADD (ROW_ORDER 2).
+  - Inside an Export file, per part: DELETE (ROW_ORDER 1), then EDIT (2), then ADD (3), then DEST_CODE. A destination going down and another going up (both EDIT) follow DEST_CODE: AP POLE can reject the file.
 4. Upload the files one at a time: 1 EXPORT_PRE -> 2 KANBAN -> 3 EXPORT_POST, and wait for each result. Write LOG3 per file.
 5. A rejected file stops the run (LOG4): the files already uploaded stay in AP POLE; the next files wait for [Re-send last Sync].
 6. Return STATUS to the parent flow; the parent flow sends the notification e-mail (SUCCESS / FAILED). Write LOG6 and LOG2. The robot writes nothing to NSP.
@@ -149,11 +150,11 @@ flowchart TB
 |---|---|---|
 | EFFECTIVE_MONTH_YEAR | Effective Month | MM part of MM/YYYY, split by the robot |
 | EFFECTIVE_MONTH_YEAR | Effective Year | YYYY part of MM/YYYY, split by the robot |
-| PART_NO | Part No. | Without "-" |
+| NSP_PART_NO | Part No. | Without "-" |
 | BUYER_PD | Buyer-PD | 5-2 format |
 | ORDER_TYPE | Order Type |  |
 | TRANSPORT_CODE | Transport Code | '2' |
-| MAX_SHIPPING_BOX_RCS | Max Shipping Box (RCS) | 0 for DELETE |
+| MAX_SHIPPING_BOX_PCS | Max Shipping Box (RCS) | 0 for DELETE |
 
 #### 3. Insert Log – Messages of the run
 - Source: RPA run
@@ -178,9 +179,9 @@ flowchart TB
 
 ### 4.2 Files and Order
 
-- Upload files of AP POLE (views): EXPORT_PRE (LLM9Q880, order 1) = Export rows of the parts whose Kanban row of the run has OPERATION_TYPE 1; KANBAN (LLM9Q910, order 2) = Kanban rows of the run with OPERATION_TYPE 1 to 4; EXPORT_POST (LLM9Q880, order 3) = every other Export row of the run. Inside a file, per part, rows going down or DELETE (ROW_ORDER 1) come before rows going up or ADD (ROW_ORDER 2). An empty file is not made. File name <template>_<SYNC_DT YYYYMMDDHHMMSS>_<order>_<name>.xls.
-- View rules: FILE_NO = 1 (EXPORT_PRE) when the Kanban row of the same run, part and period has OPERATION_TYPE 1, else 3 (EXPORT_POST; every part of a run has its Kanban row, OPERATION_TYPE 1 to 5). ROW_ORDER = 1 when MAX_SHIPPING_BOX_RCS is lower than the value sent before for the key (same period, else the latest earlier period), else 2. V_APPOLE_UPLOAD_KANBAN leaves out OPERATION_TYPE 5.
-- Why the order: AP POLE checks every uploaded row (total Max Shipping Box (RCS) of the part <= Max Shipping Box Qty). When Max goes down the destinations come down first (EXPORT_PRE); when Max goes up, stays or is new the Max goes first (KANBAN). Inside a file the total first goes down, then up to the end value, so it never passes the Max.
+- Upload files of AP POLE (views): EXPORT_PRE (LLM9Q880, order 1) = Export rows of the parts whose Kanban row of the run has OPERATION_TYPE 1; KANBAN (LLM9Q910, order 2) = Kanban rows of the run with OPERATION_TYPE 1 to 4; EXPORT_POST (LLM9Q880, order 3) = every other Export row of the run. Inside a file, per part, ROW_ORDER comes from ACTION: DELETE (1), then EDIT (2), then ADD (3), then DEST_CODE (the value sent before is not kept in the final ERD). One destination going down and another going up are both EDIT: their order follows DEST_CODE and AP POLE can reject the file. An empty file is not made. File name <template>_<SYNC_DT YYYYMMDDHHMMSS>_<order>_<name>.xls.
+- View rules: FILE_NO = 1 (EXPORT_PRE) when the Kanban row of the same run, part and period has OPERATION_TYPE 1, else 3 (EXPORT_POST; every part of a run has its Kanban row, OPERATION_TYPE 1 to 5). ROW_ORDER from ACTION: DELETE 1, EDIT 2, ADD 3, then DEST_CODE (the value sent before is not kept in the final ERD). V_APPOLE_UPLOAD_KANBAN leaves out OPERATION_TYPE 5.
+- Why the order: AP POLE checks every uploaded row (total Max Shipping Box (RCS) of the part <= Max Shipping Box Qty). When Max goes down the destinations come down first (EXPORT_PRE); when Max goes up, stays or is new the Max goes first (KANBAN). Inside a file DELETE rows come first, then EDIT, then ADD; two EDIT rows of one part (one down, one up) follow DEST_CODE, so the total can pass the Max and AP POLE rejects the file (known result of the final ERD, shown in the simulation).
 - AP POLE keeps the rows of an Effective Month active until a newer month comes; NSP still sends every row of a new period.
 
 | OPERATION_TYPE | Meaning | Upload order of the part |
@@ -250,87 +251,84 @@ flowchart TB
 ## 7. Tables
 
 #### TB_H_STG_APPOLE_KANBAN (history, proposed)
-AP POLE Kanban rows in the format of the upload file LLM9Q910, one row per Kanban change of a part + period (one unsent row at a time: a new change updates it), plus the header row (OPERATION_TYPE 5) when only the destinations changed. Written by SP_STG_WRITE (XD01, XD02, XD05); SYNC_STATUS and SYNC_DT set by SP_STG_SYNC. Read by XD07 through V_APPOLE_UPLOAD_KANBAN and V_APPOLE_UPLOAD_EXPORT.
+AP POLE Kanban rows in the format of the upload file LLM9Q910: one row per part + period + ACTION, plus the header row (ACTION KEEP, OPERATION_TYPE 5) when only the destinations changed. Written by SP_STG_WRITE (XD01, XD02, XD03, XD05); SYNC_STATUS / SYNC_DT set by SP_STG_SYNC. Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row.
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| STG_ID | BIGINT | Y | N | Running number: order of the inserts |
-| PERIOD | CHAR(6) |  | N | Calculation period YYYYMM. FK1 (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
-| ACTION | VARCHAR(6) |  | N | ADD (new part, new period) / EDIT (Pcs/Case or Max changed) / KEEP (header written by an Export save, Kanban unchanged) |
-| PART_STATUS | VARCHAR(10) |  | N | Active / Inactive in the period when the row is written (an Inactive part stays in the AP POLE Kanban) |
-| OPERATOR_ID | CHAR(2) |  | N | Always P6. File / screen column: Operator ID. Default 'P6' |
-| PART_NO | VARCHAR(TBD) |  | N | Part number with "-" (NSP format); FK1. File / screen column: Part No. |
-| PART_NAME | VARCHAR(TBD) |  | N | From TB_M_PART_CANDIDATE at the insert. File / screen column: Part Name |
-| SHIPPING_BOX_QTY | NUMBER(5) |  | N | Pcs/Case. File / screen column: Shipping Box Qty |
-| MAX_SHIPPING_BOX_QTY | NUMBER(5) |  | N | Max Case/Day. File / screen column: Max Shipping Box Qty |
-| MAX_ALLOWANCE_QTY | NUMBER(9) |  | N | Shipping Box Qty x Max Shipping Box Qty. File / screen column: Max Allowance Qty |
-| OPERATION_TYPE | NUMBER(1) |  | N | Header of the part, set by SP_STG_WRITE at the save: 1 = Max down, 2 = Max up, 3 = Max same (only Pcs/Case changed, or a new period with the same Max), 4 = never sent, 5 = Kanban unchanged, only the destinations changed (ACTION KEEP). 1 to 4 against the last Max sent: same period, else the latest earlier period. Upload: 1 -> the Export rows of the part in EXPORT_PRE before KANBAN; 2, 3, 4 -> KANBAN then EXPORT_POST; 5 -> EXPORT_POST only, the row is not in the KANBAN file |
-| SOURCE | VARCHAR(6) |  | N | SCREEN / UPLOAD / BATCH (XD05) |
-| UPLOAD_ID | VARCHAR(TBD) |  | Y | Upload of the Kanban or Export Excel (Log); NULL when SOURCE is not UPLOAD |
-| SYNC_STATUS | CHAR(1) |  | N | 0 = to send (written or updated by SP_STG_WRITE), 1 = sent (SP_STG_SYNC at [Sync], SP_STG_ROLLOVER for GTOPAS). One row with 0 per key at a time: a new change of the key updates it. Default '0' |
-| SYNC_DT | DATETIME2(0) |  | Y | Time of the [Sync] click (or of the Period Rollover), the same value for every row of that click: the RPA reads the rows of a run by SYNC_DT; [Re-send last Sync] = MAX(SYNC_DT); Last Sent on the screen = latest value |
-| CREATED_BY | VARCHAR(20) |  | N | User of the save / upload, or XD05BATCH |
-| CREATED_DT | DATETIME |  | N | Time of the insert (same transaction as the master update) |
-| CHANGED_BY | VARCHAR(20) |  | Y | User of the save that updated the unsent row, of [Sync], or XD05BATCH (Period Rollover) |
-| CHANGED_DT | DATETIME |  | Y | Time of that update |
+| PART_NO | varchar(15) | Y | N | Part number with "-" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No. |
+| PERIOD | varchar(6) | Y | N | Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
+| ACTION | varchar(10) | Y | N | PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged) |
+| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban) |
+| OPERATOR_ID | varchar(20) |  | N | Always P6. File / screen column: Operator ID. Default 'P6' |
+| PART_NAME | varchar(50) |  | N | From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name |
+| SHIPPING_BOX_QTY | integer(8) |  | N | Pcs/Case. File / screen column: Shipping Box Qty |
+| MAX_SHIPPING_BOX_QTY | integer(8) |  | N | Max Case/Day. File / screen column: Max Shipping Box Qty |
+| MAX_ALLOWANCE_QTY | integer(8) |  | Y | Shipping Box Qty x Max Shipping Box Qty. Not sent: the Max Allowance Qty of the file is left empty (open point: remove or keep) |
+| OPERATION_TYPE | varchar(1) |  | N | Header of the part, set by SP_STG_WRITE at the save against the Max of the row before the save (the sent row of the PK, the unsent row of the key, else the last row sent for the part): 1 = Max down, 2 = Max up, 3 = Max same, 4 = never sent, 5 = Kanban unchanged, only the destinations changed (ACTION KEEP). Upload: 1 -> the Export rows of the part in EXPORT_PRE before KANBAN; 2, 3, 4 -> KANBAN then EXPORT_POST; 5 -> EXPORT_POST only, the row is not in the KANBAN file |
+| SOURCE | varchar(20) |  | N | SCREEN / UPLOAD / BATCH (XD05) of the save that wrote the row |
+| SYNC_STATUS | varchar(1) |  | N | 0 = to send, 1 = sent. Written 0 by SP_STG_WRITE at a save, set 1 by SP_STG_SYNC at [Sync] (SP_STG_ROLLOVER for GTOPAS). One row per PK: a new change of the key writes the row of its PK again with 0, also a sent row (its sent values are gone). Default '0' |
+| SYNC_DT | date |  | Y | Time of the [Sync] click (or of the Period Rollover), one value for every row of that click: the run the RPA reads; [Re-send last Sync] = MAX(SYNC_DT). NULL while SYNC_STATUS is 0. ERD type date (the time is needed to tell two [Sync] of one day apart: to confirm) |
+| CREATED_BY | varchar(20) |  | N | User of the save / upload that inserted the row, or XD05BATCH |
+| CREATED_DT | date |  | N | Time of the insert |
+| CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
+| CHANGED_DT | date |  | Y | Time of that change |
 
 #### TB_H_STG_APPOLE_EXPORT (history, proposed)
-AP POLE Export rows in the format of the upload file LLM9Q880, one row per added, changed or removed destination + order type of a part + period (one unsent row per key: a new change updates it). Written by SP_STG_WRITE (XD01, XD03, XD05); SYNC_STATUS and SYNC_DT set by SP_STG_SYNC. Read by XD07 through V_APPOLE_UPLOAD_EXPORT.
+AP POLE Export rows in the format of the upload file LLM9Q880: one row per part + period + destination + order type + ACTION. Written by SP_STG_WRITE (XD01, XD03, XD05); SYNC_STATUS / SYNC_DT set by SP_STG_SYNC. Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row.
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| STG_ID | BIGINT | Y | N | Running number: order of the inserts |
-| PERIOD | CHAR(6) |  | N | Calculation period YYYYMM. FK1 (NSP_PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
-| NSP_PART_NO | VARCHAR(TBD) |  | N | Part number with "-" (key back to NSP); FK1 |
-| DEST_CODE | CHAR(7) |  | N | Destination code, 7 digits. No FK: a DELETE row points to a removed destination |
-| ACTION | VARCHAR(6) |  | N | ADD / EDIT / DELETE (DELETE = Max Shipping Box (RCS) 0) |
-| PART_NO | VARCHAR(TBD) |  | N | Part number without "-". File / screen column: Part No. |
-| BUYER_PD | CHAR(8) |  | N | DEST_CODE in 5-2 format. File / screen column: Buyer-PD |
-| ORDER_TYPE | VARCHAR(2) |  | N | '**', 'C', '9', 'V' (system master). File / screen column: Order Type |
-| TRANSPORT_CODE | CHAR(1) |  | N | Always 2. File / screen column: Transport Code. Default '2' |
-| MAX_SHIPPING_BOX_RCS | NUMBER(5) |  | N | Case/Day of the destination; 0 = delete. File / screen column: Max Shipping Box (RCS) |
-| SOURCE | VARCHAR(6) |  | N | SCREEN / UPLOAD / BATCH (XD05) |
-| UPLOAD_ID | VARCHAR(TBD) |  | Y | Upload of the Kanban or Export Excel (Log); NULL when SOURCE is not UPLOAD |
-| SYNC_STATUS | CHAR(1) |  | N | 0 = to send (written or updated by SP_STG_WRITE), 1 = sent (SP_STG_SYNC at [Sync], SP_STG_ROLLOVER for GTOPAS). One row with 0 per key at a time: a new change of the key updates it. Default '0' |
-| SYNC_DT | DATETIME2(0) |  | Y | Time of the [Sync] click (or of the Period Rollover), the same value for every row of that click: the RPA reads the rows of a run by SYNC_DT; [Re-send last Sync] = MAX(SYNC_DT); Last Sent on the screen = latest value |
-| CREATED_BY | VARCHAR(20) |  | N | User of the save / upload, or XD05BATCH |
-| CREATED_DT | DATETIME |  | N | Time of the insert (same transaction as the master update) |
-| CHANGED_BY | VARCHAR(20) |  | Y | User of the save that updated the unsent row, of [Sync], or XD05BATCH (Period Rollover) |
-| CHANGED_DT | DATETIME |  | Y | Time of that update |
+| PERIOD | varchar(6) | Y | N | Calculation period YYYYMM; PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view |
+| PART_NO | varchar(15) | Y | N | Part number with "-" (NSP format); PK; FK -> TB_M_PART_CANDIDATE |
+| DEST_CODE | varchar(7) | Y | N | Destination code, 7 digits; PK; FK -> TB_M_PART_CANDIDATE_DEST (a DELETE row points to a destination removed from the master) |
+| BUYER_PD | varchar(2) | Y | N | DEST_CODE in 5-2 format (e.g. 9722D-10); PK. File / screen column: Buyer-PD. ERD type varchar(2) (the value has 8 characters: to confirm) |
+| ORDER_TYPE | varchar(2) | Y | N | Order Type ('**', 'C', '9', 'V'); PK; FK -> TB_M_PART_CANDIDATE_DEST. File / screen column: Order Type |
+| ACTION | varchar(10) | Y | N | PK. ADD (no value of the key sent for the period yet) / EDIT (a value of the period was sent) / DELETE (Max Shipping Box 0: destination removed) |
+| NSP_PART_NO | varchar(20) |  | N | Part number without "-" as written in the file (assumed from the ERD). File / screen column: Part No. |
+| TRANSPORT_CODE | varchar(4) |  | N | Always 2. File / screen column: Transport Code. Default '2' |
+| MAX_SHIPPING_BOX_PCS | integer(8) |  | N | Case/Day of the destination; 0 = delete the destination. File / screen column: Max Shipping Box (RCS) |
+| SOURCE | varchar(20) |  | N | SCREEN / UPLOAD / BATCH (XD05) of the save that wrote the row |
+| SYNC_STATUS | varchar(1) |  | N | 0 = to send, 1 = sent. Written 0 by SP_STG_WRITE at a save, set 1 by SP_STG_SYNC at [Sync] (SP_STG_ROLLOVER for GTOPAS). One row per PK: a new change of the key writes the row of its PK again with 0, also a sent row (its sent values are gone). Default '0' |
+| SYNC_DT | date |  | Y | Time of the [Sync] click (or of the Period Rollover), one value for every row of that click: the run the RPA reads; [Re-send last Sync] = MAX(SYNC_DT). NULL while SYNC_STATUS is 0. ERD type date (the time is needed to tell two [Sync] of one day apart: to confirm) |
+| CREATED_BY | varchar(20) |  | N | User of the save / upload that inserted the row, or XD05BATCH |
+| CREATED_DT | date |  | N | Time of the insert |
+| CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
+| CHANGED_DT | date |  | Y | Time of that change |
 
 #### V_APPOLE_UPLOAD_KANBAN (view, proposed)
-View (File 2 KANBAN (LLM9Q910) of XD07). Kanban rows of a run with OPERATION_TYPE 1 to 4. FROM TB_H_STG_APPOLE_KANBAN k WHERE k.SYNC_STATUS = '1' AND k.OPERATION_TYPE <> 5 (5 = header, not uploaded). The robot filters WHERE SYNC_DT = :sync_dt ORDER BY PERIOD, PART_NO.
+View (File 2 KANBAN (LLM9Q910) of XD07). Kanban rows of a run with OPERATION_TYPE 1 to 4. FROM TB_H_STG_APPOLE_KANBAN k WHERE k.SYNC_STATUS = '1' AND k.OPERATION_TYPE <> '5' (5 = header, not uploaded). The robot filters WHERE SYNC_DT = :sync_dt ORDER BY PERIOD, PART_NO.
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| SYNC_DT | DATETIME2(0) |  | Y | Helper, not written: Run filter (time of the [Sync] click). Source: k.SYNC_DT |
-| FILE_NO | NUMBER(1) |  | Y | Helper, not written: Upload order of the file: 2 = KANBAN. Source: 2 (constant) |
-| STG_ID | BIGINT |  | Y | Helper, not written: Row of the staging table. Source: k.STG_ID |
-| PERIOD | CHAR(6) |  | Y | Helper, not written: Calculation period YYYYMM; sort key. Source: k.PERIOD |
-| OPERATION_TYPE | NUMBER(1) |  | Y | Helper, not written: 1 Max down, 2 Max up, 3 Max same, 4 never sent (5 is left out). Source: k.OPERATION_TYPE |
-| EFFECTIVE_MONTH_YEAR | CHAR(7) |  | Y | Effective Month, Effective Year: MM/YYYY of PERIOD, not stored; the robot splits it into the two template columns. Source: SUBSTRING(PERIOD, 5, 2) + '/' + LEFT(PERIOD, 4) |
-| OPERATOR_ID | CHAR(2) |  | Y | Operator ID: 'P6'. Source: k.OPERATOR_ID |
-| PART_NO | VARCHAR(TBD) |  | Y | Part No.: With "-" (kept for now, 26-Nov). Source: k.PART_NO |
-| PART_NAME | VARCHAR(TBD) |  | Y | Part Name: Source: k.PART_NAME |
-| SHIPPING_BOX_QTY | NUMBER(5) |  | Y | Shipping Box Qty: Pcs/Case. Source: k.SHIPPING_BOX_QTY |
-| MAX_SHIPPING_BOX_QTY | NUMBER(5) |  | Y | Max Shipping Box Qty: Max Case/Day. Source: k.MAX_SHIPPING_BOX_QTY |
-| MAX_ALLOWANCE_QTY | NUMBER(9) |  | Y | (not written): Max Allowance Qty of the file is left empty (26-Nov). Source: k.MAX_ALLOWANCE_QTY |
+| SYNC_DT | date |  | Y | Helper, not written: Run filter (time of the [Sync] click). Source: k.SYNC_DT |
+| FILE_NO | integer |  | Y | Helper, not written: Upload order of the file: 2 = KANBAN. Source: 2 (constant) |
+| PERIOD | varchar(6) |  | Y | Helper, not written: Calculation period YYYYMM; sort key. Source: k.PERIOD |
+| PART_NO | varchar(15) |  | Y | Part No.: With "-" (kept for now, 26-Nov). Source: k.PART_NO |
+| ACTION | varchar(10) |  | Y | Helper, not written: ADD / EDIT (part of the PK). Source: k.ACTION |
+| OPERATION_TYPE | varchar(1) |  | Y | Helper, not written: 1 Max down, 2 Max up, 3 Max same, 4 never sent (5 is left out). Source: k.OPERATION_TYPE |
+| EFFECTIVE_MONTH_YEAR | varchar(7) |  | Y | Effective Month, Effective Year: MM/YYYY of PERIOD, not stored; the robot splits it into the two template columns. Source: SUBSTRING(PERIOD, 5, 2) + '/' + LEFT(PERIOD, 4) |
+| OPERATOR_ID | varchar(20) |  | Y | Operator ID: 'P6'. Source: k.OPERATOR_ID |
+| PART_NAME | varchar(50) |  | Y | Part Name: Source: k.PART_NAME |
+| SHIPPING_BOX_QTY | integer(8) |  | Y | Shipping Box Qty: Pcs/Case. Source: k.SHIPPING_BOX_QTY |
+| MAX_SHIPPING_BOX_QTY | integer(8) |  | Y | Max Shipping Box Qty: Max Case/Day. Source: k.MAX_SHIPPING_BOX_QTY |
+| MAX_ALLOWANCE_QTY | integer(8) |  | Y | (not written): Max Allowance Qty of the file is left empty (26-Nov). Source: k.MAX_ALLOWANCE_QTY |
 
 #### V_APPOLE_UPLOAD_EXPORT (view, proposed)
-View (Files 1 EXPORT_PRE and 3 EXPORT_POST (LLM9Q880) of XD07). Export rows of a run. FROM TB_H_STG_APPOLE_EXPORT (SYNC_STATUS '1') JOIN the Kanban header of the part (same SYNC_DT, PERIOD, part). The robot filters WHERE SYNC_DT = :sync_dt AND FILE_NO = 1 or 3 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID.
+View (Files 1 EXPORT_PRE and 3 EXPORT_POST (LLM9Q880) of XD07). Export rows of a run. FROM TB_H_STG_APPOLE_EXPORT e (SYNC_STATUS '1') JOIN the Kanban row of the part (same SYNC_DT, PERIOD, PART_NO). The robot filters WHERE SYNC_DT = :sync_dt AND FILE_NO = 1 or 3 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE.
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| SYNC_DT | DATETIME2(0) |  | Y | Helper, not written: Run filter. Source: e.SYNC_DT |
-| FILE_NO | NUMBER(1) |  | Y | Helper, not written: 1 = EXPORT_PRE (before KANBAN), 3 = EXPORT_POST (after KANBAN). Source: CASE WHEN k.OPERATION_TYPE = 1 THEN 1 ELSE 3 END |
-| FILE_NAME | VARCHAR(11) |  | Y | Helper, not written: Name part of the file. Source: CASE WHEN k.OPERATION_TYPE = 1 THEN 'EXPORT_PRE' ELSE 'EXPORT_POST' END |
-| ROW_ORDER | NUMBER(1) |  | Y | Helper, not written: 1 = down or DELETE (0) before 2 = up or ADD; PREV_RCS = LAG of the value sent before (same part, destination, order type). Source: CASE WHEN PREV_RCS IS NOT NULL AND MAX_SHIPPING_BOX_RCS < PREV_RCS THEN 1 ELSE 2 END |
-| PERIOD | CHAR(6) |  | Y | Helper, not written: Sort key. Source: e.PERIOD |
-| NSP_PART_NO | VARCHAR(TBD) |  | Y | Helper, not written: Part with "-"; sort key. Source: e.NSP_PART_NO |
-| STG_ID | BIGINT |  | Y | Helper, not written: Last sort key. Source: e.STG_ID |
-| EFFECTIVE_MONTH_YEAR | CHAR(7) |  | Y | Effective Month, Effective Year: MM/YYYY of PERIOD, not stored; the robot splits it. Source: SUBSTRING(PERIOD, 5, 2) + '/' + LEFT(PERIOD, 4) |
-| PART_NO | VARCHAR(TBD) |  | Y | Part No.: Without "-". Source: e.PART_NO |
-| BUYER_PD | CHAR(8) |  | Y | Buyer-PD: DEST_CODE as 5-2. Source: e.BUYER_PD |
-| ORDER_TYPE | VARCHAR(2) |  | Y | Order Type: Source: e.ORDER_TYPE |
-| TRANSPORT_CODE | CHAR(1) |  | Y | Transport Code: '2'. Source: e.TRANSPORT_CODE |
-| MAX_SHIPPING_BOX_RCS | NUMBER(5) |  | Y | Max Shipping Box (RCS): 0 = delete the destination. Source: e.MAX_SHIPPING_BOX_RCS |
+| SYNC_DT | date |  | Y | Helper, not written: Run filter. Source: e.SYNC_DT |
+| FILE_NO | integer |  | Y | Helper, not written: 1 = EXPORT_PRE (before KANBAN), 3 = EXPORT_POST (after KANBAN). Source: CASE WHEN k.OPERATION_TYPE = '1' THEN 1 ELSE 3 END |
+| FILE_NAME | varchar(11) |  | Y | Helper, not written: Name part of the file. Source: CASE WHEN k.OPERATION_TYPE = '1' THEN 'EXPORT_PRE' ELSE 'EXPORT_POST' END |
+| ROW_ORDER | integer |  | Y | Helper, not written: DELETE first, then EDIT, then ADD; inside an ACTION by DEST_CODE. The value sent before is not kept (final ERD), so a destination going down and another going up (both EDIT) follow DEST_CODE: AP POLE can reject the file. Source: CASE e.ACTION WHEN 'DELETE' THEN 1 WHEN 'EDIT' THEN 2 ELSE 3 END |
+| PERIOD | varchar(6) |  | Y | Helper, not written: Sort key. Source: e.PERIOD |
+| PART_NO | varchar(15) |  | Y | Helper, not written: Part with "-"; sort key. Source: e.PART_NO |
+| DEST_CODE | varchar(7) |  | Y | Helper, not written: Last sort key. Source: e.DEST_CODE |
+| ACTION | varchar(10) |  | Y | Helper, not written: ADD / EDIT / DELETE. Source: e.ACTION |
+| EFFECTIVE_MONTH_YEAR | varchar(7) |  | Y | Effective Month, Effective Year: MM/YYYY of PERIOD, not stored; the robot splits it. Source: SUBSTRING(PERIOD, 5, 2) + '/' + LEFT(PERIOD, 4) |
+| NSP_PART_NO | varchar(20) |  | Y | Part No.: Without "-". Source: e.NSP_PART_NO |
+| BUYER_PD | varchar(2) |  | Y | Buyer-PD: DEST_CODE as 5-2. Source: e.BUYER_PD |
+| ORDER_TYPE | varchar(2) |  | Y | Order Type: Source: e.ORDER_TYPE |
+| TRANSPORT_CODE | varchar(4) |  | Y | Transport Code: '2'. Source: e.TRANSPORT_CODE |
+| MAX_SHIPPING_BOX_PCS | integer(8) |  | Y | Max Shipping Box (RCS): 0 = delete the destination. Source: e.MAX_SHIPPING_BOX_PCS |

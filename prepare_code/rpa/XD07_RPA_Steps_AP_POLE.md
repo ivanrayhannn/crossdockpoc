@@ -21,42 +21,42 @@ Export Crossdock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 wit
 
 ### 2. Get data: file 1 EXPORT_PRE
 
-The robot reads the Export rows of the run for file 1: parts whose Max Case/Day goes down (OPERATION_TYPE 1). Per part, ROW_ORDER 1 (down or delete) comes before 2 (up or add).
+The robot reads the Export rows of the run for file 1: parts whose Max Case/Day goes down (OPERATION_TYPE 1). Per part, ROW_ORDER from ACTION: 1 DELETE, 2 EDIT, 3 ADD, then DEST_CODE (final ERD). Two EDIT rows of one part (one down, one up) follow DEST_CODE: AP POLE can reject the file.
 
 ```sql
-SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_STATUS = '1' AND SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 1 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID
+SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 1 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE
 ```
 
-| STG_ID* | PERIOD* | NSP_PART_NO* | FILE_NO* | ROW_ORDER* | EFFECTIVE_MONTH_YEAR | PART_NO | BUYER_PD | ORDER_TYPE | TRANSPORT_CODE | MAX_SHIPPING_BOX_RCS |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 10 | 202611 | DUMMY-002 | 1 | 1 | 11/2026 | DUMMY002 | 98111-10 | \*\* | 2 | 12 |
-| 11 | 202611 | DUMMY-002 | 1 | 2 | 11/2026 | DUMMY002 | 96555-10 | \*\* | 2 | 8 |
+| FILE_NO* | ROW_ORDER* | PERIOD* | PART_NO* | DEST_CODE* | ACTION* | EFFECTIVE_MONTH_YEAR | NSP_PART_NO | BUYER_PD | ORDER_TYPE | TRANSPORT_CODE | MAX_SHIPPING_BOX_PCS |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 202611 | DUMMY-002 | 9811110 | EDIT | 11/2026 | DUMMY002 | 98111-10 | \*\* | 2 | 12 |
+| 1 | 3 | 202611 | DUMMY-002 | 9655510 | ADD | 11/2026 | DUMMY002 | 96555-10 | \*\* | 2 | 8 |
 
 ### 3. Get data: file 2 KANBAN
 
 The Kanban rows of the run with OPERATION_TYPE 1 to 4 (a header with 5 is not uploaded).
 
 ```sql
-SELECT * FROM V_APPOLE_UPLOAD_KANBAN WHERE SYNC_STATUS = '1' AND SYNC_DT = '2026-11-10 11:00:00' ORDER BY PERIOD, PART_NO
+SELECT * FROM V_APPOLE_UPLOAD_KANBAN WHERE SYNC_DT = '2026-11-10 11:00:00' ORDER BY PERIOD, PART_NO
 ```
 
-| STG_ID* | PERIOD* | OPERATION_TYPE* | EFFECTIVE_MONTH_YEAR | OPERATOR_ID | PART_NO | PART_NAME | SHIPPING_BOX_QTY | MAX_SHIPPING_BOX_QTY | MAX_ALLOWANCE_QTY |
+| PERIOD* | PART_NO | ACTION* | OPERATION_TYPE* | EFFECTIVE_MONTH_YEAR | OPERATOR_ID | PART_NAME | SHIPPING_BOX_QTY | MAX_SHIPPING_BOX_QTY | MAX_ALLOWANCE_QTY* |
 |---|---|---|---|---|---|---|---|---|---|
-| 6 | 202611 | 1 | 11/2026 | P6 | DUMMY-002 | DUMMY PART 002 | 12 | 20 | 240 |
-| 5 | 202611 | 4 | 11/2026 | P6 | DUMMY-004 | DUMMY PART 004 | 6 | 20 | 120 |
+| 202611 | DUMMY-002 | EDIT | 1 | 11/2026 | P6 | DUMMY PART 002 | 12 | 20 | 240 |
+| 202611 | DUMMY-004 | ADD | 4 | 11/2026 | P6 | DUMMY PART 004 | 6 | 20 | 120 |
 
 ### 4. Get data: file 3 EXPORT_POST
 
 Every other Export row of the run (OPERATION_TYPE 2, 3, 4 or 5 on the Kanban row of the part).
 
 ```sql
-SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_STATUS = '1' AND SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 3 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID
+SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 3 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE
 ```
 
-| STG_ID* | PERIOD* | NSP_PART_NO* | FILE_NO* | ROW_ORDER* | EFFECTIVE_MONTH_YEAR | PART_NO | BUYER_PD | ORDER_TYPE | TRANSPORT_CODE | MAX_SHIPPING_BOX_RCS |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 8 | 202611 | DUMMY-004 | 3 | 2 | 11/2026 | DUMMY004 | 97153-10 | \*\* | 2 | 12 |
-| 9 | 202611 | DUMMY-004 | 3 | 2 | 11/2026 | DUMMY004 | 96001-10 | \*\* | 2 | 8 |
+| FILE_NO* | ROW_ORDER* | PERIOD* | PART_NO* | DEST_CODE* | ACTION* | EFFECTIVE_MONTH_YEAR | NSP_PART_NO | BUYER_PD | ORDER_TYPE | TRANSPORT_CODE | MAX_SHIPPING_BOX_PCS |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 3 | 202611 | DUMMY-004 | 9600110 | ADD | 11/2026 | DUMMY004 | 96001-10 | \*\* | 2 | 8 |
+| 3 | 3 | 202611 | DUMMY-004 | 9715310 | ADD | 11/2026 | DUMMY004 | 97153-10 | \*\* | 2 | 12 |
 
 ### 5. Fill the template: file 1
 
@@ -88,8 +88,8 @@ File: `LLM9Q880_20261110110000_3_EXPORT_POST.xls (template LLM9Q880)`
 
 | Effective Month | Effective Year | Part No. | Shipping Box Qty | Max Shipping Box by Part No. | Buyer-PD | Order Type | Transport Code | Max Shipping Box (RCS) | Max Allowance Qty | Packing/Pallet Type |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 11 | 2026 | DUMMY004 |  |  | 97153-10 | \*\* | 2 | 12 |  |  |
 | 11 | 2026 | DUMMY004 |  |  | 96001-10 | \*\* | 2 | 8 |  |  |
+| 11 | 2026 | DUMMY004 |  |  | 97153-10 | \*\* | 2 | 12 |  |  |
 
 ### 8. AP POLE: log in, menu Master
 
@@ -137,4 +137,4 @@ The robot gives STATUS back to the parent flow; the parent flow sends one e-mail
 - The AP POLE screens are the screens given by the user (16-Nov), not taken during a robot run.
 - Order of the files: EXPORT_PRE before KANBAN when Max goes down, so AP POLE never has destinations above the Max.
 - Column mapping per template column: prepare_code/rpa/Column_Mapping_Staging_To_Upload.md (Column_Mapping_Staging_To_Upload.xlsx).
-- One row per key: a part edited twice before [Sync] has one row with the last value (the unsent row is updated, not added). [Re-send last Sync] reads MAX(SYNC_DT).
+- One row per PK (key + ACTION, final ERD): a part edited twice before [Sync] has one row with the last value; a change after [Sync] writes the row of its PK again, also a sent row (it leaves its run). [Re-send last Sync] reads MAX(SYNC_DT).

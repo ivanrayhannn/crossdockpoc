@@ -16,9 +16,9 @@ TABLES = [
     ('MST-01', 'TB_M_PART_CANDIDATE', 'Crossdock Part Candidate', 'Master', 'Candidate / Active / Inactive crossdock part (Kanban Crossdock Master of XD01, per period).'),
     ('MST-02', 'TB_M_PART_CANDIDATE_DEST', 'Part Mapping per Destination', 'Master', 'Case/Day per part, period and destination (Export Crossdock Master of XD01, per order type).'),
     ('HIS-01', 'TB_H_PART_CANDIDATE', 'Part Candidate History', 'History', 'Every change of a crossdock part (screen, upload, calculation) for the History setting.'),
-    ('HIS-03', 'TB_H_STG_APPOLE_KANBAN', 'Staging AP POLE Kanban', 'History', 'Kanban changes in the AP POLE Kanban upload format (LLM9Q910) and the header of the part (OPERATION_TYPE 1 to 5); read by XD07 (proposal 23-Nov).'),
-    ('HIS-04', 'TB_H_STG_APPOLE_EXPORT', 'Staging AP POLE Export', 'History', 'Destination changes in the AP POLE Export upload format (LLM9Q880); read by XD07 (proposal 23-Nov).'),
-    ('HIS-05', 'TB_H_STG_GTOPAS', 'Staging GTOPAS', 'History', 'Part + destination Add / Delete for GTOPAS WVJA5204; read by XD06 (proposal 23-Nov).'),
+    ('HIS-03', 'TB_H_STG_APPOLE_KANBAN', 'Staging AP POLE Kanban', 'History', 'Kanban changes in the AP POLE Kanban upload format (LLM9Q910) and the header of the part (OPERATION_TYPE 1 to 5); read by XD07 (proposal 23-Nov; PK key + ACTION as in the final ERD).'),
+    ('HIS-04', 'TB_H_STG_APPOLE_EXPORT', 'Staging AP POLE Export', 'History', 'Destination changes in the AP POLE Export upload format (LLM9Q880); read by XD07 (proposal 23-Nov; PK key + ACTION as in the final ERD).'),
+    ('HIS-05', 'TB_H_STG_GTOPAS', 'Staging GTOPAS', 'History', 'Part + destination Add / Delete for GTOPAS WVJA5204; read by XD06 (proposal 23-Nov; PK key + ACTION as in the final ERD).'),
     ('VW-01', 'V_APPOLE_UPLOAD_KANBAN', 'View AP POLE Kanban Upload', 'View', 'File 2 KANBAN (LLM9Q910) of XD07: Kanban rows of a run with OPERATION_TYPE 1 to 4 (proposal 26-Nov).'),
     ('VW-02', 'V_APPOLE_UPLOAD_EXPORT', 'View AP POLE Export Upload', 'View', 'Files 1 EXPORT_PRE and 3 EXPORT_POST (LLM9Q880) of XD07: Export rows of a run with FILE_NO and ROW_ORDER (proposal 26-Nov).'),
     ('VW-03', 'V_GTOPAS_CROSSDOCK', 'View GTOPAS Crossdock', 'View', 'Rows of the GTOPAS screen WVJA5204 for XD06 and the count of the parent flow (proposal 26-Nov).'),
@@ -67,6 +67,10 @@ def put(ws, r, a, b, value, label=False, font=None, align='left'):
 
 def parse_type(t):
     t = t.replace(' (inferred)', '').replace('+', '')
+    if re.match(r'^[a-z]', t):   # final ERD types (varchar(15), integer(8), numeric(30, 15), date)
+        t = t.upper().replace('INTEGER', 'INT')
+        if t.startswith('INT(') or t.startswith('BIGINT('):
+            t = t.split('(')[0]
     m = re.match(r'^([A-Z#]+)\s*\(([^,)]*)(?:,\s*([^)]*))?\)', t)
     if m:
         ln = m.group(2)
@@ -97,7 +101,7 @@ def header(ws, title, page):
     put(ws, 2, 'AB', 'CJ', 'Crossdock Optimization (NSP)')
     put(ws, 2, 'CK', 'CN', 'Page', True)
     put(ws, 2, 'CO', 'CV', page)
-    for r, lab, val, lab2, d in ((3, 'Block Name', 'Crossdock', 'Created', '20-Oct-26'), (4, 'Document Name', 'DB Structure', 'Updated', '26-Nov-26')):
+    for r, lab, val, lab2, d in ((3, 'Block Name', 'Crossdock', 'Created', '20-Oct-26'), (4, 'Document Name', 'DB Structure', 'Updated', '07-Dec-26')):
         put(ws, r, 'B', 'N', lab, True)
         put(ws, r, 'O', 'AH', val)
         put(ws, r, 'AI', 'AS', 'Function Name' if r == 3 else 'Title', True)
@@ -116,6 +120,9 @@ REVISIONS = [
     ('0.4', '26-Nov-2026', 'Staging tables: SYNC_RUN_ID removed (the run is SYNC_DT, one value per [Sync] click); SYNC_STATUS 0 / 1 (one unsent row per key)'),
     ('0.5', '26-Nov-2026', 'TB_H_STG_APPOLE_KANBAN / _EXPORT: EFFECTIVE_MONTH_YEAR removed (same value as PERIOD); the views make Effective Month / Year for the upload file'),
     ('0.6', '26-Nov-2026', 'Views V_APPOLE_UPLOAD_KANBAN, V_APPOLE_UPLOAD_EXPORT and V_GTOPAS_CROSSDOCK (new) added: the robots read the views only'),
+    ('0.7', '07-Dec-2026', 'Final ERD (2-Dec) as the reference: columns, types and PK of the ERD tables. Staging PK = key + ACTION (no STG_ID, no UPLOAD_ID); '
+                           'Export PART_NO with "-", NSP_PART_NO without "-", MAX_SHIPPING_BOX_PCS; TB_H_PART_CANDIDATE PK PART_NO, PERIOD, EVENT_TYPE; '
+                           'views: ROW_ORDER from ACTION'),
 ]
 
 

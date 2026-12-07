@@ -1,34 +1,37 @@
 {
  "r02_view_export_pre": {
-  "sql": "SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_STATUS = '1' AND SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 1 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID",
+  "sql": "SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 1 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE",
   "note": null,
   "head": [
-   "STG_ID",
-   "PERIOD",
-   "NSP_PART_NO",
    "FILE_NO",
    "ROW_ORDER",
-   "EFFECTIVE_MONTH_YEAR",
+   "PERIOD",
    "PART_NO",
+   "DEST_CODE",
+   "ACTION",
+   "EFFECTIVE_MONTH_YEAR",
+   "NSP_PART_NO",
    "BUYER_PD",
    "ORDER_TYPE",
    "TRANSPORT_CODE",
-   "MAX_SHIPPING_BOX_RCS"
+   "MAX_SHIPPING_BOX_PCS"
   ],
   "helper": [
-   "STG_ID",
-   "PERIOD",
-   "NSP_PART_NO",
    "FILE_NO",
-   "ROW_ORDER"
+   "ROW_ORDER",
+   "PERIOD",
+   "PART_NO",
+   "DEST_CODE",
+   "ACTION"
   ],
   "rows": [
    [
-    10,
+    1,
+    2,
     "202611",
     "DUMMY-002",
-    1,
-    1,
+    "9811110",
+    "EDIT",
     "11/2026",
     "DUMMY002",
     "98111-10",
@@ -37,11 +40,12 @@
     12
    ],
    [
-    11,
+    1,
+    3,
     "202611",
     "DUMMY-002",
-    1,
-    2,
+    "9655510",
+    "ADD",
     "11/2026",
     "DUMMY002",
     "96555-10",
@@ -52,45 +56,46 @@
   ]
  },
  "r03_view_kanban": {
-  "sql": "SELECT * FROM V_APPOLE_UPLOAD_KANBAN WHERE SYNC_STATUS = '1' AND SYNC_DT = '2026-11-10 11:00:00' ORDER BY PERIOD, PART_NO",
+  "sql": "SELECT * FROM V_APPOLE_UPLOAD_KANBAN WHERE SYNC_DT = '2026-11-10 11:00:00' ORDER BY PERIOD, PART_NO",
   "note": null,
   "head": [
-   "STG_ID",
    "PERIOD",
+   "PART_NO",
+   "ACTION",
    "OPERATION_TYPE",
    "EFFECTIVE_MONTH_YEAR",
    "OPERATOR_ID",
-   "PART_NO",
    "PART_NAME",
    "SHIPPING_BOX_QTY",
    "MAX_SHIPPING_BOX_QTY",
    "MAX_ALLOWANCE_QTY"
   ],
   "helper": [
-   "STG_ID",
    "PERIOD",
-   "OPERATION_TYPE"
+   "ACTION",
+   "OPERATION_TYPE",
+   "MAX_ALLOWANCE_QTY"
   ],
   "rows": [
    [
-    6,
     "202611",
+    "DUMMY-002",
+    "EDIT",
     1,
     "11/2026",
     "P6",
-    "DUMMY-002",
     "DUMMY PART 002",
     12,
     20,
     240
    ],
    [
-    5,
     "202611",
+    "DUMMY-004",
+    "ADD",
     4,
     "11/2026",
     "P6",
-    "DUMMY-004",
     "DUMMY PART 004",
     6,
     20,
@@ -99,54 +104,58 @@
   ]
  },
  "r04_view_export_post": {
-  "sql": "SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_STATUS = '1' AND SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 3 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID",
+  "sql": "SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = '2026-11-10 11:00:00' AND FILE_NO = 3 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE",
   "note": null,
   "head": [
-   "STG_ID",
-   "PERIOD",
-   "NSP_PART_NO",
    "FILE_NO",
    "ROW_ORDER",
-   "EFFECTIVE_MONTH_YEAR",
+   "PERIOD",
    "PART_NO",
+   "DEST_CODE",
+   "ACTION",
+   "EFFECTIVE_MONTH_YEAR",
+   "NSP_PART_NO",
    "BUYER_PD",
    "ORDER_TYPE",
    "TRANSPORT_CODE",
-   "MAX_SHIPPING_BOX_RCS"
+   "MAX_SHIPPING_BOX_PCS"
   ],
   "helper": [
-   "STG_ID",
-   "PERIOD",
-   "NSP_PART_NO",
    "FILE_NO",
-   "ROW_ORDER"
+   "ROW_ORDER",
+   "PERIOD",
+   "PART_NO",
+   "DEST_CODE",
+   "ACTION"
   ],
   "rows": [
    [
-    8,
+    3,
+    3,
     "202611",
     "DUMMY-004",
-    3,
-    2,
-    "11/2026",
-    "DUMMY004",
-    "97153-10",
-    "**",
-    2,
-    12
-   ],
-   [
-    9,
-    "202611",
-    "DUMMY-004",
-    3,
-    2,
+    "9600110",
+    "ADD",
     "11/2026",
     "DUMMY004",
     "96001-10",
     "**",
     2,
     8
+   ],
+   [
+    3,
+    3,
+    "202611",
+    "DUMMY-004",
+    "9715310",
+    "ADD",
+    "11/2026",
+    "DUMMY004",
+    "97153-10",
+    "**",
+    2,
+    12
    ]
   ]
  },
@@ -260,10 +269,10 @@
     "DUMMY004",
     "",
     "",
-    "97153-10",
+    "96001-10",
     "**",
     2,
-    12,
+    8,
     "",
     ""
    ],
@@ -273,10 +282,10 @@
     "DUMMY004",
     "",
     "",
-    "96001-10",
+    "97153-10",
     "**",
     2,
-    8,
+    12,
     "",
     ""
    ]
@@ -286,54 +295,49 @@
   "sql": "SELECT * FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '2026-11-10 11:00:00' ORDER BY P_NO, DESTINATION_CODE",
   "note": null,
   "head": [
-   "STG_ID",
    "PERIOD",
-   "ACTION",
-   "DEPOT_CODE",
    "P_NO",
    "DESTINATION_CODE",
+   "ACTION",
+   "DEPOT_CODE",
    "MAKER_CODE",
    "DOMESTIC_OVERSEAS",
    "TOPAS_ORDER_TYPE",
    "ORDER_TRANSPORTATION_CODE"
   ],
   "helper": [
-   "STG_ID",
    "PERIOD",
    "ACTION"
   ],
   "rows": [
    [
-    6,
     "202611",
-    "ADD",
-    "01",
     "DUMMY-004",
     "9715310",
+    "ADD",
+    "01",
     "A",
     2,
     3,
     2
    ],
    [
-    7,
     "202611",
-    "ADD",
-    "01",
     "DUMMY-004",
     "9600110",
+    "ADD",
+    "01",
     "A",
     2,
     3,
     2
    ],
    [
-    8,
     "202611",
-    "ADD",
-    "01",
     "DUMMY-002",
     "9655510",
+    "ADD",
+    "01",
     "A",
     2,
     3,
@@ -345,54 +349,49 @@
   "sql": "SELECT * FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '2027-01-01 00:10:00' ORDER BY P_NO, DESTINATION_CODE",
   "note": null,
   "head": [
-   "STG_ID",
    "PERIOD",
-   "ACTION",
-   "DEPOT_CODE",
    "P_NO",
    "DESTINATION_CODE",
+   "ACTION",
+   "DEPOT_CODE",
    "MAKER_CODE",
    "DOMESTIC_OVERSEAS",
    "TOPAS_ORDER_TYPE",
    "ORDER_TRANSPORTATION_CODE"
   ],
   "helper": [
-   "STG_ID",
    "PERIOD",
    "ACTION"
   ],
   "rows": [
    [
-    14,
     "202701",
-    "DELETE",
-    "01",
     "DUMMY-004",
     "9715310",
-    "A",
-    2,
-    3,
-    2
-   ],
-   [
-    15,
-    "202701",
     "DELETE",
     "01",
-    "DUMMY-004",
-    "9600110",
     "A",
     2,
     3,
     2
    ],
    [
-    16,
     "202701",
-    "ADD",
+    "DUMMY-004",
+    "9600110",
+    "DELETE",
     "01",
+    "A",
+    2,
+    3,
+    2
+   ],
+   [
+    "202701",
     "DUMMY-006",
     "9811110",
+    "ADD",
+    "01",
     "A",
     2,
     3,

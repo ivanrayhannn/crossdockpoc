@@ -44,36 +44,36 @@ KAN = [
     ['I to AB', ', '.join(TPL_EMPTY), '-', '-', 'Leave empty', '', 'Not in NSP scope; the template sample has one space in these cells'],
 ]
 KAN_HELP = [
-    ['STG_ID', 'Order of the rows; not written'],
     ['PERIOD', 'Same month as EFFECTIVE_MONTH_YEAR; ORDER BY PERIOD, PART_NO'],
+    ['ACTION', 'ADD / EDIT (part of the PK); not written'],
     ['MAX_ALLOWANCE_QTY', 'In the view but not written (Max Allowance Qty is left empty, 26-Nov)'],
     ['OPERATION_TYPE', 'The view returns 1 to 4 only (5 = header, not uploaded); decides the file of the Export rows of the part'],
     ['FILE_NO', 'Always 2 (file KANBAN, uploaded after EXPORT_PRE and before EXPORT_POST)'],
     ['SYNC_DT', "Filter of the run: WHERE SYNC_DT = :sync_dt (the view keeps SYNC_STATUS = '1' only)"],
-    ['ACTION, PART_STATUS, SOURCE, UPLOAD_ID, SYNC_STATUS, CREATED_* / CHANGED_*', 'Table only, not in the view; not written'],
+    ['PART_STATUS, SOURCE, SYNC_STATUS, CREATED_* / CHANGED_*', 'Table only, not in the view; not written'],
 ]
 
 # ---------- Export: TB_H_STG_APPOLE_EXPORT -> V_APPOLE_UPLOAD_EXPORT -> LLM9Q880 ----------
 EXP = [
     ['A', 'Effective Month', 'PERIOD', 'EFFECTIVE_MONTH_YEAR (MM/YYYY)', 'The robot splits EFFECTIVE_MONTH_YEAR: the part before "/" (decided 26-Nov)', e['per'][4:], 'The LM9Q870 sample shows 01'],
     ['B', 'Effective Year', 'PERIOD', 'EFFECTIVE_MONTH_YEAR (MM/YYYY)', 'The robot splits EFFECTIVE_MONTH_YEAR: the part after "/"', e['per'][:4], ''],
-    ['C', 'Part No.', 'PART_NO', 'PART_NO', 'As is, without "-" (stored without "-")', e['p'].replace('-', ''), 'NSP_PART_NO (with "-") is the helper key'],
+    ['C', 'Part No.', 'NSP_PART_NO', 'NSP_PART_NO', 'As is, without "-" (stored without "-")', e['p'].replace('-', ''), 'PART_NO (with "-") is the key of the row (final ERD)'],
     ['D', 'Shipping Box Qty', '-', '-', 'Leave empty', '', 'Grey column of the template'],
     ['E', 'Max Shipping Box by Part No.', '-', '-', 'Leave empty', '', 'Grey column of the template'],
     ['F', 'Buyer-PD', 'BUYER_PD', 'BUYER_PD', 'As is (DEST_CODE as 5-2)', bpd(e['d']), f"DEST_CODE {DEST[e['d']]}"],
     ['G', 'Order Type', 'ORDER_TYPE', 'ORDER_TYPE', "As is ('**', 'C', '9', 'V')", e['ot'], 'Part of the AP POLE key: a change = DELETE (0) of the old + ADD of the new'],
     ['H', 'Transport Code', 'TRANSPORT_CODE', 'TRANSPORT_CODE', "As is (always '2')", '2', 'Fixed value'],
-    ['I', 'Max Shipping Box (RCS)', 'MAX_SHIPPING_BOX_RCS', 'MAX_SHIPPING_BOX_RCS', 'As is (Case/Day of the destination); 0 = delete the destination', e['cd'], f"DELETE example (run 2026-12-08 11:00:00): {ed['p'].replace('-', '')} {bpd(ed['d'])} {ed['ot']} = 0"],
+    ['I', 'Max Shipping Box (RCS)', 'MAX_SHIPPING_BOX_PCS', 'MAX_SHIPPING_BOX_PCS', 'As is (Case/Day of the destination); 0 = delete the destination', e['cd'], f"DELETE example (run 2026-12-08 11:00:00): {ed['p'].replace('-', '')} {bpd(ed['d'])} {ed['ot']} = 0"],
     ['J', 'Max Allowance Qty', '-', '-', 'Leave empty', '', 'Grey column of the template'],
     ['K', 'Packing/Pallet Type', '-', '-', 'Leave empty', '', 'Not in NSP scope'],
 ]
 EXP_HELP = [
-    ['STG_ID', 'Last sort key; not written'],
-    ['PERIOD, NSP_PART_NO', 'Sort keys (ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID); not written'],
+    ['PERIOD, PART_NO, DEST_CODE', 'Sort keys (ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE); PART_NO with "-"; not written'],
     ['FILE_NO / FILE_NAME', '1 EXPORT_PRE (header OPERATION_TYPE 1, before KANBAN) or 3 EXPORT_POST (2, 3, 4, 5, after KANBAN): one query per file'],
-    ['ROW_ORDER', '1 = down or DELETE (0), 2 = up or ADD, against the value sent before; rows with 1 first inside each part'],
+    ['ROW_ORDER', 'From ACTION: 1 = DELETE (0), 2 = EDIT, 3 = ADD, then DEST_CODE (final ERD: the value sent before is not kept). Two EDIT rows of one part, one down and one up, follow DEST_CODE: AP POLE can reject the file'],
+    ['ACTION', 'ADD / EDIT / DELETE (part of the PK); not written'],
     ['SYNC_DT', 'Filter of the run: WHERE SYNC_DT = :sync_dt'],
-    ['DEST_CODE, ACTION, SOURCE, UPLOAD_ID, SYNC_STATUS, CREATED_* / CHANGED_*', 'Table only, not in the view; not written'],
+    ['SOURCE, SYNC_STATUS, CREATED_* / CHANGED_*', 'Table only, not in the view; not written'],
 ]
 
 # ---------- GTOPAS: TB_H_STG_GTOPAS -> V_GTOPAS_CROSSDOCK -> screen WVJA5204 ----------
@@ -93,16 +93,16 @@ GTO = [
     ['Result message', '-', 'MZD34006FEI = done; row already there = OK', 'MZD34006FEI = done; row not found = OK (already gone)', '', ''],
 ]
 G_HELP = [
-    ['STG_ID, PERIOD', 'Not on the screen; ORDER BY P_NO, DESTINATION_CODE'],
+    ['PERIOD', 'Not on the screen; ORDER BY P_NO, DESTINATION_CODE'],
     ['ACTION', 'ADD = register the row, DELETE = MT DEL on the row'],
     ['SYNC_DT', 'Filter of the run: WHERE SYNC_DT = :sync_dt (the view keeps SYNC_STATUS 1 only)'],
-    ['SOURCE, UPLOAD_ID, SYNC_STATUS, CREATED_* / CHANGED_*', 'Table only, not in the view'],
+    ['SOURCE, SYNC_STATUS, TB_M_PART_CANDIDATE_DESTORDER_TYPE, CREATED_* / CHANGED_*', 'Table only, not in the view'],
 ]
 
 FILES = [
-    ['1', 'EXPORT_PRE', 'LLM9Q880', 'LLM9Q880_<yyyymmddhhmmss of SYNC_DT>_1_EXPORT_PRE.xls', 'V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = :sync_dt AND FILE_NO = 1 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID', 'Export rows of parts whose Max goes down (OPERATION_TYPE 1)'],
+    ['1', 'EXPORT_PRE', 'LLM9Q880', 'LLM9Q880_<yyyymmddhhmmss of SYNC_DT>_1_EXPORT_PRE.xls', 'V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = :sync_dt AND FILE_NO = 1 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE', 'Export rows of parts whose Max goes down (OPERATION_TYPE 1)'],
     ['2', 'KANBAN', 'LLM9Q910', 'LLM9Q910_<yyyymmddhhmmss>_2_KANBAN.xls', 'V_APPOLE_UPLOAD_KANBAN WHERE SYNC_DT = :sync_dt ORDER BY PERIOD, PART_NO', 'Kanban rows with OPERATION_TYPE 1 to 4'],
-    ['3', 'EXPORT_POST', 'LLM9Q880', 'LLM9Q880_<yyyymmddhhmmss>_3_EXPORT_POST.xls', 'V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = :sync_dt AND FILE_NO = 3 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID', 'Every other Export row (OPERATION_TYPE 2 to 5)'],
+    ['3', 'EXPORT_POST', 'LLM9Q880', 'LLM9Q880_<yyyymmddhhmmss>_3_EXPORT_POST.xls', 'V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = :sync_dt AND FILE_NO = 3 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE', 'Every other Export row (OPERATION_TYPE 2 to 5)'],
     ['-', 'GTOPAS (XD06)', 'Screen WVJA5204', '-', 'V_GTOPAS_CROSSDOCK WHERE SYNC_DT = :sync_dt ORDER BY P_NO, DESTINATION_CODE', 'Run before XD07 when the run has GTOPAS rows (scenario 1)'],
 ]
 NOTES = [
@@ -114,6 +114,7 @@ NOTES = [
     'A file without rows is not made. Upload order 1 EXPORT_PRE, 2 KANBAN, 3 EXPORT_POST; an upload error stops the run.',
     'Header rows (Kanban OPERATION_TYPE 5) are not in any file: the view V_APPOLE_UPLOAD_KANBAN leaves them out.',
     'Example values are dummy data of the SQL Studio (Master > Staging Sync SQL in the web prototype).',
+    'Final ERD (2-Dec, decision 7-Dec): staging PK = business key + ACTION (no running number); Export PART_NO with "-" (key), NSP_PART_NO without "-" (file Part No.), MAX_SHIPPING_BOX_PCS.',
 ]
 
 # ---------- workbook ----------

@@ -76,18 +76,23 @@ RUN = '20261110110000'
 SDT = '2026-11-10 11:00:00'  # SYNC_DT of the run = time of the [Sync] click
 s = step(RUN, '[Sync] · scenario 1')
 f = s['files']
-EXP_COLS = ['STG_ID', 'PERIOD', 'NSP_PART_NO', 'FILE_NO', 'ROW_ORDER', 'EFFECTIVE_MONTH_YEAR', 'PART_NO', 'BUYER_PD', 'ORDER_TYPE', 'TRANSPORT_CODE', 'MAX_SHIPPING_BOX_RCS']
-EXP_HELP = ('STG_ID', 'PERIOD', 'NSP_PART_NO', 'FILE_NO', 'ROW_ORDER')
-exp_row = lambda x, n: [x['r']['id'], x['r']['per'], x['r']['p'], n, x['ro'], my(x['r']['per']), x['r']['p'].replace('-', ''), bpd(x['r']['d']), x['r']['ot'], 2, x['r']['cd']]
+# view columns as in prepare_code/sql/crossdock_staging_sync.sql (final ERD: no running number; SYNC_DT is the filter, not shown)
+EXP_COLS = ['FILE_NO', 'ROW_ORDER', 'PERIOD', 'PART_NO', 'DEST_CODE', 'ACTION', 'EFFECTIVE_MONTH_YEAR', 'NSP_PART_NO', 'BUYER_PD', 'ORDER_TYPE',
+            'TRANSPORT_CODE', 'MAX_SHIPPING_BOX_PCS']
+EXP_HELP = ('FILE_NO', 'ROW_ORDER', 'PERIOD', 'PART_NO', 'DEST_CODE', 'ACTION')
+exp_row = lambda x, n: [n, x['ro'], x['r']['per'], x['r']['p'], DEST[x['r']['d']], x['r']['act'], my(x['r']['per']), x['r']['p'].replace('-', ''),
+                        bpd(x['r']['d']), x['r']['ot'], 2, x['r']['cd']]
 render('r02_view_export_pre', EXP_COLS, [exp_row(x, 1) for x in f['pre']], helper=EXP_HELP,
-       sql=f"SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_STATUS = '1' AND SYNC_DT = '{SDT}' AND FILE_NO = 1 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID")
-KAN_COLS = ['STG_ID', 'PERIOD', 'OPERATION_TYPE', 'EFFECTIVE_MONTH_YEAR', 'OPERATOR_ID', 'PART_NO', 'PART_NAME', 'SHIPPING_BOX_QTY', 'MAX_SHIPPING_BOX_QTY', 'MAX_ALLOWANCE_QTY']
+       sql=f"SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = '{SDT}' AND FILE_NO = 1 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE")
+KAN_COLS = ['PERIOD', 'PART_NO', 'ACTION', 'OPERATION_TYPE', 'EFFECTIVE_MONTH_YEAR', 'OPERATOR_ID', 'PART_NAME', 'SHIPPING_BOX_QTY', 'MAX_SHIPPING_BOX_QTY',
+            'MAX_ALLOWANCE_QTY']
 render('r03_view_kanban', KAN_COLS,
-       [[x['r']['id'], x['r']['per'], x['r']['op'], my(x['r']['per']), 'P6', x['r']['p'], 'DUMMY PART ' + x['r']['p'][-3:], x['r']['pcs'], x['r']['max'], x['r']['pcs'] * x['r']['max']] for x in f['kan']],
-       helper=('STG_ID', 'PERIOD', 'OPERATION_TYPE'),
-       sql=f"SELECT * FROM V_APPOLE_UPLOAD_KANBAN WHERE SYNC_STATUS = '1' AND SYNC_DT = '{SDT}' ORDER BY PERIOD, PART_NO")
+       [[x['r']['per'], x['r']['p'], x['r']['act'], x['r']['op'], my(x['r']['per']), 'P6', 'DUMMY PART ' + x['r']['p'][-3:], x['r']['pcs'], x['r']['max'],
+         x['r']['pcs'] * x['r']['max']] for x in f['kan']],
+       helper=('PERIOD', 'ACTION', 'OPERATION_TYPE', 'MAX_ALLOWANCE_QTY'),
+       sql=f"SELECT * FROM V_APPOLE_UPLOAD_KANBAN WHERE SYNC_DT = '{SDT}' ORDER BY PERIOD, PART_NO")
 render('r04_view_export_post', EXP_COLS, [exp_row(x, 3) for x in f['post']], helper=EXP_HELP,
-       sql=f"SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_STATUS = '1' AND SYNC_DT = '{SDT}' AND FILE_NO = 3 ORDER BY PERIOD, NSP_PART_NO, ROW_ORDER, STG_ID")
+       sql=f"SELECT * FROM V_APPOLE_UPLOAD_EXPORT WHERE SYNC_DT = '{SDT}' AND FILE_NO = 3 ORDER BY PERIOD, PART_NO, ROW_ORDER, DEST_CODE")
 # template columns (LLM9Q880: row 3 header, data from row 4); grey columns stay empty
 FILE_EXP = ['Effective Month', 'Effective Year', 'Part No.', 'Shipping Box Qty', 'Max Shipping Box by Part No.', 'Buyer-PD', 'Order Type', 'Transport Code',
             'Max Shipping Box (RCS)', 'Max Allowance Qty', 'Packing/Pallet Type']
@@ -99,12 +104,12 @@ render('r06_file2_kanban', ['Effective Month', 'Effective Year', 'Operator ID', 
 render('r07_file3_export_post', FILE_EXP, [file_exp(x) for x in f['post']], sql=f'LLM9Q880_{RUN}_3_EXPORT_POST.xls (template LLM9Q880)')
 
 # ---------- XD06 ----------
-GT_COLS = ['STG_ID', 'PERIOD', 'ACTION', 'DEPOT_CODE', 'P_NO', 'DESTINATION_CODE', 'MAKER_CODE', 'DOMESTIC_OVERSEAS', 'TOPAS_ORDER_TYPE', 'ORDER_TRANSPORTATION_CODE']
-gt_row = lambda g: [g['id'], g['per'], g['act'], '01', g['p'], DEST[g['d']], 'A', 2, 3, 2]
-render('r10_gtopas_rows_add', GT_COLS, [gt_row(g) for g in s['gsent']], helper=('STG_ID', 'PERIOD', 'ACTION'),
+GT_COLS = ['PERIOD', 'P_NO', 'DESTINATION_CODE', 'ACTION', 'DEPOT_CODE', 'MAKER_CODE', 'DOMESTIC_OVERSEAS', 'TOPAS_ORDER_TYPE', 'ORDER_TRANSPORTATION_CODE']
+gt_row = lambda g: [g['per'], g['p'], DEST[g['d']], g['act'], '01', 'A', 2, 3, 2]
+render('r10_gtopas_rows_add', GT_COLS, [gt_row(g) for g in s['gsent']], helper=('PERIOD', 'ACTION'),
        sql=f"SELECT * FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '{SDT}' ORDER BY P_NO, DESTINATION_CODE")
 ro = step('20270101001000')
-render('r11_gtopas_rows_rollover', GT_COLS, [gt_row(g) for g in ro['gsent']], helper=('STG_ID', 'PERIOD', 'ACTION'),
+render('r11_gtopas_rows_rollover', GT_COLS, [gt_row(g) for g in ro['gsent']], helper=('PERIOD', 'ACTION'),
        sql="SELECT * FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '2027-01-01 00:10:00' ORDER BY P_NO, DESTINATION_CODE")
 add = s['gsent'][0]
 render('r12_gtopas_add_illustration',

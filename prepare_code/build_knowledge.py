@@ -49,20 +49,26 @@ parts = [
     '- NSP screens and uploads (XD01 Kanban / Export Crossdock Master, XD02, XD03) and the batch XD05 update the master, then call '
     '**SP_STG_WRITE**, which writes the change to a staging table in the format of the target: TB_H_STG_APPOLE_KANBAN (AP POLE file '
     'LLM9Q910), TB_H_STG_APPOLE_EXPORT (AP POLE file LLM9Q880), TB_H_STG_GTOPAS (GTOPAS screen WVJA5204).',
-    '- **SYNC_STATUS** is 0 (to send) or 1 (sent). A key has at most one row with 0. Keys: Kanban PERIOD + PART_NO; Export PERIOD + '
-    'NSP_PART_NO + DEST_CODE + ORDER_TYPE; GTOPAS PERIOD + P_NO + DESTINATION_CODE.',
-    '- A new change of a key updates its unsent row (example: Case/Day 5 -> 4 -> 6 before [Sync] leaves one row with 6). A change back to '
-    'the value already sent deletes the unsent row (nothing to send). A sent row (1) is never changed; the next change inserts a new row.',
-    '- Kanban OPERATION_TYPE (set at the save, against the last Max sent): 1 Max down, 2 Max up, 3 Max same, 4 never sent, 5 only the '
+    '- Tables follow the final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number (no STG_ID). PKs: Kanban PART_NO + '
+    'PERIOD + ACTION; Export PERIOD + PART_NO + DEST_CODE + BUYER_PD + ORDER_TYPE + ACTION; GTOPAS PERIOD + P_NO + DESTINATION_CODE + ACTION. '
+    'Export PART_NO has the "-", NSP_PART_NO (the Part No. of the file) has none; MAX_SHIPPING_BOX_PCS is the Max Shipping Box (RCS) of the file.',
+    '- **SYNC_STATUS** is 0 (to send) or 1 (sent). One row per PK: a new change of a key writes the row of its PK again, also a sent row '
+    '(SYNC_STATUS back to 0, SYNC_DT NULL: the sent values are gone). An unsent row of the key with another ACTION is deleted, so a key has '
+    'at most one row with 0 (example: Case/Day 5 -> 4 -> 6 before [Sync] leaves one row with 6). A change back to the values of the sent row '
+    'deletes the unsent row (nothing to send).',
+    '- Kanban OPERATION_TYPE (set at the save, against the Max of the row before the save): 1 Max down, 2 Max up, 3 Max same, 4 never sent, 5 only the '
     'destinations changed (header row, ACTION KEEP, not uploaded). The header 5 is deleted when no Export row of the part waits.',
     '- **[Sync]** (D/S, Export Crossdock Master) calls **SP_STG_SYNC**: rows 0 -> 1 with **SYNC_DT** = time of the click, the same value '
     'for the whole run (AP POLE: Current and Next period; GTOPAS: Current only). NSP passes SYNC_DT to the RPA parent flow. There is no run ID column.',
     '- RPA parent flow CDX_SYNC_PARENT: GTOPAS rows in the run -> scenario 1, XD06 first, XD07 only when XD06 succeeded; no GTOPAS row -> '
     'scenario 2, XD07 only. Period Rollover (day 1, 00:10, **SP_STG_ROLLOVER**): GTOPAS rows of the new Current period, XD06 only.',
-    "- Robots use a read-only DB user and read `WHERE SYNC_STATUS = '1' AND SYNC_DT = :sync_dt`. Nothing is written back to NSP; the result is an e-mail. "
-    '[Re-send last Sync] runs MAX(SYNC_DT) again.',
+    "- Robots use a read-only DB user and read the views `WHERE SYNC_DT = :sync_dt` (rows with SYNC_STATUS 1). Nothing is written back to NSP; the "
+    'result is an e-mail. [Re-send last Sync] runs MAX(SYNC_DT) again (a row written again after its run is no longer in that run).',
     '- XD07 uploads up to three files in this order: 1 EXPORT_PRE (Export rows of parts whose Max goes down), 2 KANBAN (OPERATION_TYPE 1 to 4), '
-    '3 EXPORT_POST (other Export rows). Inside a file, per part, down / delete (0) rows come before up / add rows. A file without rows is not made.',
+    '3 EXPORT_POST (other Export rows). Inside a file, per part, ROW_ORDER comes from ACTION: DELETE, then EDIT, then ADD, then DEST_CODE. '
+    'Two EDIT rows of one part (one down, one up) follow DEST_CODE, so AP POLE can reject the file (known result of the final ERD). A file without rows is not made.',
+    '- Final ERD points to confirm: SYNC_DT type date (no time), BUYER_PD varchar(2) (value 9722D-10), TB_H_STG_GTOPAS.TB_M_PART_CANDIDATE_DESTORDER_TYPE '
+    'added by the ERD tool, SYNC_* columns still on TB_M_PART_CANDIDATE.',
     '', '## 2. Staging tables', '',
     'Columns of the three staging tables. The views V_APPOLE_UPLOAD_KANBAN / V_APPOLE_UPLOAD_EXPORT are in section 7.', '',
     demote(table_section(tables, 'TB_H_STG_APPOLE_KANBAN'), -1),

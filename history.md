@@ -135,6 +135,11 @@ Tidak dipakai: X9 H0202 Demand History Sync, X15 Menu Settings, XD12 (digabung k
 - 24-Nov: Export Crossdock Master tanpa panel staging, Upload / Export di header; highlight perubahan UISS (`uiss/changes`); dokumen langkah RPA XD06 / XD07; file SP terpisah (`prepare_code/sql/crossdock_staging_sync.sql`).
 - 26-Nov: **tanpa run ID** di staging: run = **SYNC_DT** (waktu klik [Sync] / rollover, diisi NSP, dikirim ke parent flow); bot baca `SYNC_STATUS = '1' AND SYNC_DT = :sync_dt`; Re-send = MAX(SYNC_DT). **SYNC_STATUS 0 / 1** saja: satu baris 0 per key, perubahan berikutnya meng-update baris itu, balik ke nilai terkirim = baris dihapus. XD01 0.16, XD02 0.7, XD03 0.7, XD05 0.9, XD06 / XD07 1.2.
 
+
+### Fase 10 · 2–7 Dec · ERD final
+- 2-Dec: **ERD final** dari tim (Visual Paradigm, 14 tabel), disimpan di `erd/final/` sebagai PDF dan JSON.
+- 7-Dec: **ERD final jadi acuan** ("yang di ERD itu yang paling benar"). Staging: PK = business key + ACTION, **tanpa STG_ID dan UPLOAD_ID**. Perubahan berikutnya pada key menulis ulang baris PK-nya, termasuk baris yang sudah terkirim (SYNC_STATUS kembali 0). Satu baris belum terkirim per key. ROW_ORDER di view dari ACTION (DELETE, EDIT, ADD, lalu DEST_CODE). Export: PART_NO dengan "-", NSP_PART_NO tanpa "-", MAX_SHIPPING_BOX_PCS. TB_H_PART_CANDIDATE: PK PART_NO, PERIOD, EVENT_TYPE. Web, SQL, UISS (XD01 0.18, XD02 0.9, XD03 0.9, XD04 0.2, XD05 0.11, XD06 1.4, XD07 1.6, XD08 0.2, XD13 0.2), DB Structure, column mapping, langkah RPA, simulasi Excel dan knowledge file mengikuti ERD.
+
 ---
 
 ## 4. Evolusi desain sync Crossdock Master

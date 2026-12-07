@@ -11,6 +11,7 @@
 | Rev | Author | Date | Reviewed by | Description |
 |---|---|---|---|---|
 | 0.1 | FID Rayhan | 18-Oct-26 |  | Initial Draft |
+| 0.2 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column names, types and PK as in the ERD (audit columns CREATED_* / CHANGED_*). |
 
 ## 1. General
 
@@ -85,43 +86,19 @@ flowchart TB
 |---|---|---|
 |  | DESTINATION_CD | Row is deleted |
 |  | CUSTOMER_CD | Row is deleted |
-|  | DOMESTIC_OVERSEA_CLASS_CD | Row is deleted |
 |  | ORDER_TRANSPORTATION_CD | Row is deleted |
 |  | BO_INSTRUCTION_CD | Row is deleted |
-|  | TARIFF_CD_INPUT_REQUIRED_FLAG | Row is deleted |
-|  | QUP_PROCESS_CD | Row is deleted |
-|  | DEPOT_DEST_JUDGMENT_FLAG | Row is deleted |
 |  | REGION_CD | Row is deleted |
-|  | REGION_NAME | Row is deleted |
-|  | DESTINATION_GROUPING_CD | Row is deleted |
-|  | FREIGHT_AGENT_CD_AIR | Row is deleted |
-|  | FREIGHT_AGENT_CD_SEA | Row is deleted |
-|  | FREIGHT_AGENT_CD_LAND | Row is deleted |
-|  | PACKING_TYPE_CD | Row is deleted |
-|  | DESTINATION_OPERATOR_CD | Row is deleted |
-|  | DESTINATION_OPERATOR_NAME | Row is deleted |
 |  | DESTINATION_NAME_ENG | Row is deleted |
-|  | DESTINATION_NAME_LOCAL | Row is deleted |
 |  | COUNTRY_NAME_ENG | Row is deleted |
-|  | COUNTRY_NAME_LOCAL | Row is deleted |
 |  | POSTAL_CD_ENG | Row is deleted |
-|  | POSTAL_CD_LOCAL | Row is deleted |
 |  | STATE_CD_ENG | Row is deleted |
-|  | STATE_CD_LOCAL | Row is deleted |
 |  | DESTINATION_ADDR1_ENG | Row is deleted |
 |  | DESTINATION_ADDR2_ENG | Row is deleted |
-|  | DESTINATION_ADDR1_LOCAL | Row is deleted |
-|  | DESTINATION_ADDR2_LOCAL | Row is deleted |
-|  | PHONE_NO | Row is deleted |
-|  | FAX_NO | Row is deleted |
-|  | REGISTRANT_ID | Row is deleted |
-|  | UPDATE_JOB_ID | Row is deleted |
-|  | UPDATE_OPERATOR_ID | Row is deleted |
-|  | INTF_UPDATE_DT | Row is deleted |
-|  | CREATE_DT | Row is deleted |
-|  | CREATE_BY | Row is deleted |
-|  | UPDATE_DT | Row is deleted |
-|  | UPDATE_BY | Row is deleted |
+|  | CREATED_DT | Row is deleted |
+|  | CREATED_BY | Row is deleted |
+|  | CHANGED_DT | Row is deleted |
+|  | CHANGED_BY | Row is deleted |
 
 #### 2. Insert TB_M_H0125_DESTINATION (NSP) – Every source row
 - Source: TB_M_H0125_DESTINATION (DB Surrounding)
@@ -130,43 +107,19 @@ flowchart TB
 |---|---|---|
 | DESTINATION_CD | DESTINATION_CD | Same value as the source |
 | CUSTOMER_CD | CUSTOMER_CD | Same value as the source |
-| DOMESTIC_OVERSEA_CLASS_CD | DOMESTIC_OVERSEA_CLASS_CD | Same value as the source |
 | ORDER_TRANSPORTATION_CD | ORDER_TRANSPORTATION_CD | Same value as the source |
 | BO_INSTRUCTION_CD | BO_INSTRUCTION_CD | Same value as the source |
-| TARIFF_CD_INPUT_REQUIRED_FLAG | TARIFF_CD_INPUT_REQUIRED_FLAG | Same value as the source |
-| QUP_PROCESS_CD | QUP_PROCESS_CD | Same value as the source |
-| DEPOT_DEST_JUDGMENT_FLAG | DEPOT_DEST_JUDGMENT_FLAG | Same value as the source |
 | REGION_CD | REGION_CD | Same value as the source |
-| REGION_NAME | REGION_NAME | Same value as the source |
-| DESTINATION_GROUPING_CD | DESTINATION_GROUPING_CD | Same value as the source |
-| FREIGHT_AGENT_CD_AIR | FREIGHT_AGENT_CD_AIR | Same value as the source |
-| FREIGHT_AGENT_CD_SEA | FREIGHT_AGENT_CD_SEA | Same value as the source |
-| FREIGHT_AGENT_CD_LAND | FREIGHT_AGENT_CD_LAND | Same value as the source |
-| PACKING_TYPE_CD | PACKING_TYPE_CD | Same value as the source |
-| DESTINATION_OPERATOR_CD | DESTINATION_OPERATOR_CD | Same value as the source |
-| DESTINATION_OPERATOR_NAME | DESTINATION_OPERATOR_NAME | Same value as the source |
 | DESTINATION_NAME_ENG | DESTINATION_NAME_ENG | Same value as the source |
-| DESTINATION_NAME_LOCAL | DESTINATION_NAME_LOCAL | Same value as the source |
 | COUNTRY_NAME_ENG | COUNTRY_NAME_ENG | Same value as the source |
-| COUNTRY_NAME_LOCAL | COUNTRY_NAME_LOCAL | Same value as the source |
 | POSTAL_CD_ENG | POSTAL_CD_ENG | Same value as the source |
-| POSTAL_CD_LOCAL | POSTAL_CD_LOCAL | Same value as the source |
 | STATE_CD_ENG | STATE_CD_ENG | Same value as the source |
-| STATE_CD_LOCAL | STATE_CD_LOCAL | Same value as the source |
 | DESTINATION_ADDR1_ENG | DESTINATION_ADDR1_ENG | Same value as the source |
 | DESTINATION_ADDR2_ENG | DESTINATION_ADDR2_ENG | Same value as the source |
-| DESTINATION_ADDR1_LOCAL | DESTINATION_ADDR1_LOCAL | Same value as the source |
-| DESTINATION_ADDR2_LOCAL | DESTINATION_ADDR2_LOCAL | Same value as the source |
-| PHONE_NO | PHONE_NO | Same value as the source |
-| FAX_NO | FAX_NO | Same value as the source |
-| REGISTRANT_ID | REGISTRANT_ID | Same value as the source |
-| UPDATE_JOB_ID | UPDATE_JOB_ID | Same value as the source |
-| UPDATE_OPERATOR_ID | UPDATE_OPERATOR_ID | Same value as the source |
-| INTF_UPDATE_DT | INTF_UPDATE_DT | Same value as the source |
-| CREATE_DT | CREATE_DT | Same value as the source |
-| CREATE_BY | CREATE_BY | Same value as the source |
-| UPDATE_DT | UPDATE_DT | Same value as the source |
-| UPDATE_BY | UPDATE_BY | Same value as the source |
+| CREATE_DT | CREATED_DT | Same value as the source |
+| CREATE_BY | CREATED_BY | Same value as the source |
+| UPDATE_DT | CHANGED_DT | Same value as the source |
+| UPDATE_BY | CHANGED_BY | Same value as the source |
 
 #### 3. Insert Log – One record per run
 - Source: Result of this run
@@ -202,42 +155,18 @@ Destination master (I/F H01-25, DVJO820) replicated from DB Surrounding. Structu
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
-| DESTINATION_CD | VARCHAR(7) | Y | N | Used by Crossdock (destination list, upload check, DEST_CODE). No.1 Destination Code |
-| CUSTOMER_CD | VARCHAR(7) |  | N | No.2 Customer Code |
-| DOMESTIC_OVERSEA_CLASS_CD | VARCHAR(1) |  | N | No.3 Domestic/Overseas Classification Code: '1': Domestic, '2': Overseas |
-| ORDER_TRANSPORTATION_CD | VARCHAR(1) |  | N | No.4 Order Transportation Code: 1':AIR '2':SEA '3':LAND |
-| BO_INSTRUCTION_CD | VARCHAR(1) |  | N | No.5 B/O Instruction Code: 'K': B/O Cancel, 'F': Follow-up, 'M': Follow-up(S/O only) |
-| TARIFF_CD_INPUT_REQUIRED_FLAG | VARCHAR(1) |  | N | No.6 Tariff Code Input Required Flag: '0':Not check '1':check |
-| QUP_PROCESS_CD | VARCHAR(1) |  | N | No.7 QUP Process Code: '1':Round-up '2':Not change '3':Round-down |
-| DEPOT_DEST_JUDGMENT_FLAG | VARCHAR(1) |  | N | No.8 Depot Destination Judgment Flag: "0":Not Depot "1":Depot |
-| REGION_CD | VARCHAR(2) |  | N | No.9 Region Code |
-| REGION_NAME | VARCHAR(50) |  | Y | No.10 Region Name |
-| DESTINATION_GROUPING_CD | VARCHAR(7) |  | N | No.11 Destination Grouping Code |
-| FREIGHT_AGENT_CD_AIR | VARCHAR(3) |  | N | No.12 Freight Agent Code (Air) |
-| FREIGHT_AGENT_CD_SEA | VARCHAR(3) |  | N | No.13 Freight Agent Code (Sea) |
-| FREIGHT_AGENT_CD_LAND | VARCHAR(3) |  | N | No.14 Freight Agent Code (Land) |
-| PACKING_TYPE_CD | VARCHAR(2) |  | N | No.15 Packing Type Code: '1': 40 feet (FCL) '2': 20 feet (FCL) '3': LCL |
-| DESTINATION_OPERATOR_CD | VARCHAR(2) |  | Y | No.16 Destination Operator Code |
-| DESTINATION_OPERATOR_NAME | VARCHAR(20) |  | Y | No.17 Destination Operator Name |
-| DESTINATION_NAME_ENG | VARCHAR(50) |  | N | Used by Crossdock (shown with the code). No.18 Destination Name |
-| DESTINATION_NAME_LOCAL | VARCHAR(75) |  | Y | No.19 Destination Name (Local Language) |
-| COUNTRY_NAME_ENG | VARCHAR(36) |  | Y | No.20 Country Name |
-| COUNTRY_NAME_LOCAL | VARCHAR(54) |  | Y | No.21 Country Name (Local Language) |
-| POSTAL_CD_ENG | VARCHAR(10) |  | Y | No.22 Postal Code |
-| POSTAL_CD_LOCAL | VARCHAR(15) |  | Y | No.23 Postal Code (Local Language) |
-| STATE_CD_ENG | VARCHAR(6) |  | Y | No.24 State Code |
-| STATE_CD_LOCAL | VARCHAR(9) |  | Y | No.25 State Code (Local Language) |
-| DESTINATION_ADDR1_ENG | VARCHAR(50) |  | N | No.26 Destination Address1 |
-| DESTINATION_ADDR2_ENG | VARCHAR(50) |  | Y | No.27 Destination Address2 |
-| DESTINATION_ADDR1_LOCAL | VARCHAR(75) |  | Y | No.28 Destination Address1(Local Language) |
-| DESTINATION_ADDR2_LOCAL | VARCHAR(75) |  | Y | No.29 Destination Address2(Local Language) |
-| PHONE_NO | VARCHAR(20) |  | Y | No.30 Phone No. |
-| FAX_NO | VARCHAR(20) |  | Y | No.31 Fax No. |
-| REGISTRANT_ID | VARCHAR(13) |  | Y | No.32 Registrant ID |
-| UPDATE_JOB_ID | VARCHAR(8) |  | Y | No.33 Update Job ID |
-| UPDATE_OPERATOR_ID | VARCHAR(13) |  | Y | No.34 Update Operator ID |
-| INTF_UPDATE_DT | TIMESTAMP |  | Y | No.35 Update Date & Time |
-| CREATE_DT | TIMESTAMP |  | Y | Created date and time (NSP) |
-| CREATE_BY | VARCHAR(TBD) |  | Y | Created by (NSP) |
-| UPDATE_DT | TIMESTAMP |  | Y | Updated date and time (NSP) |
-| UPDATE_BY | VARCHAR(TBD) |  | Y | Updated by (NSP) |
+| DESTINATION_CD | varchar(7) | Y | N | Used by Crossdock (destination list, upload check, DEST_CODE). No.1 Destination Code |
+| CUSTOMER_CD | varchar(7) |  | N | No.2 Customer Code |
+| ORDER_TRANSPORTATION_CD | varchar(1) |  | N | No.4 Order Transportation Code: 1':AIR '2':SEA '3':LAND |
+| BO_INSTRUCTION_CD | varchar(1) |  | N | No.5 B/O Instruction Code: 'K': B/O Cancel, 'F': Follow-up, 'M': Follow-up(S/O only) |
+| DESTINATION_NAME_ENG | varchar(50) |  | N | Used by Crossdock (shown with the code). No.18 Destination Name |
+| REGION_CD | varchar(2) |  | N | No.9 Region Code |
+| COUNTRY_NAME_ENG | varchar(36) |  | Y | No.20 Country Name |
+| POSTAL_CD_ENG | varchar(10) |  | Y | No.22 Postal Code |
+| STATE_CD_ENG | varchar(6) |  | Y | No.24 State Code |
+| DESTINATION_ADDR1_ENG | varchar(50) |  | N | No.26 Destination Address1 |
+| DESTINATION_ADDR2_ENG | varchar(50) |  | Y | No.27 Destination Address2 |
+| CREATED_BY | varchar(20) |  | Y | Created by (NSP) (named CREATE_BY before the final ERD) |
+| CREATED_DT | date |  | Y | Created date and time (NSP) (named CREATE_DT before the final ERD) |
+| CHANGED_BY | varchar(20) |  | Y | Updated by (NSP) (named UPDATE_BY before the final ERD) |
+| CHANGED_DT | date |  | Y | Updated date and time (NSP) (named UPDATE_DT before the final ERD) |
