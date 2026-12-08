@@ -127,7 +127,7 @@ export function AsnCrossdockCreationPage() {
         </div>
       </div>
       <div className="field">
-        <label>Prototype data</label>
+        <label>Prototype</label>
         <button className="btn btn-secondary" onClick={() => { resetDb(); resetSel(); setCreate(null); }} title="Back to the start state (the log is kept)">Reset</button>
       </div>
     </div>

@@ -326,7 +326,7 @@ export function useCrossdockState() {
 
   /* ------------------------------------------------------------ Sync */
 
-  // [Sync]: XD08 / XD07 take the No Sync rows of period N; the parts go to 1 - Waiting until the interface answers
+  // [Sync]: XD07 (AP POLE) / XD06 (GTOPAS) take the No Sync rows of period N; the parts go to 1 - Waiting until the interface answers
   // (2 - Success / 3 - Failed + SYNC_MESSAGE). The staging rows keep the simulation of what the robots read.
   const [lastRun, setLastRun] = useState<{ run: string; parts: number } | null>(null);
   const syncParts = useCallback(() => {

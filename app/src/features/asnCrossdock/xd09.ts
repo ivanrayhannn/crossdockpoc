@@ -75,7 +75,7 @@ export function runXd09(src: Db, user: string, now = new Date()): Xd09Result {
   const end = (ok: boolean): Xd09Result => {
     if (ok) info('6', MSG.endOk(batchId));
     else info('7', MSG.endNg(batchId));
-    return { ok, batchId, lines, startAt: at, endAt: stamp(), db: ok ? db : src, stats };
+    return { ok, batchId, lines, startAt: at, endAt: at, db: ok ? db : src, stats };
   };
 
   // 1-3: start, customer orders
