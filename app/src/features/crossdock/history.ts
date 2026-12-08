@@ -60,7 +60,13 @@ export function upsertHist(hist: HistRow[], rows: HistRow[]): HistRow[] {
 /** History of one part as the History modal lists it: its one row per field (the latest change), in form order. */
 export function histOf(hist: HistRow[], p: string): HistRow[] {
   const own = hist.filter((h) => h.p === p);
-  return HIST_FIELDS.flatMap((f) => own.find((h) => h.fieldName === f.label) ?? []);
+  // XD05 writes FIELD_NAME 'PART_STATUS' with the codes (Data_Map AZ65-AZ77): shown on the Part Status line with the labels
+  const calc = (h: HistRow): HistRow => ({ ...h, fieldName: 'Part Status', oldValue: h.oldValue == null ? null : partStatusLabel(h.oldValue as Part['st']), newValue: partStatusLabel(h.newValue as Part['st']) });
+  return HIST_FIELDS.flatMap((f) => {
+    const rows = own.filter((h) => h.fieldName === f.label || (f.label === 'Part Status' && h.fieldName === 'PART_STATUS'));
+    const last = rows.sort((a, b) => b.createdDt.localeCompare(a.createdDt))[0];
+    return !last ? [] : last.fieldName === 'PART_STATUS' ? [calc(last)] : [last];
+  });
 }
 
 /** 'YYYY-MM-DD' of a history row for the grid. */

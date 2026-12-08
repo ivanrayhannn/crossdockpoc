@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CUR_PER, destName, validMasterParts } from '../../../data/seed';
-import { fmt, fmtDateOnly, monthInputToPeriod, num, periodToMonthInput, syncBadge } from '../../../lib/format';
+import { fmt, fmtDateOnly, monthInputToPeriod, nextPeriod, num, periodToMonthInput, syncBadge } from '../../../lib/format';
 import { SYNC_STATUS, type Part, type SyncStatus } from '../../../types';
 import { allocationOf, destAuditOf } from '../mappingExport';
-import { MSG, type CrossdockState } from '../useCrossdockState';
+import type { SyncOutcome } from '../staging';
+import { MSG, SYNC_TITLE, type CrossdockState } from '../useCrossdockState';
 import { MultiSelect } from './MultiSelect';
 import { Pager } from './Pager';
 
@@ -43,7 +44,7 @@ const COLS = 14;
  * part + period with the destination rows in the expand view (Item_Desc B40-B67). Initial Mode shows the grid header
  * only; the data is retrieved by [Search]. */
 export function DestMappingTab({ state }: { state: CrossdockState }) {
-  const { mappingRows, mq, amq, setMq, runMappingSearch, clearMq, expand, toggleExpand, openDest, deleteDestRow, syncParts, lastRun, resendLast, lastSync, parts, uploadFile, downloadTemplate, downloadMapping } = state;
+  const { mappingRows, mq, amq, setMq, runMappingSearch, clearMq, expand, toggleExpand, openDest, deleteDestRow, syncParts, lastRun, resendLast, runEomJob, syncCounts, syncOutcome, setSyncOutcome, lastSync, parts, uploadFile, downloadTemplate, downloadMapping } = state;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [file, setFile] = useState<File | null>(null);
@@ -64,8 +65,9 @@ export function DestMappingTab({ state }: { state: CrossdockState }) {
   const rows = mappingRows.slice(pageStart, pageStart + pageSize);
   const searched = amq !== null;
   const hasData = mappingRows.length > 0;
-  // [Sync] takes the No Sync parts of period N that are not Candidate any more (XD08 AP POLE, XD07 GTOPAS).
-  const syncableCount = parts.filter((p) => p.per === CUR_PER && p.st !== '0' && p.syncStatus === '0').length;
+  // [Sync] takes the waiting staging rows of period N: Kanban OPERATION_TYPE 1, 2, 3, 5 with their Export rows, and GTOPAS
+  // (XD07 / XD06 Data_Map A). [Re-send last Sync] needs rows with status 3.
+  const syncableCount = syncCounts.sync;
 
   const onBrowse = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFile(e.target.files?.[0] ?? null);
@@ -145,16 +147,24 @@ export function DestMappingTab({ state }: { state: CrossdockState }) {
               <button className="btn btn-secondary" onClick={downloadMapping} title="Download the grid as .xlsx" style={btn}>
                 Download
               </button>
-              <button className="btn btn-secondary" onClick={syncParts} disabled={!syncableCount} title={`Send the No Sync rows of the current period to AP POLE (XD08) and GTOPAS (XD07)${syncableCount ? ` — ${syncableCount} part(s)` : ''}`} style={btn}>
+              <button className="btn btn-secondary" onClick={syncParts} disabled={!syncableCount} title={`${SYNC_TITLE}: send the waiting staging rows of the current period${syncableCount ? ` (${syncableCount} row(s))` : ''}`} style={btn}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                   <path d="M21 12a9 9 0 1 1-3-6.7" />
                   <path d="M21 4v5h-5" />
                 </svg>
                 Sync
               </button>
-              <button className="btn btn-ghost" onClick={resendLast} disabled={!lastRun} title={lastRun ? `Simulation: send the rows of the last [Sync] again (${lastRun.parts} part(s))` : 'No [Sync] yet in this session'} style={btn}>
+              <button className="btn btn-ghost" onClick={resendLast} disabled={!syncCounts.resend} title={syncCounts.resend ? `${SYNC_TITLE}: send the ${syncCounts.resend} row(s) with status 3 - Failed of the last run again${lastRun ? ` (SYNC_DT ${lastRun.run})` : ''}` : 'No row with status 3 - Failed'} style={btn}>
                 Re-send last Sync
               </button>
+              <button className="btn btn-ghost" onClick={runEomJob} title={`Simulation of the end-of-month job: send the waiting rows of period ${nextPeriod(CUR_PER)} with OPERATION_TYPE 4 (${syncCounts.eom} row(s))`} style={btn}>
+                Run end-of-month job
+              </button>
+              <select className="input" value={syncOutcome} onChange={(e) => setSyncOutcome(e.target.value as SyncOutcome)} title="Simulated answer of the robots" style={{ height: 32, fontSize: 12 }}>
+                <option value="OK">Robots: both succeed</option>
+                <option value="XD07">Robots: XD07 AP POLE fails</option>
+                <option value="XD06">Robots: XD06 GTOPAS fails</option>
+              </select>
             </span>
           </div>
         </div>

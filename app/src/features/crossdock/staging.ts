@@ -353,18 +353,20 @@ export function syncOfPart(stg: StgRow[], p: string, per: string) {
   return { ap: ap.st, gt: gt.st, apDt: ap.dt, gtDt: gt.dt };
 }
 
-/** Seed: the rows of an earlier send for every part that was sent before, plus the waiting rows of the parts shown No Sync.
- * Past-period rows are all sent (a past period is never taken again). */
+/** Seed: the rows of an earlier send for every part that was sent before (status of the run = Sync Status of the part:
+ * 1 Uploading, 2 Success, 3 Error), plus the waiting rows (0) of the parts shown No Sync. Past-period rows are all Success. */
 export function seedStaging(parts: Part[], curPer: string): StgRow[] {
   const rows: StgRow[] = [];
   for (const p of parts) {
     if (p.st === '0') continue;
     const past = p.per !== curPer;
-    const sent = p.syncDt || (past ? '2026-08-28 10:05' : null);
+    // sent before: a Sync date, a past period, or a part that already has a row of an earlier period (so it is in AP POLE)
+    const sent = p.syncDt || (past || parts.some((x) => x.p === p.p && x.per < p.per) ? '2026-08-28 10:05' : null);
     const pending = !past && p.syncStatus === '0';
     const ps: PartStatus = p.st === '1' ? '1' : '2';
-    const base = { p: p.p, per: p.per, src: 'BATCH', by: 'XD05BATCH', dt: '2026-08-27 02:00' } as const;
-    const sync = (at: string | null) => (at ? { st: 1 as const, sdt: at } : { st: 0 as const, sdt: null });
+    const base = { p: p.p, per: p.per, src: 'BATCH', by: 'DADCalc', dt: '2026-08-27 02:00' } as const;
+    const done: StgStatus = past ? 2 : p.syncStatus === '1' ? 1 : p.syncStatus === '3' ? 3 : 2;
+    const sync = (at: string | null) => (at ? { st: done, sdt: at } : { st: 0 as const, sdt: null });
     rows.push({ ...base, tbl: 'KANBAN', act: 'ADD', ps, pcs: num(p.pc), max: num(p.mc), op: 4, ...sync(sent) });
     if (p.st === '1') {
       // an Inactive part that was sent and is No Sync now waits for the EXPORT DELETE (0) and GTOPAS DELETE of its destinations
@@ -389,5 +391,5 @@ export function seedStaging(parts: Part[], curPer: string): StgRow[] {
       rows.push({ ...base, src: 'SCREEN', by: 'D. Anggraini', dt: '2026-09-02 09:00', tbl: 'KANBAN', act: 'EDIT', ps, pcs: num(p.pc), max: num(p.mc), op: 1, st: 0, sdt: null });
     }
   }
-  return rows;
+  return rows.map((r, i) => ({ ...r, id: i + 1 }));
 }

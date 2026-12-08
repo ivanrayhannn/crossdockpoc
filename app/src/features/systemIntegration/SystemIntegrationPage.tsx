@@ -145,7 +145,7 @@ function Diagram({ t }: { t: SyncTables }) {
 /** TB_M_SYSTEM rows read / written by the sync batches (SURR.TB_M_SYSTEM, CATEGORY layout) and by XD05 (NSP). */
 function SystemPanel() {
   useSyncTables();
-  const rows = SYSTEM.filter((r) => r.SYSTEM_TYPE === 'DAD_CALCULATION');
+  const rows = SYSTEM.filter((r) => ['DAD_CALCULATION', 'XD07', 'XD06'].includes(r.SYSTEM_TYPE));
   const item = (k: string, name: string, value: string, remark?: string) => (
     <span key={k} style={{ fontSize: 12 }}>
       <span style={{ ...mono, color: 'var(--color-neutral-600)' }}>{name}</span> = <b style={mono}>{value}</b>
@@ -158,7 +158,7 @@ function SystemPanel() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px' }}>
         {SURR_SYSTEM.map((r) => item(r.CATEGORY + r.SUB_CATEGORY + r.CD, `${r.CATEGORY} / ${r.SUB_CATEGORY} / ${r.CD}`, r.VALUE, r.REMARK))}
       </div>
-      <div style={{ fontSize: 12.5, fontWeight: 600 }}>NSP TB_M_SYSTEM <span style={{ fontWeight: 400, color: 'var(--color-neutral-600)' }}>SYSTEM_TYPE / SYSTEM_CD = SYSTEM_VALUE (XD05)</span></div>
+      <div style={{ fontSize: 12.5, fontWeight: 600 }}>NSP TB_M_SYSTEM <span style={{ fontWeight: 400, color: 'var(--color-neutral-600)' }}>SYSTEM_TYPE / SYSTEM_CD = SYSTEM_VALUE (XD05; App ID rows of XD07 / XD06 written by [Sync])</span></div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px' }}>
         {rows.map((r) => item(r.SYSTEM_TYPE + r.SYSTEM_CD, `${r.SYSTEM_TYPE} / ${r.SYSTEM_CD}`, r.SYSTEM_VALUE, r.REMARK))}
       </div>

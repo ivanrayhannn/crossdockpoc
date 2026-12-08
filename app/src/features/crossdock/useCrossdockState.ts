@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { blankDest, blankPart, cloneSeedParts, CUR_PER, destName, masterName, seedHistory, sumCaseDay } from '../../data/seed';
-import { dec, isIntText, isNumText, nowStamp, num, parseDt, roundUp } from '../../lib/format';
+import { dec, isIntText, isNumText, nextPeriod, nowStamp, num, parseDt, roundUp } from '../../lib/format';
 import { keyOf, sameKey, type DestRow, type HistRow, type LogLine, type MappingQuery, type ModalKind, type Notice, type Part, type PartKey, type PartQuery, type TabView, type TempDestRow, type TempPartRow, type UploadRecord } from '../../types';
 import { addLogRecord } from '../asnCrossdock/asnStore';
 import { runCalcBatch, type CalcPartResult } from './calcBatch';
 import { addHistRows, editHistRows, histOf as histRowsOf, upsertHist } from './history';
 import { downloadMappingTemplate, downloadMappingXlsx, selectMappingRows } from './mappingExport';
 import { downloadPartsXlsx, downloadPartTemplate, selectParts } from './partList';
-import { addRows, exportRows, kanbanRows, resendRun, runIdOf, runSync, seedStaging, type StgRow } from './staging';
+import { addRows, appendRows, exportRows, kanbanRows, runIdOf, runRobots, seedStaging, takeRun, type RunType, type StgRow, type SyncOutcome } from './staging';
 import { runMappingUpload, runPartUpload, XD02_FN, XD03_FN } from './uploadBatch';
 
 const DEFAULT_Q: PartQuery = { partNos: [], name: '', per: CUR_PER, partStatus: [] };
@@ -15,6 +15,10 @@ const DEFAULT_MQ: MappingQuery = { per: CUR_PER, partNos: [], syncStatus: [] };
 
 /** Param.UserLogin of the prototype. */
 export const EDITOR = 'D. Anggraini';
+/** User of the end-of-month job (XD06 Data_Map AU42 'Job user (TBD)'). */
+export const EOM_JOB_USER = 'EOM.Job';
+/** Title of the sync interfaces. */
+export const SYNC_TITLE = 'XD07 (AP POLE) / XD06 (GTOPAS)';
 
 /** Screen texts of Display_Message / Operation_Desc that carry no parameter. */
 export const MSG = {
@@ -215,8 +219,9 @@ export function useCrossdockState() {
   }, []);
 
   /** [Calc DAD] calls the batch (Operation_Desc Y209-Y210): XD04 then XD05 for period N in the browser (calcBatch.ts). The
-   * N+1 part rows, their destination split, the CALC history rows and the staging rows (SOURCE 'CALC') are applied; CALC_DT
-   * of the N+1 rows moves 'Last Calc'. The step log opens in the upload modal and both runs go to Log Monitoring. */
+   * N / N+1 part and destination rows, the CALC history rows and the staging rows (direct inserts, SOURCE 'BATCH') are
+   * applied. XD05 writes no CALC_DT (not in its Data_Map), so 'Last Calc' does not move. The step log opens in the upload
+   * modal and both runs go to Log Monitoring. */
   const [calcResults, setCalcResults] = useState<CalcPartResult[]>([]);
   const runCalc = useCallback((target: 'dad') => {
     if (target !== 'dad') return;
@@ -226,7 +231,7 @@ export function useCrossdockState() {
     if (r.run.ok) {
       setParts(r.parts);
       if (r.hist.length) setHist((h) => upsertHist(h, r.hist));
-      if (r.stg.length) setStg((s) => addRows(s, r.stg));
+      if (r.stg.length) setStg((s) => appendRows(s, r.stg));
     }
     setCalcResults(r.results);
     const record: UploadRecord = { target: 'calc', batchId: Number(runIdOf(now)), fn: 'XD04 + XD05', fileName: '', status: r.run.ok ? 'SUCCESS' : 'ERROR', startedAt, endedAt: logStamp() };
@@ -326,26 +331,60 @@ export function useCrossdockState() {
 
   /* ------------------------------------------------------------ Sync */
 
-  // [Sync]: XD07 (AP POLE) / XD06 (GTOPAS) take the No Sync rows of period N; the parts go to 1 - Waiting until the interface answers
-  // (2 - Success / 3 - Failed + SYNC_MESSAGE). The staging rows keep the simulation of what the robots read.
-  const [lastRun, setLastRun] = useState<{ run: string; parts: number } | null>(null);
-  const syncParts = useCallback(() => {
+  // CDX_SYNC_PARENT (XD07 / XD06 Func_Flow): the run takes its rows (SYNC_STATUS 0 -> 1, SYNC_DT = ID of the run), XD07 (AP POLE)
+  // runs first, XD06 (GTOPAS) only after XD07 SUCCESS and when the run has GTOPAS rows; all rows of the run end 2 or 3. Both
+  // robots write Log Monitoring and TB_M_SYSTEM (App ID). The robots' answer is simulated (syncOutcome).
+  const [syncOutcome, setSyncOutcome] = useState<SyncOutcome>('OK');
+  const [lastRun, setLastRun] = useState<{ run: string; type: RunType; rows: number; ok: boolean } | null>(null);
+  const startRun = useCallback((type: RunType) => {
     const now = new Date();
-    const run = runIdOf(now);
-    const at = nowStamp(now);
-    const r = runSync(stg, [CUR_PER], CUR_PER, run, at);
+    const at = logStamp(now);
+    const by = type === 'SCHEDULE' ? EOM_JOB_USER : EDITOR;
+    const t = takeRun(stg, type, CUR_PER, nextPeriod(CUR_PER), by, at);
+    if (!t.sdt) {
+      if (type === 'SCHEDULE') info(`No waiting row of period ${nextPeriod(CUR_PER)} with OPERATION_TYPE 4.`);
+      return;
+    }
+    const sdt = t.sdt;
+    const r = runRobots(t.stg, sdt, syncOutcome, at);
     setStg(r.stg);
-    setParts((ps) => ps.map((p) => (p.per === CUR_PER && p.syncStatus === '0' && p.st !== '0' ? { ...p, syncStatus: '1', syncDt: at, syncMessage: null } : p)));
-    setLastRun({ run, parts: r.parts });
-  }, [stg]);
-  /** Simulation of the answer of the interface for one part: 2 - Success or 3 - Failed with its message. */
-  const simulateSyncResult = useCallback((key: PartKey, result: '2' | '3', message: string | null = null) => {
-    const at = nowStamp();
-    setParts((ps) => ps.map((p) => (sameKey(p, key) ? { ...p, syncStatus: result, syncDt: at, syncMessage: result === '3' ? message : null } : p)));
-  }, []);
-  const resendLast = useCallback(() => {
-    if (lastRun) setStg((prev) => resendRun(prev, lastRun.run, nowStamp()));
-  }, [lastRun]);
+    // TB_M_PART_CANDIDATE: the part follows the rows of the run (open point, the DR writes the staging only)
+    const runRows = r.stg.filter((x) => x.sdt === sdt);
+    const stOf = new Map<string, '2' | '3'>();
+    for (const x of runRows) {
+      const k = `${x.per}|${x.p}`;
+      if (x.st === 3 || stOf.get(k) === '3') stOf.set(k, '3');
+      else if (x.st === 2) stOf.set(k, '2');
+    }
+    setParts((ps) => ps.map((p) => {
+      const st = stOf.get(`${p.per}|${p.p}`);
+      return st ? { ...p, syncStatus: st, syncDt: sdt, syncMessage: st === '3' ? r.message : null } : p;
+    }));
+    const submit = runIdOf(now);
+    for (const l of r.logs) {
+      addLogRecord({
+        submitId: `${l.functionId}-${submit}`, functionId: l.functionId, process: l.processId, status: l.ok ? 'Success' : 'Error',
+        createdBy: by, startAt: at, endAt: at, messages: l.lines.map((x) => ({ time: at, type: x.type, msgId: x.no, text: x.text })),
+      });
+    }
+    setLastRun({ run: sdt, type, rows: t.taken.length, ok: r.ok });
+    const record: UploadRecord = { target: 'sync', batchId: Number(submit), fn: SYNC_TITLE, fileName: '', status: r.ok ? 'SUCCESS' : 'ERROR', startedAt: at, endedAt: at };
+    const head = (l: (typeof r.logs)[number]): LogLine => ({ type: 'Info', no: '', text: `${l.functionId} ${l.processId} - RUN_TYPE ${type}, SYNC_DT ${sdt}` });
+    setUpload({ record, lines: r.logs.flatMap((l) => [head(l), ...l.lines]) });
+    setModal('upload');
+  }, [stg, syncOutcome]);
+  /** [Sync]: RUN_TYPE SYNC. */
+  const syncParts = useCallback(() => startRun('SYNC'), [startRun]);
+  /** [Re-send last Sync]: RUN_TYPE RESEND on the rows with status 3 of the last run. */
+  const resendLast = useCallback(() => startRun('RESEND'), [startRun]);
+  /** End-of-month job (time TBD), simulated by a button: RUN_TYPE SCHEDULE on the Next-period rows with OPERATION_TYPE 4. */
+  const runEomJob = useCallback(() => startRun('SCHEDULE'), [startRun]);
+  /** Rows the buttons would take: [Sync] (Current, OP 1, 2, 3, 5 + GTOPAS Current), [Re-send] (status 3), job (Next, OP 4). */
+  const syncCounts = useMemo(() => ({
+    sync: takeRun(stg, 'SYNC', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
+    resend: takeRun(stg, 'RESEND', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
+    eom: takeRun(stg, 'SCHEDULE', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
+  }), [stg]);
 
   /* ------------------------------------------------------------ Upload (XD02 / XD03 in the browser) */
 
@@ -440,9 +479,12 @@ export function useCrossdockState() {
     saveDestRow,
     deleteDestRow,
     syncParts,
-    simulateSyncResult,
+    syncOutcome,
+    setSyncOutcome,
+    syncCounts,
     lastRun,
     resendLast,
+    runEomJob,
     closeModal,
     confirmLeave,
     commit,

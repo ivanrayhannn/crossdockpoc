@@ -12,7 +12,8 @@ export function UploadModal({ state }: { state: CrossdockState }) {
   const lines = upload?.lines ?? [];
   const running = record?.status === 'RUNNING';
   const calc = record?.target === 'calc';
-  const title = calc ? 'Calc DAD (XD04 + XD05)' : record?.target === 'mapping' ? 'Upload Mapping Destination' : 'Upload Part List';
+  const sync = record?.target === 'sync';
+  const title = calc ? 'Calc DAD (XD04 + XD05)' : sync ? record?.fn ?? '' : record?.target === 'mapping' ? 'Upload Mapping Destination' : 'Upload Part List';
 
   // Escape closes the dialog wherever the focus is, once the batch has ended.
   useEffect(() => {
@@ -30,7 +31,9 @@ export function UploadModal({ state }: { state: CrossdockState }) {
         <h3 id="upload-title" style={{ fontSize: 22, margin: '0 0 3px' }}>{title}</h3>
         <p style={{ fontSize: 12.5, color: 'var(--color-neutral-700)', margin: '0 0 6px' }}>
           {calc ? (
-            'Actual Demand Summary Sync, then DAD Volume Calculation of the current period; the result is written to period N+1.'
+            'Actual Demand Summary Sync, then DAD Volume Calculation of the current period; the part status and destinations are written to period N+1.'
+          ) : sync ? (
+            'CDX_SYNC_PARENT: XD07 (AP POLE) first, XD06 (GTOPAS) only after XD07 success when the run has GTOPAS rows. Answer of the robots simulated.'
           ) : (
             <>
               File <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>{record?.fileName ?? ''}</span>
@@ -79,7 +82,7 @@ function CalcResultTable({ state }: { state: CrossdockState }) {
   return (
     <div style={{ marginBottom: 15 }}>
       <div style={{ fontSize: 12.5, fontWeight: 600, margin: '0 0 6px' }}>
-        TB_R_PART_MAD_RESULT <span style={{ fontWeight: 400, color: 'var(--color-neutral-700)' }}>period {rows[0]?.row.PERIOD}, AVG_MAD = TOTAL_MAD / {rows[0]?.row.NUM_OF_MONTH}, Active when AVG_MAD &gt;= MIN_MAD</span>
+        TB_R_PART_MAD_RESULT <span style={{ fontWeight: 400, color: 'var(--color-neutral-700)' }}>period {rows[0]?.row.PERIOD}, months {rows[0]?.row.MONTH_FROM} to {rows[0]?.row.MONTH_TO}, AVG_MAD = AVG(MAD) of the demand rows, Active when AVG_MAD &gt;= MIN_MAD</span>
       </div>
       <div style={{ border: '1px solid var(--color-divider)', borderRadius: 8, overflow: 'auto', maxHeight: 300 }}>
         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
@@ -106,7 +109,7 @@ function CalcResultTable({ state }: { state: CrossdockState }) {
                   {partStatusLabel(row.OLD_STATUS)} &rarr; <b>{partStatusLabel(row.NEW_STATUS)}</b>
                 </td>
                 <td style={{ ...td, textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-                  {dests.length ? dests.map((d) => `${d.destCode} ${d.caseDay}`).join(' · ') : '-'}
+                  {dests.length ? dests.map((d) => `${d.destCode} ${n2(Number(d.caseDay))}`).join(' · ') : '-'}
                 </td>
               </tr>
             ))}
