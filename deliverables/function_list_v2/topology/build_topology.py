@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parent
 S = 2  # render scale (coordinates below are 1x)
-W, H = 2500, 1560
+W, H = 2500, 1300
 
 FONT_DIR = Path('/usr/share/fonts/truetype')
 FONTS = {False: FONT_DIR / 'liberation/LiberationSans-Regular.ttf', True: FONT_DIR / 'liberation/LiberationSans-Bold.ttf'}
@@ -48,51 +48,33 @@ def node(nid, x1, y1, x2, y2, kind, title, body=''):
 
 
 # NSP zone: x 30..1100
-node('users', 60, 180, 320, 290, 'actor', 'Procurement / D/S Team',
-     'Kanban Crossdock Master (Procurement), Export Crossdock Master and [Sync] (D/S)')
-node('maint', 360, 180, 740, 290, 'screen', 'NSP master maintenance',
-     'XD01 Cross Dock Part Master screen (Kanban / Export tab), XD02 / XD03 upload, XD05 DAD calculation (process 1 status, process 2 mapping)')
-node('master', 800, 180, 1070, 290, 'db', 'NSP master tables',
-     'TB_M_PART_CANDIDATE, TB_M_PART_CANDIDATE_DEST, history TB_H_PART_CANDIDATE')
-node('write', 360, 345, 1070, 425, 'proc', 'SP_STG_WRITE (called at every Save of XD01 / XD02 / XD03 / XD05)',
-     'Writes the change in the format of the target: one row per PK (business key + ACTION), SYNC_STATUS 0, Kanban OPERATION_TYPE 1-5')
-node('stg_k', 360, 480, 590, 640, 'db', 'TB_H_STG_APPOLE_KANBAN',
-     'Rows of file LLM9Q910. View V_APPOLE_UPLOAD_KANBAN: OPERATION_TYPE 1-4, Effective MM/YYYY from PERIOD')
-node('stg_e', 610, 480, 840, 640, 'db', 'TB_H_STG_APPOLE_EXPORT',
-     'Rows of file LLM9Q880. View V_APPOLE_UPLOAD_EXPORT: FILE_NO 1 / 3, ROW_ORDER from ACTION (DELETE, EDIT, ADD)')
-node('stg_g', 860, 480, 1070, 640, 'db', 'TB_H_STG_GTOPAS',
-     'Rows of screen WVJA5204. View V_GTOPAS_CROSSDOCK: one row per part + destination, ACTION ADD / DELETE')
-node('sp_sync', 60, 470, 320, 710, 'proc', 'SP_STG_SYNC / SP_STG_ROLLOVER',
-     '[Sync (n)] / [Re-send last Sync] by D/S: rows 0 -> 1, SYNC_DT = time of the click (AP POLE Current + Next, GTOPAS Current); Re-send = MAX(SYNC_DT). Period Rollover (XD05 process 3, day 1 00:10): GTOPAS rows of the new Current period 0 -> 1')
-node('note_views', 60, 750, 320, 880, 'note', 'Views for the robots',
-     'Read-only DB user, SQL on the views only: WHERE SYNC_STATUS = 1 AND SYNC_DT = :sync_dt. Nothing is written back to NSP')
-node('ctx_nsp', 360, 1330, 1070, 1420, 'note', 'Existing inbound sync (context, not XD06 / XD07)',
-     'XD04 Actual Demand Summary, XD08 Order Control H0253, XD13 Destination Master H0125: NSP batches read the DB Surrounding')
+node('users', 60, 180, 320, 290, 'actor', 'Procurement / D/S Team', 'Kanban / Export Crossdock Master')
+node('maint', 360, 180, 740, 290, 'screen', 'NSP master maintenance', 'XD01 screen, XD02 / XD03 upload, XD05 batch')
+node('master', 800, 180, 1070, 290, 'db', 'NSP master tables', 'TB_M_PART_CANDIDATE, _DEST, history')
+node('write', 360, 345, 1070, 425, 'proc', 'SP_STG_WRITE (at every Save)', 'Change written in the format of the target, SYNC_STATUS 0')
+node('stg_k', 360, 480, 590, 640, 'db', 'TB_H_STG_APPOLE_KANBAN', 'File LLM9Q910. View V_APPOLE_UPLOAD_KANBAN')
+node('stg_e', 610, 480, 840, 640, 'db', 'TB_H_STG_APPOLE_EXPORT', 'File LLM9Q880. View V_APPOLE_UPLOAD_EXPORT')
+node('stg_g', 860, 480, 1070, 640, 'db', 'TB_H_STG_GTOPAS', 'Screen WVJA5204. View V_GTOPAS_CROSSDOCK')
+node('sp_sync', 60, 470, 320, 650, 'proc', 'SP_STG_SYNC / SP_STG_ROLLOVER', '[Sync (n)] / [Re-send last Sync]: rows 0 -> 1, SYNC_DT. Period Rollover (day 1): GTOPAS rows of the new period')
+node('note_views', 60, 700, 320, 790, 'note', 'Views for the robots', 'Read-only DB user. SYNC_STATUS = 1 AND SYNC_DT = :sync_dt')
+node('ctx_nsp', 360, 1080, 1070, 1160, 'note', 'Existing inbound sync (context, not XD06 / XD07)', 'XD04 demand, XD08 H0253, XD13 H0125 from the DB Surrounding')
 
 # Power Automate zone: x 1140..1760
-node('parent', 1170, 180, 1730, 420, 'rpa', 'Parent flow CDX_SYNC_PARENT (cloud flow)',
-     'Input: SYNC_DT of the run (from [Sync] / Re-send, or ROLLOVER). Scenario 1, run has GTOPAS rows: XD06 first, XD07 only when XD06 is SUCCESS. Scenario 2, no GTOPAS row: XD07 only. ROLLOVER: XD06 only. Collects the STATUS of the child flows and sends the e-mail')
-node('mail', 1170, 460, 1420, 580, 'rpa', 'Notification e-mail',
-     'One e-mail per run: SUCCESS / FAILED (failed rows, or file and row of an error), bot not started')
-node('xd06', 1170, 960, 1540, 1100, 'rpa', 'XD06 desktop flow CDX_XD06_GTOPAS',
-     'Reads V_GTOPAS_CROSSDOCK of the run. Per row on WVJA5204: search, ADD = register, DELETE = MT DEL. Row already there / already gone = OK')
-node('xd07', 1170, 1140, 1730, 1290, 'rpa', 'XD07 desktop flow CDX_XD07_APPOLE',
-     'Reads V_APPOLE_UPLOAD_EXPORT / _KANBAN of the run, fills the stored templates LLM9Q880 / LLM9Q910 (.xls), uploads 1 EXPORT_PRE -> 2 KANBAN -> 3 EXPORT_POST and waits for each result. A rejected file stops the run')
-node('note_bot', 1170, 1330, 1730, 1420, 'note', 'Bot PC (desktop flows)',
-     'RPA bot user with GTOPAS and AP POLE login; SQL read on the NSP views only. Templates stored on the bot, not downloaded')
+node('parent', 1170, 180, 1730, 340, 'rpa', 'Parent flow CDX_SYNC_PARENT (cloud)', 'Scenario 1: XD06, then XD07 if SUCCESS. Scenario 2: XD07 only. ROLLOVER: XD06 only')
+node('mail', 1170, 400, 1420, 480, 'rpa', 'Notification e-mail', 'One per run: SUCCESS / FAILED')
+node('xd06', 1170, 720, 1540, 840, 'rpa', 'XD06 desktop flow CDX_XD06_GTOPAS', 'ADD / DELETE rows on WVJA5204')
+node('xd07', 1170, 890, 1730, 1020, 'rpa', 'XD07 desktop flow CDX_XD07_APPOLE', 'Fill templates LLM9Q880 / LLM9Q910, upload EXPORT_PRE -> KANBAN -> EXPORT_POST')
+node('note_bot', 1170, 1080, 1730, 1160, 'note', 'Bot PC (desktop flows)', 'Bot user with GTOPAS and AP POLE login; stored templates')
 
 # Target zone: x 1800..2470
-node('gtopas', 1830, 960, 2440, 1100, 'target', 'GTOPAS (G-System)',
-     'Supply > Master > Crossdock Master WVJA5204, Depot 01. One row per part + destination: Maker A, Domestic/Overseas 2, TOPAS Order Type 3 (3 or *: TBC), Order Transportation Code 2. No period, no Case/Day')
-node('appole', 1830, 1140, 2360, 1290, 'target', 'AP POLE (ap-pole.toyota-asia.com/lm9)',
-     'Common File Upload WLM98010 (Report Type LM9Q870 Export, LM9Q900 Kanban) -> Cross Dock Kanban Part Master WLM9Q890 and Export Customer Cross Dock Master WLM9Q860. Checks total Max Shipping Box (RCS) of a part <= Max Shipping Box Qty')
-node('dbsur', 1830, 1330, 2440, 1420, 'note', 'DB Surrounding (replica of GTOPAS)',
-     'Customer order H0253, destination master H0125, actual demand summary')
+node('gtopas', 1830, 720, 2440, 840, 'target', 'GTOPAS (G-System)', 'Supply > Master > Crossdock Master WVJA5204 (Depot 01)')
+node('appole', 1830, 890, 2360, 1020, 'target', 'AP POLE', 'Common File Upload WLM98010 -> WLM9Q890 Kanban, WLM9Q860 Export')
+node('dbsur', 1830, 1080, 2440, 1160, 'note', 'DB Surrounding (replica of GTOPAS)', 'Replica of GTOPAS read by the NSP batches')
 
 ZONES = [
-    ((30, 100, 1100, 1470), 'NSP (Supplier System)'),
-    ((1140, 100, 1760, 1470), 'Power Automate (RPA)'),
-    ((1800, 100, 2470, 1470), 'Target systems'),
+    ((30, 100, 1100, 1210), 'NSP (Supplier System)'),
+    ((1140, 100, 1760, 1210), 'Power Automate (RPA)'),
+    ((1800, 100, 2470, 1210), 'Target systems'),
 ]
 
 # ---------------------------------------------------------------- edges: (from, to, style, label, points)
@@ -106,32 +88,32 @@ def edge(a, b, pts, label='', style='solid', label_pos=None, head=True):
 
 edge('users', 'maint', [(320, 235), (360, 235)], 'Save / Upload', label_pos=(340, 306))
 edge('maint', 'master', [(740, 235), (800, 235)], 'update', label_pos=(770, 306))
-edge('maint', 'write', [(550, 290), (550, 345)], 'every Save calls', label_pos=(660, 318))
+edge('maint', 'write', [(550, 290), (550, 345)], 'calls', label_pos=(660, 318))
 edge('write', 'stg_k', [(475, 425), (475, 480)])
 edge('write', 'stg_e', [(725, 425), (725, 480)])
 edge('write', 'stg_g', [(965, 425), (965, 480)], 'SYNC_STATUS 0', label_pos=(1030, 452))
-edge('users', 'sp_sync', [(180, 290), (180, 470)], '[Sync (n)] / [Re-send last Sync]', label_pos=(180, 380))
+edge('users', 'sp_sync', [(180, 290), (180, 470)], '[Sync]', label_pos=(180, 380))
 # [Sync] / Rollover: rows 0 -> 1 in the three staging tables (bus under the boxes)
 edge('sp_sync', 'stg_k', [(320, 600), (340, 600), (340, 665), (420, 665), (420, 640)])
 edge('sp_sync', 'stg_e', [(320, 600), (340, 600), (340, 665), (670, 665), (670, 640)])
-edge('sp_sync', 'stg_g', [(320, 600), (340, 600), (340, 665), (920, 665), (920, 640)], 'rows 0 -> 1 with SYNC_DT', label_pos=(615, 690))
+edge('sp_sync', 'stg_g', [(320, 600), (340, 600), (340, 665), (920, 665), (920, 640)], 'rows 0 -> 1', label_pos=(615, 690))
 edge('sp_sync', 'parent', [(60, 560), (45, 560), (45, 148), (1450, 148), (1450, 180)],
-     'start the parent flow with SYNC_DT (HTTP call or run table: open point)', style='ctrl', label_pos=(620, 148))
-edge('parent', 'mail', [(1290, 420), (1290, 460)], 'result of the run', style='ctrl', label_pos=(1360, 440))
-edge('mail', 'users', [(1170, 520), (1120, 520), (1120, 170), (180, 170), (180, 180)],
-     'e-mail SUCCESS / FAILED; FAILED -> D/S clicks [Re-send last Sync]', style='dashed', label_pos=(900, 170))
-edge('parent', 'xd06', [(1460, 420), (1460, 960)], '1. XD06 (SYNC_DT)', style='ctrl', label_pos=(1460, 700))
-edge('xd06', 'parent', [(1520, 960), (1520, 420)], 'STATUS', style='dashed', label_pos=(1520, 740))
-edge('parent', 'xd07', [(1620, 420), (1620, 1140)], '2. XD07 (after XD06 SUCCESS, or scenario 2)', style='ctrl', label_pos=(1620, 820))
-edge('xd07', 'parent', [(1700, 1140), (1700, 420)], 'STATUS', style='dashed', label_pos=(1700, 860))
-edge('stg_g', 'xd06', [(1070, 600), (1110, 600), (1110, 1020), (1170, 1020)], 'SQL (read): V_GTOPAS_CROSSDOCK of the run', label_pos=(990, 800))
-edge('stg_k', 'xd07', [(500, 640), (500, 1180), (1170, 1180)], 'SQL (read): V_APPOLE_UPLOAD_KANBAN of the run', label_pos=(820, 1165))
-edge('stg_e', 'xd07', [(750, 640), (750, 1230), (1170, 1230)], 'SQL (read): V_APPOLE_UPLOAD_EXPORT of the run', label_pos=(960, 1248))
-edge('xd06', 'gtopas', [(1540, 1030), (1830, 1030)], 'screen: register / MT DEL per row', label_pos=(1685, 1014))
-edge('xd07', 'appole', [(1730, 1215), (1830, 1215)], 'upload .xls 1 -> 2 -> 3', label_pos=(1780, 1122))
-edge('gtopas', 'dbsur', [(2410, 1100), (2410, 1330)], 'replica (existing)', style='dashed', label_pos=(2300, 1120))
-edge('dbsur', 'ctx_nsp', [(1830, 1375), (1780, 1375), (1780, 1440), (1120, 1440), (1120, 1375), (1070, 1375)],
-     'existing batches XD04 / XD08 / XD13', style='dashed', label_pos=(1450, 1456))
+     'start the parent flow (SYNC_DT)', style='ctrl', label_pos=(620, 148))
+edge('parent', 'mail', [(1290, 340), (1290, 400)], 'result of the run', style='ctrl', label_pos=(1370, 370))
+edge('mail', 'users', [(1170, 440), (1120, 440), (1120, 170), (180, 170), (180, 180)],
+     'e-mail SUCCESS / FAILED', style='dashed', label_pos=(900, 170))
+edge('parent', 'xd06', [(1460, 340), (1460, 720)], '1. XD06', style='ctrl', label_pos=(1460, 560))
+edge('xd06', 'parent', [(1520, 720), (1520, 340)], 'STATUS', style='dashed', label_pos=(1520, 600))
+edge('parent', 'xd07', [(1620, 340), (1620, 890)], '2. XD07', style='ctrl', label_pos=(1620, 640))
+edge('xd07', 'parent', [(1700, 890), (1700, 340)], 'STATUS', style='dashed', label_pos=(1700, 680))
+edge('stg_g', 'xd06', [(1070, 600), (1110, 600), (1110, 780), (1170, 780)], 'SQL read', label_pos=(1110, 690))
+edge('stg_k', 'xd07', [(500, 640), (500, 930), (1170, 930)], 'SQL read', label_pos=(820, 915))
+edge('stg_e', 'xd07', [(750, 640), (750, 980), (1170, 980)], '', label_pos=None)
+edge('xd06', 'gtopas', [(1540, 780), (1830, 780)], 'screen', label_pos=(1685, 764))
+edge('xd07', 'appole', [(1730, 955), (1830, 955)], 'upload .xls', label_pos=(1780, 865))
+edge('gtopas', 'dbsur', [(2410, 840), (2410, 1080)], 'replica (existing)', style='dashed', label_pos=(2300, 865))
+edge('dbsur', 'ctx_nsp', [(1830, 1120), (1780, 1120), (1780, 1185), (1120, 1185), (1120, 1120), (1070, 1120)],
+     'existing', style='dashed', label_pos=(1450, 1200))
 
 
 # ---------------------------------------------------------------- PNG
@@ -178,7 +160,7 @@ def draw_box(draw, nid):
         draw.rounded_rectangle((x1, y1, x2, y2), radius=10 * S, fill=st['fill'], outline=st['stroke'], width=3 * S)
     if n['kind'] == 'db':  # cylinder hint: a second line under the top edge
         draw.arc((x1, y1 - 1, x2, y1 + 22 * S), 0, 180, fill=st['stroke'], width=2 * S)
-    ftitle, fbody = ft(15 if n['kind'] == 'db' else 18, True), ft(15)
+    ftitle, fbody = ft(15 if n['kind'] == 'db' else 19, True), ft(16)
     maxw = x2 - x1 - 24 * S
     lines = [(l, ftitle) for l in wrap(draw, n['title'], ftitle, maxw)]
     if n['body']:
@@ -229,7 +211,7 @@ def build_png():
     for nid in N:
         draw_box(d, nid)
     # legend
-    lx, ly = 30, 1490
+    lx, ly = 30, 1232
     items = [('actor', 'User / trigger'), ('screen', 'NSP screen / batch / SP'), ('db', 'NSP table / view'), ('rpa', 'Power Automate flow'),
              ('target', 'Target system'), ('note', 'Note / context')]
     f = ft(13)
