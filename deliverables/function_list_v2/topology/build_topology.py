@@ -1,7 +1,7 @@
 """System-level topology of the Crossdock Master sync: NSP -> Power Automate RPA -> GTOPAS (XD06) and AP POLE (XD07).
 
 Summary view (one box per component, short labels); the detail is in README.md.
-Output (same folder): Crossdock_Sync_Topology.png and Crossdock_Sync_Topology.drawio (editable, diagrams.net).
+Output (same folder): Crossdock_Sync_Topology.png, .pptx (editable PowerPoint shapes) and .drawio (editable, diagrams.net).
 Run: python3 deliverables/function_list_v2/topology/build_topology.py
 """
 from pathlib import Path
@@ -193,7 +193,105 @@ def build_drawio():
     (OUT / 'Crossdock_Sync_Topology.drawio').write_text(xml, encoding='utf-8')
 
 
+def build_pptx():
+    """Same diagram as native PowerPoint shapes (16:9 slide): every box, line and label can be edited."""
+    from pptx import Presentation
+    from pptx.util import Emu, Pt
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE, MSO_CONNECTOR
+    from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+    from pptx.oxml.ns import qn
+    from lxml import etree
+
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    k = 12192000 / (W + 40)  # EMU per diagram unit
+    oy = (6858000 - H * k) / 2
+
+    def X(v):
+        return Emu(int((v + 20) * k))
+
+    def Y(v):
+        return Emu(int(v * k + oy))
+
+    def rgb(h):
+        return RGBColor.from_string(h.lstrip('#'))
+
+    def put_text(shape, parts, size=9, color=INK, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE):
+        tf = shape.text_frame
+        tf.clear()
+        tf.word_wrap = True
+        tf.vertical_anchor = anchor
+        for m in ('margin_left', 'margin_right', 'margin_top', 'margin_bottom'):
+            setattr(tf, m, Emu(36000))
+        for i, (text, bold, sz) in enumerate(parts):
+            para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            para.alignment = align
+            r = para.add_run()
+            r.text = text
+            r.font.size, r.font.bold, r.font.name = Pt(sz or size), bold, 'Arial'
+            r.font.color.rgb = rgb(color)
+
+    def box(shape_type, x1, y1, x2, y2, fill, stroke, width=1.25, dash=False):
+        sh = slide.shapes.add_shape(shape_type, X(x1), Y(y1), Emu(int((x2 - x1) * k)), Emu(int((y2 - y1) * k)))
+        if fill:
+            sh.fill.solid()
+            sh.fill.fore_color.rgb = rgb(fill)
+        else:
+            sh.fill.background()
+        if stroke:
+            sh.line.color.rgb = rgb(stroke)
+            sh.line.width = Pt(width)
+        else:
+            sh.line.fill.background()
+        sh.shadow.inherit = False
+        return sh
+
+    tb = slide.shapes.add_textbox(X(0), Y(0), Emu(int(W * k)), Emu(int(50 * k)))
+    put_text(tb, [('Crossdock Master sync: system topology NSP to GTOPAS and AP POLE', True, 18)])
+    for x1, y1, x2, y2, title, fill in ZONES:
+        z = box(MSO_SHAPE.RECTANGLE, x1, y1, x2, y2, fill, '#B5BFC9', 1)
+        put_text(z, [(title, True, 13)], anchor=MSO_ANCHOR.TOP)
+    for x1, y1, x2, y2, kind, title, sub in N.values():
+        fill, stroke = STYLE[kind]
+        shp = MSO_SHAPE.CAN if kind == 'db' else MSO_SHAPE.ROUNDED_RECTANGLE
+        b = box(shp, x1, y1, x2, y2, fill, stroke, 1.5)
+        if kind == 'db':
+            b.adjustments[0] = 0.12
+        else:
+            b.adjustments[0] = 0.08
+        put_text(b, [(title, True, 10)] + ([(sub, False, 8.5)] if sub else []))
+    for _, _, pts, label, lpos, dash in E:
+        segs = list(zip(pts, pts[1:]))
+        for i, ((ax, ay), (bx, by)) in enumerate(segs):
+            c = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, X(ax), Y(ay), X(bx), Y(by))
+            c.line.color.rgb = rgb(MUTED if dash else LINE)
+            c.line.width = Pt(1.5)
+            ln = c.line._get_or_add_ln()
+            if dash:
+                etree.SubElement(ln, qn('a:prstDash')).set('val', 'dash')
+            if i == len(segs) - 1:
+                etree.SubElement(ln, qn('a:tailEnd')).set('type', 'triangle')
+        if label:
+            w = len(label) * 7.2 + 16
+            t = box(MSO_SHAPE.RECTANGLE, lpos[0] - w / 2, lpos[1] - 11, lpos[0] + w / 2, lpos[1] + 11, '#FFFFFF', None)
+            put_text(t, [(label, True, 8)])
+            t.text_frame.word_wrap = False
+    for x, y, t in TAGS:
+        w = len(t) * 7.4 + 16
+        g = box(MSO_SHAPE.RECTANGLE, x - 8, y - 5, x - 8 + w, y + 19, TAG, None)
+        put_text(g, [(t, True, 8)])
+        g.text_frame.word_wrap = False
+    for sh in slide.shapes:  # drop the theme style (shadows); fill, line and font are set on each shape
+        st = sh._element.find(qn('p:style'))
+        if st is not None:
+            sh._element.remove(st)
+    prs.save(OUT / 'Crossdock_Sync_Topology.pptx')
+
+
 if __name__ == '__main__':
     build_png()
     build_drawio()
+    build_pptx()
     print('written', OUT / 'Crossdock_Sync_Topology.png')

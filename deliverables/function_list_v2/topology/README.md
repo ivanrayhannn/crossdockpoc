@@ -6,6 +6,7 @@ final ERD). The SFTP option of 18-Oct is no longer in force: both targets are up
 | File | Content |
 |---|---|
 | `Crossdock_Sync_Topology.png` | System-level summary picture (3600 x 1800 px); the detail is in this README |
+| `Crossdock_Sync_Topology.pptx` | Editable PowerPoint slide (16:9): native shapes, lines and text boxes |
 | `Crossdock_Sync_Topology.drawio` | The same diagram for diagrams.net (draw.io), editable |
 | `build_topology.py` | Builder (Pillow); run from the repo root: `python3 deliverables/function_list_v2/topology/build_topology.py` |
 
