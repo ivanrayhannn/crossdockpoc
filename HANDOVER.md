@@ -20,6 +20,7 @@ decisions, Indonesian) and `prepare_code/README.md` first.
 | SQL: test data for SSMS, get queries per OPERATION_TYPE | `prepare_code/sql/crossdock_staging_simulation.sql`, `crossdock_staging_get_by_operation_type.sql` |
 | Column mapping staging → AP POLE files / GTOPAS screen | `deliverables/function_list_v2/erd/proposal_staging_sync/Column_Mapping_Staging_To_Upload.xlsx`, `prepare_code/rpa/Column_Mapping_Staging_To_Upload.md` |
 | RPA step documents XD06 / XD07 | `deliverables/user_guide/XD06_RPA_Steps_GTOPAS.xlsx`, `XD07_RPA_Steps_AP_POLE.xlsx`, `prepare_code/rpa/*.md` |
+| System topology of the sync (NSP -> Power Automate -> GTOPAS / AP POLE), PNG + drawio | `deliverables/function_list_v2/topology/` (`build_topology.py`) |
 | AP POLE template LLM9Q910 | `deliverables/user_guide/ap_pole_img/LLM9Q910_template.xls` |
 | Simulations (HTML) | `deliverables/function_list_v2/erd/proposal_staging_sync/simulation/` |
 | Simulation sources (engine, steps, views) | `.../simulation/src/` (`python3 build_pages.py`) |
