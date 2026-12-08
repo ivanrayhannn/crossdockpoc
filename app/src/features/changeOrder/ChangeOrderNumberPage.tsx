@@ -1,262 +1,146 @@
-import { useMemo, useState } from 'react';
-import { DESTS, niceDate } from '../asnCrossdock/data';
-import { Chip, Modal } from '../asnCrossdock/ui';
+import { useMemo, useState, type CSSProperties } from 'react';
+import writeExcelFile from 'write-excel-file/browser';
+import { getDb, setDb, useDb } from '../asnCrossdock/asnStore';
+import { LOGINS, sysLabel, type H0253Row } from '../asnCrossdock/data';
+import { MessageDialog, Pager, thGroup, type Dialog } from '../asnCrossdock/ui';
 import { card, th, td } from '../asnCrossdock/styles';
+import { candidatesOf, changeOrderNo, searchCancelled, XD11_MSG, type CancelRow } from './xd11';
 
-/* XD11 Change Order Number (D/S team, decided 23-Oct). A customer order line of the H0253 replicate gets UPD_STATUS '2' when G-System
-   cancels it (original ORDER_STATUS 2) and '6' when G-System has received / allocated it (original ORDER_STATUS 6). A cancelled line
-   whose qty is already in a submitted ASN (rows of TB_R_INSTRUCTION with ASN_NO) is listed here until the D/S team moves the cancelled
-   qty to other lines of the same part: UPD_STATUS '6', PO_MAPPED_FLAG 'N', not in any ASN, oldest Customer Order Date first. Several
-   lines (also of another destination) can replace one cancel, as long as their qty adds up to the cancelled qty. The cancelled qty is
-   taken from the last case backwards; a row of TB_R_INSTRUCTION is split when needed (record only, the physical case does not change). */
+const thC: CSSProperties = { ...th, textAlign: 'center' };
+const tdC: CSSProperties = { ...td, textAlign: 'center', whiteSpace: 'nowrap' };
+const tdR: CSSProperties = { ...td, textAlign: 'right' };
+const mono: CSSProperties = { fontFamily: 'var(--font-mono)' };
+const SIX = ['Order Date', 'Customer Order', 'Destination', 'Detail Item No', 'Serial Card No', 'Order Qty'];
 
-const VN = '9715310';
-const TH = '9722D10';
-const PH = '9811110';
-
-interface Line {
-  custOrderNo: string;
-  orderDt: string;
-  destCd: string;
-  partNo: string;
-  qty: number;
-  updStatus: '2' | '6' | null;
-  poMapped: boolean;
-  serialNo: string;
+/** The 22 data columns of the grid (Item_Desc B16-B37), also the columns of the download. */
+function cells(r: CancelRow): (string | number)[] {
+  return [
+    r.asnNo, r.poNo, r.partNo, r.caseNos.join(', '), r.caseQty, r.orderDt, r.custOrderNo, r.destCd, r.itemNo, r.serialNo, r.orderQty,
+    r.rep.orderDt ?? '', r.rep.custOrderNo ?? '', r.rep.destCd ?? '', r.rep.itemNo ?? '', r.rep.serialNo ?? '', r.rep.qty ?? '',
+    sysLabel('XDOCK_REPLACEMENT_STS', r.sts).replace(/^\d - /, ''), r.createdBy, r.createdDt, r.changedBy ?? '', r.changedDt ?? '',
+  ];
 }
+const HEADERS = ['ASN No', 'PO No', 'Part No', 'Case No', 'Case QTY', ...SIX.map((x) => `${x} (Cancel)`), ...SIX.map((x) => `${x} (Replacement)`), 'Status', 'Created By', 'Created Date', 'Changed By', 'Changed Date'];
 
-/** A row of TB_R_INSTRUCTION of a submitted ASN. */
-interface Slice {
-  id: number;
-  asnNo: string;
-  caseNo: string;
-  caseSeq: number;
-  partNo: string;
-  custOrderNo: string;
-  serialNo: string;
-  destCd: string;
-  qty: number;
-  poNo: string;
-}
-
-/** A cancelled qty in a submitted ASN (H0253 line UPD_STATUS '2' with rows in TB_R_INSTRUCTION). */
-interface Open {
-  key: string;
-  asnNo: string;
-  partNo: string;
-  custOrderNo: string;
-  serialNo: string;
-  destCd: string;
-  cancelQty: number;
-}
-
-interface History {
-  at: string;
-  asnNo: string;
-  caseNo: string;
-  partNo: string;
-  fromOrder: string;
-  toOrder: string;
-  toDest: string;
-  qty: number;
-  by: string;
-}
-
-const LINES: Line[] = [
-  // simulasi_asn.xlsx: CO-14104 (TH) cancelled after ASN0003 (case 3), CO-14111 (TH) received in G-System (UPD_STATUS 6)
-  { custOrderNo: 'CO-14104', orderDt: '2026-10-17', destCd: TH, partNo: 'PART-X', qty: 6, updStatus: '2', poMapped: true, serialNo: '0000001' },
-  { custOrderNo: 'CO-14111', orderDt: '2026-10-19', destCd: TH, partNo: 'PART-X', qty: 6, updStatus: '6', poMapped: false, serialNo: '0000001' },
-  // partial cancel: CO-B 8 pcs in ASN00020 (case 1: 4, case 2: 4); G-System cancels 6 (split serial 0000002, status 2)
-  { custOrderNo: 'CO-B', orderDt: '2026-10-16', destCd: VN, partNo: 'PART-Y', qty: 6, updStatus: '2', poMapped: true, serialNo: '0000002' },
-  { custOrderNo: 'CO-E', orderDt: '2026-10-16', destCd: PH, partNo: 'PART-Y', qty: 4, updStatus: '6', poMapped: false, serialNo: '0000001' },
-  { custOrderNo: 'CO-F', orderDt: '2026-10-17', destCd: VN, partNo: 'PART-Y', qty: 2, updStatus: '6', poMapped: false, serialNo: '0000001' },
-  { custOrderNo: 'CO-G', orderDt: '2026-10-18', destCd: TH, partNo: 'PART-Y', qty: 6, updStatus: '6', poMapped: false, serialNo: '0000001' },
-  // no candidate yet: CO-14120 cancelled after ASN00031, no PART-Z line received in G-System yet
-  { custOrderNo: 'CO-14120', orderDt: '2026-10-18', destCd: PH, partNo: 'PART-Z', qty: 6, updStatus: '2', poMapped: true, serialNo: '0000001' },
-];
-
-const SLICES: Slice[] = [
-  { id: 3, asnNo: 'ASN0003', caseNo: 'C-0003-01', caseSeq: 1, partNo: 'PART-X', custOrderNo: 'CO-14105', serialNo: '0000001', destCd: VN, qty: 6, poNo: 'PO-0002' },
-  { id: 4, asnNo: 'ASN0003', caseNo: 'C-0003-02', caseSeq: 2, partNo: 'PART-X', custOrderNo: 'CO-14106', serialNo: '0000001', destCd: VN, qty: 3, poNo: 'PO-0003' },
-  { id: 5, asnNo: 'ASN0003', caseNo: 'C-0003-02', caseSeq: 2, partNo: 'PART-X', custOrderNo: 'CO-14107', serialNo: '0000001', destCd: VN, qty: 3, poNo: 'PO-0003' },
-  { id: 6, asnNo: 'ASN0003', caseNo: 'C-0003-03', caseSeq: 3, partNo: 'PART-X', custOrderNo: 'CO-14104', serialNo: '0000001', destCd: TH, qty: 6, poNo: 'PO-0003' },
-  { id: 7, asnNo: 'ASN0003', caseNo: 'C-0003-04', caseSeq: 4, partNo: 'PART-X', custOrderNo: 'CO-14109', serialNo: '0000001', destCd: PH, qty: 6, poNo: 'PO-0003' },
-  { id: 41, asnNo: 'ASN00020', caseNo: 'C-00020-01', caseSeq: 1, partNo: 'PART-Y', custOrderNo: 'CO-A', serialNo: '0000001', destCd: VN, qty: 2, poNo: 'PO-0016' },
-  { id: 42, asnNo: 'ASN00020', caseNo: 'C-00020-01', caseSeq: 1, partNo: 'PART-Y', custOrderNo: 'CO-B', serialNo: '0000001', destCd: VN, qty: 4, poNo: 'PO-0016' },
-  { id: 43, asnNo: 'ASN00020', caseNo: 'C-00020-02', caseSeq: 2, partNo: 'PART-Y', custOrderNo: 'CO-B', serialNo: '0000001', destCd: VN, qty: 4, poNo: 'PO-0016' },
-  { id: 44, asnNo: 'ASN00020', caseNo: 'C-00020-02', caseSeq: 2, partNo: 'PART-Y', custOrderNo: 'CO-C', serialNo: '0000001', destCd: VN, qty: 2, poNo: 'PO-0016' },
-  { id: 51, asnNo: 'ASN00031', caseNo: 'C-00031-01', caseSeq: 1, partNo: 'PART-Z', custOrderNo: 'CO-14120', serialNo: '0000001', destCd: PH, qty: 6, poNo: 'PO-0017' },
-];
-
-const OPEN: Open[] = [
-  { key: 'ASN0003|CO-14104', asnNo: 'ASN0003', partNo: 'PART-X', custOrderNo: 'CO-14104', serialNo: '0000001', destCd: TH, cancelQty: 6 },
-  { key: 'ASN00020|CO-B', asnNo: 'ASN00020', partNo: 'PART-Y', custOrderNo: 'CO-B', serialNo: '0000002', destCd: VN, cancelQty: 6 },
-  { key: 'ASN00031|CO-14120', asnNo: 'ASN00031', partNo: 'PART-Z', custOrderNo: 'CO-14120', serialNo: '0000001', destCd: PH, cancelQty: 6 },
-];
-
-const dest = (d: string) => `${DESTS[d].short} (${d})`;
-
-/** Cancelled qty taken from the last case backwards; a slice is split when only part of it is needed. */
-function takeFromCases(slices: Slice[], o: Open): { caseNo: string; qty: number }[] {
-  const own = slices.filter((s) => s.asnNo === o.asnNo && s.custOrderNo === o.custOrderNo).sort((a, b) => b.caseSeq - a.caseSeq);
-  const out: { caseNo: string; qty: number }[] = [];
-  let left = o.cancelQty;
-  for (const s of own) {
-    if (!left) break;
-    const q = Math.min(left, s.qty);
-    out.push({ caseNo: s.caseNo, qty: q });
-    left -= q;
-  }
-  return out;
-}
-
-/** Candidates: same part, UPD_STATUS '6', PO_MAPPED_FLAG 'N', not in any ASN; oldest Customer Order Date first. */
-function candidatesOf(lines: Line[], slices: Slice[], o: Open): Line[] {
-  return lines
-    .filter((l) => l.partNo === o.partNo && l.updStatus === '6' && !l.poMapped && !slices.some((s) => s.custOrderNo === l.custOrderNo))
-    .sort((a, b) => a.orderDt.localeCompare(b.orderDt) || a.custOrderNo.localeCompare(b.custOrderNo));
-}
-
-/** Default choice: oldest candidates first until their qty adds up to the cancelled qty. */
-function suggest(cands: Line[], qty: number): Record<string, number> {
-  const out: Record<string, number> = {};
-  let left = qty;
-  for (const c of cands) {
-    if (!left) break;
-    if (c.qty <= left) {
-      out[c.custOrderNo] = c.qty;
-      left -= c.qty;
-    }
-  }
-  return left ? {} : out;
-}
-
-/** Screen Change Order Number (D/S team): cancelled qty in submitted ASNs and its replacement by received order lines. */
+/** XD11 Screen Change Order Number (DR rev 0.1): submitted ASN lines whose customer order was cancelled in GTOPAS get a
+ * replacement customer order line of the same quantity. */
 export function ChangeOrderNumberPage() {
-  const [lines, setLines] = useState<Line[]>(LINES);
-  const [slices, setSlices] = useState<Slice[]>(SLICES);
-  const [open, setOpen] = useState<Open[]>(OPEN);
-  const [history, setHistory] = useState<History[]>([]);
-  const [expanded, setExpanded] = useState<string | null>('ASN00020|CO-B');
-  const [pick, setPick] = useState<Record<string, Record<string, number>>>({});
-  const [confirm, setConfirm] = useState<Open | null>(null);
-  const [nextId, setNextId] = useState(100);
+  const db = useDb();
+  const user = LOGINS[0].user;
+  const [asnNo, setAsnNo] = useState('');
+  const [applied, setApplied] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+  const [sel, setSel] = useState<string[]>([]);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [cand, setCand] = useState<Record<string, string>>({});
+  const [dialog, setDialog] = useState<Dialog | null>(null);
 
-  const rows = useMemo(() => open.map((o) => {
-    const cands = candidatesOf(lines, slices, o);
-    return { o, cands, cases: takeFromCases(slices, o), chosen: pick[o.key] ?? suggest(cands, o.cancelQty) };
-  }), [open, lines, slices, pick]);
+  const rows = useMemo(() => (applied === null ? [] : searchCancelled(db, applied)), [db, applied]);
+  const found = rows.length > 0;
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const shown = rows.slice((Math.min(page, pages) - 1) * size, Math.min(page, pages) * size);
 
-  const save = (o: Open, chosen: Record<string, number>) => {
-    const parts = takeFromCases(slices, o);
-    const repl = Object.entries(chosen).flatMap(([co, q]) => Array.from({ length: q }, () => co));
-    let ns = [...slices];
-    let id = nextId;
-    const hist: History[] = [];
-    let k = 0;
-    for (const p of parts) {
-      const src = ns.find((s) => s.asnNo === o.asnNo && s.custOrderNo === o.custOrderNo && s.caseNo === p.caseNo);
-      if (!src) continue;
-      // pieces of this case per replacement order
-      const per: Record<string, number> = {};
-      for (let i = 0; i < p.qty; i += 1) per[repl[k + i]] = (per[repl[k + i]] ?? 0) + 1;
-      k += p.qty;
-      ns = ns.map((s) => (s.id === src.id ? { ...s, qty: s.qty - p.qty } : s)).filter((s) => s.qty > 0);
-      for (const [co, q] of Object.entries(per)) {
-        const l = lines.find((x) => x.custOrderNo === co)!;
-        ns.push({ ...src, id: id++, custOrderNo: co, serialNo: l.serialNo, destCd: l.destCd, qty: q });
-        hist.push({ at: new Date().toTimeString().slice(0, 5), asnNo: o.asnNo, caseNo: p.caseNo, partNo: o.partNo, fromOrder: o.custOrderNo, toOrder: co, toDest: l.destCd, qty: q, by: 'D/S team' });
-      }
-    }
-    setSlices(ns.sort((a, b) => a.asnNo.localeCompare(b.asnNo) || a.caseSeq - b.caseSeq || a.id - b.id));
-    setLines(lines.map((l) => (chosen[l.custOrderNo] ? { ...l, poMapped: true } : l)));
-    setOpen(open.filter((x) => x.key !== o.key));
-    setHistory([...hist, ...history]);
-    setNextId(id);
-    setConfirm(null);
-    setExpanded(null);
+  const search = () => {
+    setApplied(asnNo);
+    setPage(1);
+    setSel([]);
+    setOpen({});
+    setCand({});
   };
-
-  const confirmRow = confirm ? rows.find((r) => r.o.key === confirm.key) : undefined;
+  const clear = () => {
+    setAsnNo('');
+    setApplied(null);
+    setSel([]);
+    setOpen({});
+    setCand({});
+  };
+  const download = async () => {
+    const out = sel.length ? rows.filter((r) => sel.includes(r.key)) : rows;
+    await writeExcelFile([{ sheet: 'Change Order Number', data: [HEADERS.map((h) => ({ value: h, fontWeight: 'bold' as const })), ...out.map((r) => cells(r).map((v) => ({ value: v })))] }])
+      .toFile(`Change_Order_Number_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+  const change = (row: CancelRow, candidates: H0253Row[]) => {
+    const picked = rows.filter((r) => sel.includes(r.key));
+    const c = candidates.find((x) => `${x.CUSTOMER_ORDER_NO}|${x.SERIAL_NO}|${x.DESTINATION_CD}|${x.DETAILED_ITEM_NO}` === cand[row.key]);
+    if (!picked.length || !c) return setDialog({ kind: 'Error', text: XD11_MSG.noSelect });
+    const r = changeOrderNo(getDb(), picked, c, user);
+    if ('error' in r) return setDialog({ kind: 'Error', text: r.error });
+    setDb(r.db);
+    setSel([]);
+    setCand({});
+  };
 
   return (
     <div style={{ padding: '18px 24px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div>
-        <h1 style={{ fontSize: 22, margin: 0 }}>Change Order Number <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-neutral-600)' }}>· D/S team</span></h1>
-        <div style={{ fontSize: 12.5, color: 'var(--color-neutral-700)', marginTop: 3 }}>
-          Customer orders cancelled in G-System (UPD_STATUS 2) whose qty is already in a submitted ASN. Move the cancelled qty to order lines of the same part that G-System has received (UPD_STATUS 6, PO_MAPPED_FLAG N, not in an ASN); several lines and another destination are allowed when the qty adds up.
+        <h1 style={{ fontSize: 22, margin: 0 }}>Change Order Number</h1>
+        <div style={{ fontSize: 12.5, color: 'var(--color-neutral-700)', marginTop: 3, maxWidth: 860 }}>
+          Submitted ASN lines (TB_R_INSTRUCTION_D) whose customer order was cancelled in GTOPAS (UPD_STATUS 2). Tick the rows, expand one and pick a replacement order line of the same quantity
+          (received, on hold in ASN Cross Dock Creation), then Change Order No: the replacement is stored on the same rows, the hold of the replacement line is released and its PO mapping removed.
         </div>
       </div>
-
-      <div style={{ ...card, overflow: 'hidden' }}>
-        <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--color-divider)', fontSize: 12.5 }}>
-          <b>Cancelled qty in submitted ASNs</b> <span className="ax-muted">· {open.length} open · {open.filter((o) => !candidatesOf(lines, slices, o).length).length} waiting for a candidate</span>
+      <div style={{ ...card, padding: '14px 16px 16px' }}>
+        <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase', marginBottom: 11 }}>Search criteria</div>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 13 }}>
+          <div className="field" style={{ width: 240 }}><label>ASN No</label><input className="input" value={asnNo} maxLength={20} onChange={(e) => setAsnNo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} /></div>
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+            <button className="btn btn-secondary" disabled={!found} onClick={download}>Download</button>
+            <button className="btn btn-secondary" disabled={!found} onClick={clear}>Clear</button>
+            <button className="btn btn-primary" onClick={search}>Search</button>
+          </span>
         </div>
-        {open.length === 0 ? (
-          <div style={{ padding: '30px 24px', textAlign: 'center', fontSize: 13 }}>No cancelled qty in a submitted ASN.</div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5 }}>
-            <thead><tr>{['', 'ASN No', 'Part Number', 'Cancelled Customer Order', 'Destination', 'Cancelled Qty', 'Cases (from the last case)', 'Status'].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+      </div>
+      <div style={{ ...card }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', minWidth: 1900, borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5 }}>
+            <thead>
+              <tr>
+                <th style={{ ...thC, width: 34 }} rowSpan={2}><input type="checkbox" aria-label="Select all" disabled={!found} checked={found && shown.every((r) => sel.includes(r.key))}
+                  onChange={(e) => setSel(e.target.checked ? [...new Set([...sel, ...shown.map((r) => r.key)])] : sel.filter((k) => !shown.some((r) => r.key === k)))} /></th>
+                <th style={{ ...thC, width: 50 }} rowSpan={2}>Action</th>
+                {['ASN No', 'PO No', 'Part No', 'Case No', 'Case QTY'].map((h) => <th key={h} style={thC} rowSpan={2}>{h}</th>)}
+                <th style={thGroup} colSpan={6}>Cancel</th>
+                <th style={thGroup} colSpan={6}>Replacement</th>
+                {['Status', 'Created By', 'Created Date', 'Changed By', 'Changed Date'].map((h) => <th key={h} style={thC} rowSpan={2}>{h}</th>)}
+              </tr>
+              <tr>{[...SIX, ...SIX].map((h, i) => <th key={i} style={thC}>{h}</th>)}</tr>
+            </thead>
             <tbody>
-              {rows.map(({ o, cands, cases, chosen }) => {
-                const total = Object.values(chosen).reduce((a, b) => a + b, 0);
-                const isOpen = expanded === o.key;
+              {!found && <tr><td colSpan={24} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{applied === null ? 'Enter the ASN No and click Search.' : XD11_MSG.noData}</td></tr>}
+              {shown.map((r) => {
+                const v = cells(r);
+                const candidates = open[r.key] ? candidatesOf(db, r) : [];
                 return [
-                  <tr key={o.key}>
-                    <td style={td}><button className="btn btn-secondary" title="Replacement" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setExpanded(isOpen ? null : o.key)}>{isOpen ? '▾' : '▸'}</button></td>
-                    <td style={{ ...td, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{o.asnNo}</td>
-                    <td style={{ ...td, fontFamily: 'var(--font-mono)' }}>{o.partNo}</td>
-                    <td style={td}>{o.custOrderNo} <span className="ax-muted">serial {o.serialNo}</span></td>
-                    <td style={td}>{dest(o.destCd)}</td>
-                    <td style={{ ...td, fontWeight: 600 }}>{o.cancelQty}</td>
-                    <td style={td}>{cases.map((c) => `${c.caseNo}: ${c.qty}`).join(', ')}</td>
-                    <td style={td}>{cands.length ? <Chip tone="warn">Candidate available</Chip> : <Chip tone="neutral">Waiting for a candidate</Chip>}</td>
+                  <tr key={r.key}>
+                    <td style={tdC}><input type="checkbox" aria-label={`Select ${r.custOrderNo}`} checked={sel.includes(r.key)} onChange={() => setSel(sel.includes(r.key) ? sel.filter((k) => k !== r.key) : [...sel, r.key])} /></td>
+                    <td style={tdC}><button className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: 11 }} aria-label="Expand" onClick={() => setOpen({ ...open, [r.key]: !open[r.key] })}>{open[r.key] ? '▾' : '▸'}</button></td>
+                    {v.map((x, i) => (
+                      <td key={i} style={i === 3 ? { ...tdC, ...mono } : i === 4 || i === 10 || i === 16 ? tdR : i === 17 ? { ...td, fontWeight: 600, color: r.sts === '1' ? 'var(--color-accent-2-800)' : undefined } : tdC}>
+                        {i === 3 ? r.caseNos.map((c) => <div key={c}>{c}</div>) : x}
+                      </td>
+                    ))}
                   </tr>,
-                  isOpen && (
-                    <tr key={`${o.key}-d`}>
-                      <td colSpan={8} style={{ padding: '8px 16px 14px 50px', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-divider)' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                          <div>
-                            <div className="ax-lbl" style={{ marginBottom: 4 }}>Cases of {o.asnNo} (TB_R_INSTRUCTION)</div>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                              <thead><tr>{['Case No', 'Customer Order', 'Destination', 'Qty', 'PO No'].map((h) => <th key={h} style={{ ...th, background: 'transparent' }}>{h}</th>)}</tr></thead>
-                              <tbody>
-                                {slices.filter((s) => s.asnNo === o.asnNo).map((s) => (
-                                  <tr key={s.id} style={{ background: s.custOrderNo === o.custOrderNo ? 'var(--color-warn-bg, #fff8e6)' : undefined }}>
-                                    <td style={td}>{s.caseNo}</td><td style={td}>{s.custOrderNo}</td><td style={td}>{dest(s.destCd)}</td><td style={td}>{s.qty}</td><td style={td}>{s.poNo}</td>
+                  open[r.key] && (
+                    <tr key={`${r.key}-x`}>
+                      <td colSpan={24} style={{ padding: '6px 16px 12px 84px', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-divider)' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
+                          <table style={{ width: 760, borderCollapse: 'collapse', fontSize: 12 }}>
+                            <thead><tr><th style={{ ...th, background: 'transparent', width: 30 }} />{SIX.map((h) => <th key={h} style={{ ...th, background: 'transparent', textAlign: h === 'Order Qty' ? 'right' : 'center' }}>{h}</th>)}</tr></thead>
+                            <tbody>
+                              {candidates.length === 0 && <tr><td colSpan={7} style={{ ...td, textAlign: 'center' }}>{XD11_MSG.noData}</td></tr>}
+                              {candidates.map((c) => {
+                                const k = `${c.CUSTOMER_ORDER_NO}|${c.SERIAL_NO}|${c.DESTINATION_CD}|${c.DETAILED_ITEM_NO}`;
+                                return (
+                                  <tr key={k}>
+                                    <td style={tdC}><input type="checkbox" aria-label={`Replacement ${c.CUSTOMER_ORDER_NO}`} checked={cand[r.key] === k} onChange={() => setCand({ ...cand, [r.key]: cand[r.key] === k ? '' : k })} /></td>
+                                    <td style={tdC}>{c.ORDER_DT}</td><td style={tdC}>{c.CUSTOMER_ORDER_NO}</td><td style={tdC}>{c.DESTINATION_CD}</td><td style={tdC}>{c.DETAILED_ITEM_NO}</td><td style={tdC}>{c.SERIAL_NO}</td><td style={tdR}>{c.ORDER_STATUS_QTY}</td>
                                   </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                          <div>
-                            <div className="ax-lbl" style={{ marginBottom: 4 }}>Replacement order lines (same part, UPD_STATUS 6, PO_MAPPED_FLAG N, no ASN; oldest first)</div>
-                            {cands.length === 0 ? (
-                              <div className="ax-muted" style={{ fontSize: 12, padding: '8px 0' }}>No candidate yet. The cancelled qty stays in this list until G-System receives an order line of {o.partNo}.</div>
-                            ) : (
-                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                                <thead><tr><th style={{ ...th, background: 'transparent', width: 30 }} />{['Customer Order', 'Order Date', 'Destination', 'Qty'].map((h) => <th key={h} style={{ ...th, background: 'transparent' }}>{h}</th>)}</tr></thead>
-                                <tbody>
-                                  {cands.map((c) => (
-                                    <tr key={c.custOrderNo}>
-                                      <td style={td}><input type="checkbox" checked={!!chosen[c.custOrderNo]} onChange={(e) => {
-                                        const next = { ...chosen };
-                                        if (e.target.checked) next[c.custOrderNo] = c.qty; else delete next[c.custOrderNo];
-                                        setPick({ ...pick, [o.key]: next });
-                                      }} /></td>
-                                      <td style={td}>{c.custOrderNo}</td><td style={td}>{niceDate(c.orderDt)}</td><td style={td}>{dest(c.destCd)}</td><td style={td}>{c.qty}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            )}
-                            {cands.length > 0 && (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, fontSize: 12.5 }}>
-                                <span>Selected <b>{total}</b> of <b>{o.cancelQty}</b> pcs{total !== o.cancelQty && <span style={{ color: 'var(--color-danger)' }}> · the qty must add up to {o.cancelQty}</span>}</span>
-                                <button className="btn btn-primary" style={{ marginLeft: 'auto' }} disabled={total !== o.cancelQty} onClick={() => setConfirm(o)}>Change Order Number</button>
-                              </div>
-                            )}
-                          </div>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                          <button className="btn btn-primary" disabled={!found} onClick={() => change(r, candidates)}>Change Order No</button>
                         </div>
                       </td>
                     </tr>
@@ -265,31 +149,10 @@ export function ChangeOrderNumberPage() {
               })}
             </tbody>
           </table>
-        )}
+        </div>
+        <Pager total={rows.length} page={Math.min(page, pages)} size={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} />
       </div>
-
-      <div style={{ ...card, overflow: 'hidden' }}>
-        <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--color-divider)', fontSize: 12.5 }}><b>History</b> <span className="ax-muted">· TB_H_CROSSDOCK_ORDER_CHANGE</span></div>
-        {history.length === 0 ? (
-          <div style={{ padding: '20px 24px', textAlign: 'center', fontSize: 12.5, color: 'var(--color-neutral-600)' }}>No order number changed in this session.</div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5 }}>
-            <thead><tr>{['Time', 'ASN No', 'Case No', 'Part Number', 'From Order', 'To Order', 'To Destination', 'Qty', 'By'].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-            <tbody>
-              {history.map((h, i) => (
-                <tr key={i}><td style={td}>{h.at}</td><td style={td}>{h.asnNo}</td><td style={td}>{h.caseNo}</td><td style={td}>{h.partNo}</td><td style={td}>{h.fromOrder}</td><td style={td}>{h.toOrder}</td><td style={td}>{dest(h.toDest)}</td><td style={td}>{h.qty}</td><td style={td}>{h.by}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {confirm && confirmRow && (
-        <Modal title="Change Order Number?" onClose={() => setConfirm(null)}
-          actions={<><button className="btn btn-secondary" onClick={() => setConfirm(null)}>No</button><button className="btn btn-primary" onClick={() => save(confirm, confirmRow.chosen)}>Yes, change</button></>}>
-          {confirm.cancelQty} pcs of {confirm.custOrderNo} in {confirm.asnNo} ({confirmRow.cases.map((c) => `${c.caseNo}: ${c.qty}`).join(', ')}) will be moved to {Object.entries(confirmRow.chosen).map(([co, q]) => `${co} (${q})`).join(' + ')}.
-        </Modal>
-      )}
+      {dialog && <MessageDialog dialog={dialog} onClose={() => setDialog(null)} />}
     </div>
   );
 }

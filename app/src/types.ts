@@ -25,7 +25,7 @@ export const SYNC_STATUS: SystemRow<SyncStatus>[] = [
 ];
 
 /** TB_M_PART_CANDIDATE.LAST_SOURCE. */
-export type LastSource = 'SCREEN' | 'UPLOAD';
+export type LastSource = 'SCREEN' | 'UPLOAD' | 'CALC';
 
 /** Identity of a part row: PK of TB_M_PART_CANDIDATE is (PART_NO, PERIOD). */
 export interface PartKey {
@@ -112,7 +112,7 @@ export type TabView = 'part' | 'dest';
 export interface HistRow {
   p: string;
   per: string;
-  eventType: 'Add' | 'Edit';
+  eventType: 'Add' | 'Edit' | 'CALC';
   source: 'Screen' | 'Upload' | 'Batch';
   uploadId: number | null;
   destCode: string | null;
@@ -164,7 +164,7 @@ export interface LogLine {
 
 /** Log header of an upload run (TB_R_LOG_H): Batch ID, function name, status and times. */
 export interface UploadRecord {
-  target: 'part' | 'mapping';
+  target: 'part' | 'mapping' | 'calc';
   batchId: number;
   fn: string;
   fileName: string;
@@ -178,4 +178,90 @@ export interface Notice {
   type: 'Info' | 'Error' | 'Confirm';
   text: string;
   onYes?: () => void;
+}
+
+/* ---------------------------------------------------------------- System Integration (XD13 / XD04 / XD08) and XD05 */
+
+/** TB_M_SYSTEM row (one structure on the web, XD01 / XD05 / XD10 layout). */
+export interface SystemMasterRow {
+  SYSTEM_TYPE: string;
+  SYSTEM_CD: string;
+  SYSTEM_VALUE: string;
+  REMARK?: string;
+}
+
+/** TB_M_H0125_DESTINATION (Surrounding and NSP copies, XD13). Dates as 'YYYY-MM-DD HH:mm:ss'. */
+export interface DestinationRow {
+  DESTINATION_CD: string;
+  CUSTOMER_CD: string;
+  ORDER_TRANSPORTATION_CD: string;
+  BO_INSTRUCTION_CD: string;
+  DESTINATION_NAME_ENG: string;
+  REGION_CD: string;
+  COUNTRY_NAME_ENG: string;
+  CREATED_BY: string;
+  CREATED_DT: string;
+  CHANGED_BY: string | null;
+  CHANGED_DT: string | null;
+}
+
+/** TB_R_ACTUAL_DEMAND_SUMMARY (Surrounding and NSP copies, XD04; read by XD05). PK = the first five columns. */
+export interface ActualDemandRow {
+  GROUPING_BUYER_CD: string;
+  GROUPING_PD_CD: string;
+  /** N (normal) / S (special); TB_M_SYSTEM DAD_CALCULATION ORDER_TYPE lists the groups XD05 sums. */
+  ORDER_TYPE_GROUP: string;
+  /** YYYYMM. */
+  DEMAND_MONTH_YEAR: string;
+  PART_NO: string;
+  MAD: number;
+  DAD: number;
+  EM_MS_FLAG: string;
+  CREATED_BY: string;
+  CREATED_DT: string;
+  CHANGED_BY: string | null;
+  CHANGED_DT: string | null;
+}
+
+/** TB_R_H0253_ORDER_CONTROL_PRE (Surrounding and NSP copies, XD08): the ERD PK (8 columns) and the columns the flow uses. */
+export interface OrderControlRow {
+  CUSTOMER_CD: string;
+  CUSTOMER_ORDER_NO: string;
+  ORDER_DT: string;
+  ORDER_TIME: string;
+  DESTINATION_CD: string;
+  DETAILED_ITEM_NO: string;
+  SHIPPING_PART_NO: string;
+  SERIAL_NO: string;
+  ORIGINAL_SHIPPING_QTY: number;
+  ORDER_STATUS_QTY: number;
+  /** 7 order / 2 cancel / 6 received (TB_M_SYSTEM ORDER_CONTROL list). */
+  ORDER_STATUS: string;
+  INTF_UPDATE_DT: string;
+  /** NSP-only columns (null on the Surrounding copy). */
+  HOLD_FLAG: string | null;
+  PO_MAPPED_FLAG: string | null;
+  UPD_STATUS: string | null;
+  CREATE_DT: string;
+  CREATE_BY: string;
+  CHANGED_DT: string | null;
+  CHANGED_BY: string | null;
+}
+
+/** TB_R_PART_MAD_RESULT (XD05 result, DR name TB_R_PART_DAD_RESULT). PK PERIOD + PART_NO. */
+export interface PartMadResultRow {
+  PERIOD: string;
+  PART_NO: string;
+  MONTH_FROM: string;
+  MONTH_TO: string;
+  NUM_OF_MONTH: number;
+  TOTAL_MAD: number;
+  AVG_MAD: number;
+  MIN_MAD: number;
+  OLD_STATUS: PartStatus;
+  NEW_STATUS: PartStatus;
+  CREATED_BY: string;
+  CREATED_DT: string;
+  CHANGED_BY: string | null;
+  CHANGED_DT: string | null;
 }

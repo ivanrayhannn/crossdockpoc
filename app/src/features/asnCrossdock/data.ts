@@ -1,415 +1,461 @@
-/* ASN Crossdock — mock data and the Search pre-mapping of XD09 (decided 21-Oct):
-   - the open qty of the customer order lines (H0253, order status 7, Hold Flag N) is read in the H0253 order
-     (Allocation Priority = Customer Order Date, Customer Code, Customer Order No, Order Date, Order Time, Destination, Detailed Item No, Serial No);
-   - per unit (Part Number + Customer Order Date, oldest date first) the released POs are given in PO date order;
-   - the pcs are cut into supplier cases of pcs/case (a case can hold several lines and destinations);
-   - an ASN may stop only after a case where every destination of the unit is a multiple of pcs/case (CUT_FLAG Y), because the
-     warehouse packs 1 case = 1 destination; a case is Ready when it and every earlier case have a released PO. */
-
-export const PCS_PER_CASE = 6;
-export interface Supplier {
-  code: string;
-  plant: string;
-  name: string;
-}
-
-/** Supplier Code + Supplier Plant; one ASN is always for one of them (existing rule). */
-export const SUPPLIERS: Record<string, Supplier> = {
-  '5001-1': { code: '5001', plant: '1', name: 'PT Dummy Supplier Indonesia' },
-  '5002-1': { code: '5002', plant: '1', name: 'PT Contoh Komponen' },
-};
-
-/** Supplier of the login user in the supplier view (the D/S team sees every supplier). */
-export const LOGIN_SUPPLIER = '5001-1';
-
-export interface Dest {
-  code: string;
-  short: string;
-  name: string;
-}
-
-/** 7-digit destination code (TB_M_H0125_DESTINATION.DESTINATION_CD). */
-export const DESTS: Record<string, Dest> = {
-  '9715310': { code: '9715310', short: 'KR', name: 'Korea' },
-  '9811110': { code: '9811110', short: 'TW', name: 'Taiwan' },
-  '9722D10': { code: '9722D10', short: 'JP', name: 'Japan' },
-  '982220': { code: '982220', short: 'AU', name: 'Australia' },
-};
-
-/** A customer order line of H0253 (order status 7); on a slice of TB_T_INSTRUCTION_D (rows of 1 pc summed) the PO fields are filled and qty is the slice qty. */
-export interface InstrLine {
-  id: string;
-  custCd: string;
-  custOrderNo: string;
-  /** Customer Order Date (ISO) = Allocation Priority. */
-  orderDt: string;
-  orderTime: string;
-  destCd: string;
-  detailedItemNo: string;
-  serialNo: string;
-  partNo: string;
-  qty: number;
-  /** Supplier PO of the slice; null while not assigned. */
-  poNo: string | null;
-  /** Release date of the PO (ISO). */
-  poDate: string | null;
-  manifestNo: string | null;
-  manifestItemNo: string | null;
-  /** Supplier Code + Plant key of SUPPLIERS. */
-  supplier: string;
-  /** Change in G-System written to UPD_STATUS by XD08 on date (a line with UPD_STATUS is not taken by XD09). */
-  upd?: { status: '2' | '6'; date: string };
-}
-
-export const PART_NAME: Record<string, string> = {
-  'PART-X': 'Dummy Part X',
-  'PART-D': 'Dummy Part D',
-};
-
-/** Supplier of each part (PO supplier of the Pra Daily Order). */
-export const PART_SUPPLIER: Record<string, string> = { 'PART-X': '5001-1', 'PART-D': '5002-1' };
-
-const VN = '9715310';
-const PH = '9811110';
-const TH = '9722D10';
-const D4 = '982220';
-/** Customer code per destination (order key 2), as in simulasi_asn_rev.xlsx. */
-const CUST: Record<string, string> = { [VN]: '9715300', [TH]: '9722D10', [PH]: '9811100', [D4]: '982200' };
-
-type Raw = [order: string, dest: string, qty: number, upd?: { status: '2' | '6'; date: string }];
-
-function lines(orderDt: string, partNo: string, raw: Raw[]): InstrLine[] {
-  return raw.map(([order, dest, qty, upd]) => ({
-    id: `${partNo}|${orderDt}|${order}|001`,
-    custCd: CUST[dest],
-    custOrderNo: order,
-    orderDt,
-    orderTime: '080000',
-    destCd: dest,
-    detailedItemNo: '001',
-    serialNo: '0000001',
-    partNo,
-    qty,
-    poNo: null,
-    poDate: null,
-    manifestNo: null,
-    manifestItemNo: null,
-    supplier: PART_SUPPLIER[partNo],
-    upd,
-  }));
-}
-
-/** H0253 lines = simulasi_asn_rev.xlsx (PART-X, 6 pcs/case). A line is replicated by XD08 the day after its Customer Order Date.
- * - 15-Oct CO-14101 VN 6 (ASN0001), CO-14102 TH 6 (hold, cancelled 17-Oct).
- * - 16-Oct CO-14103 TH 6 (ASN0002). 17-Oct: 4 destinations, 30 pcs, PO 18 (short) + split PO 12; CO-14104 cancelled 19-Oct after ASN0003.
- * - 18-Oct: 3 destinations (ASN0005). 19-Oct: CO-14111 TH 6 (received without ASN 21-Oct), CO-14115 VN 12 (ASN0006 + ASN0007).
- * PART-D of a second supplier is not in the workbook: it only shows the rule one ASN = one Supplier Code + Plant (D/S team). */
-export const H0253: InstrLine[] = [
-  ...lines('2026-10-15', 'PART-X', [['CO-14101', VN, 6], ['CO-14102', TH, 6, { status: '2', date: '2026-10-17' }]]),
-  ...lines('2026-10-16', 'PART-X', [['CO-14103', TH, 6]]),
-  ...lines('2026-10-17', 'PART-X', [['CO-14104', TH, 6, { status: '2', date: '2026-10-19' }], ['CO-14105', VN, 6], ['CO-14106', VN, 3],
-    ['CO-14107', VN, 3], ['CO-14109', PH, 6], ['CO-14110', D4, 6]]),
-  ...lines('2026-10-18', 'PART-X', [['CO-14112', VN, 6], ['CO-14113', PH, 6], ['CO-14114', D4, 6]]),
-  ...lines('2026-10-19', 'PART-X', [['CO-14111', TH, 6, { status: '6', date: '2026-10-21' }], ['CO-14115', VN, 12]]),
-  ...lines('2026-10-17', 'PART-D', [['CO-13007', VN, 6], ['CO-13008', TH, 4], ['CO-13009', TH, 2]]),
-];
-
-/** Hold Flag Y set by the D/S team before the first Search (CO-14102, 16-Oct). */
-export const HOLD_INIT: Record<string, boolean> = { 'PART-X|2026-10-15|CO-14102|001': true };
-
-/** Crossdock PO part of the Pra Daily Order (manifest with CROSS_DOCK_FLAG = 'X'); released on poDate.
- * Business logic: one PO per Part Number per Customer Order Date, PO date = order date + 1, qty = total order qty of all destinations;
- * a lower qty is an abnormality and the rest comes in a split PO later. */
-export interface Po {
-  poNo: string;
-  manifestNo: string;
-  manifestItemNo: string;
-  partNo: string;
-  qty: number;
-  poDate: string;
-  /** Customer Order Date the PO is for. */
-  orderDt: string;
-  /** Split PO: the rest of a short PO. */
-  split?: boolean;
-}
-
-/** PO of simulasi_asn_rev.xlsx: one PO per Customer Order Date, PO date = order date + 1; PO-0004 = split PO of 17-Oct (PO-0003 18 < 30). */
-export const POS: Po[] = [
-  { poNo: 'PO-0001', manifestNo: 'MF-0001', manifestItemNo: '0001', partNo: 'PART-X', qty: 12, poDate: '2026-10-16', orderDt: '2026-10-15' },
-  { poNo: 'PO-0002', manifestNo: 'MF-0002', manifestItemNo: '0001', partNo: 'PART-X', qty: 6, poDate: '2026-10-17', orderDt: '2026-10-16' },
-  { poNo: 'PO-0003', manifestNo: 'MF-0003', manifestItemNo: '0001', partNo: 'PART-X', qty: 18, poDate: '2026-10-18', orderDt: '2026-10-17' },
-  { poNo: 'PO-0004', manifestNo: 'MF-0004', manifestItemNo: '0001', partNo: 'PART-X', qty: 12, poDate: '2026-10-19', orderDt: '2026-10-17', split: true },
-  { poNo: 'PO-0005', manifestNo: 'MF-0005', manifestItemNo: '0001', partNo: 'PART-X', qty: 18, poDate: '2026-10-19', orderDt: '2026-10-18' },
-  { poNo: 'PO-0006', manifestNo: 'MF-0006', manifestItemNo: '0001', partNo: 'PART-X', qty: 18, poDate: '2026-10-20', orderDt: '2026-10-19' },
-  { poNo: 'PO-0007', manifestNo: 'MF-0007', manifestItemNo: '0001', partNo: 'PART-D', qty: 12, poDate: '2026-10-18', orderDt: '2026-10-17' },
-];
-
-export const BUSINESS_DATES = ['2026-10-16', '2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22'];
+/* ASN Cross Dock chain (XD08 replicate -> XD09 mapping -> XD10 ASN Creation -> XD11 Change Order Number): the tables of the
+   DR on the final ERD names, kept in the browser (asnStore.ts). Column names follow erd_final.json for TB_R_INSTRUCTION_H / _D
+   and TB_R_H0253_ORDER_CONTROL_PRE; the existing NSP tables (PRA daily order, daily order, case label pool, driver data,
+   TB_M_SYSTEM) use the DR column names. Dates are ISO 'YYYY-MM-DD'; audit stamps 'YYYY-MM-DD HH:MM:SS'. */
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+export function isoOf(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+/** System date of the prototype (the real date of the browser). */
+export const TODAY = isoOf(new Date());
+export function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return isoOf(new Date(y, m - 1, d + n));
+}
 export function niceDate(iso: string | null): string {
   if (!iso) return '—';
   const [y, m, d] = iso.split('-');
   return `${d}-${MON[Number(m) - 1]}-${y}`;
 }
-export function addDays(iso: string, n: number): string {
-  const t = new Date(`${iso}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + n);
-  return t.toISOString().slice(0, 10);
+/** SystemDate as stored in the audit columns. */
+export function stamp(d = new Date()): string {
+  return `${isoOf(d)} ${d.toTimeString().slice(0, 8)}`;
 }
 
-/** H0253 order key: Allocation Priority (= Customer Order Date), then the PK columns of the replicate. */
-function scanKey(l: InstrLine): string {
-  return [l.orderDt, l.custCd, l.custOrderNo, l.orderDt, l.orderTime, l.destCd, l.detailedItemNo, l.serialNo].join('|');
-}
-
-/** A supplier case of a unit: PCS_PER_CASE pcs in H0253 order. */
-export interface UnitCase {
-  seq: number;
-  lines: InstrLine[];
-  qty: number;
-  /** CUT_FLAG: the ASN may stop after this case (every destination of the unit a multiple of pcs/case). */
-  cut: boolean;
-  /** Case Group (GROUP_SEQ): the cases up to a CUT_FLAG Y; the cases of a group are always sent together. */
-  group: number;
-  /** This case and every earlier case have a released PO. */
-  ready: boolean;
-  /** Destinations that would not close their warehouse case if the ASN stopped here. */
-  openDests: string[];
-}
-
-export type UnitStatus = 'ready' | 'partial' | 'notReady' | 'created' | 'hold';
-
-export interface Unit {
-  /** Part Number + Customer Order Date. */
-  key: string;
-  partNo: string;
-  /** Supplier Code + Plant key of SUPPLIERS. */
-  supplier: string;
-  orderDt: string;
-  /** Open order lines in H0253 order (Hold Flag = N, qty = open qty). */
-  lines: InstrLine[];
-  /** Order lines put on hold by the D/S team (Hold Flag = Y); shown in the D/S detail only. */
-  heldLines: InstrLine[];
-  /** Open qty of the unit. */
-  qty: number;
-  cases: UnitCase[];
-  caseCount: number;
-  /** PO Readiness: Ready cases. */
-  readyCases: number;
-  /** Customer order lines (held pcs) taken out of the unit by Hold per case (D/S); they take no PO. */
-  caseHeld: InstrLine[];
-  caseHeldQty: number;
-  /** The Part Number of the unit is on hold by the D/S team (every Customer Order Date). */
-  unitHold: boolean;
-  /** Cases the user may end the selection on (CUT_FLAG Y and Ready). */
-  validEnds: number[];
-  /** Some qty of the unit is already in a submitted ASN. */
-  sent: boolean;
-  status: UnitStatus;
-  /** PO check of the Customer Order Date (business logic 1-2). */
-  poCheck: PoCheck;
-}
-
-export interface PoCheck {
-  /** Total customer order qty of all destinations. */
-  orderQty: number;
-  /** Expected PO date (order date + 1). */
-  due: string;
-  /** Regular PO of the order date, released by the business date (null = not released yet). */
-  regular: Po | null;
-  /** Split POs released by the business date. */
-  splits: Po[];
-  /** Regular PO qty < order qty (abnormality). */
-  short: boolean;
-  /** Qty still without a released PO. */
-  missing: number;
-}
-
-export function unitKey(partNo: string, orderDt: string): string {
-  return `${partNo}|${orderDt}`;
-}
-
-const STATUS_ORDER: Record<UnitStatus, number> = { ready: 0, partial: 1, notReady: 2, hold: 3, created: 4 };
-
-/** Cuts the open qty of one unit (lines in H0253 order) into supplier cases, taking the PO qty in order (pos are reduced in place). */
-function cutCases(ls: InstrLine[], pos: { po: Po; open: number }[]): UnitCase[] {
-  const slices: InstrLine[][] = [];
-  let cur: InstrLine[] = [];
-  let room = PCS_PER_CASE;
-  for (const l of ls) {
-    let left = l.qty;
-    while (left > 0) {
-      const p = pos.find((x) => x.open > 0);
-      const q = Math.min(left, room, p ? p.open : left);
-      if (p) p.open -= q;
-      cur.push({ ...l, qty: q, poNo: p?.po.poNo ?? null, poDate: p?.po.poDate ?? null, manifestNo: p?.po.manifestNo ?? null, manifestItemNo: p?.po.manifestItemNo ?? null });
-      left -= q;
-      room -= q;
-      if (room === 0) {
-        slices.push(cur);
-        cur = [];
-        room = PCS_PER_CASE;
-      }
-    }
-  }
-  if (cur.length) slices.push(cur);
-  const cum: Record<string, number> = {};
-  let ready = true;
-  let group = 1;
-  return slices.map((c, i) => {
-    c.forEach((s) => (cum[s.destCd] = (cum[s.destCd] ?? 0) + s.qty));
-    ready = ready && c.every((s) => !!s.poNo);
-    const openDests = Object.keys(cum).filter((d) => cum[d] % PCS_PER_CASE !== 0);
-    const out = { seq: i + 1, lines: c, qty: c.reduce((a, s) => a + s.qty, 0), cut: openDests.length === 0, group, ready, openDests };
-    if (out.cut) group += 1;
-    return out;
-  });
-}
-
-/** XD09 [Search]: open qty (order qty - qty in submitted ASNs) of the lines not on hold, in H0253 order, pre-mapped to the POs released
- * by the business date (open PO qty = PO qty - qty in submitted ASNs), cut into supplier cases. Units of a part take the POs oldest date first. */
-export function buildUnits(today: string, sentByLine: Record<string, number>, sentByPo: Record<string, number>, hold: Record<string, boolean> = {},
-  noAsn = false, opts: { partHold?: Record<string, boolean>; caseHold?: Record<string, number>; caseRel?: Record<string, boolean> } = {}): Unit[] {
-  const units: Unit[] = [];
-  for (const partNo of [...new Set(H0253.map((l) => l.partNo))]) {
-    const released = POS.filter((p) => p.partNo === partNo && p.poDate <= today);
-    const pos = [...released].sort((a, b) => a.poDate.localeCompare(b.poDate) || a.poNo.localeCompare(b.poNo))
-      .map((po) => ({ po, open: po.qty - (sentByPo[po.poNo] ?? 0) }));
-    // replicated by XD08 the day after the Customer Order Date
-    const partLines = H0253.filter((l) => l.partNo === partNo && l.orderDt < today).sort((a, b) => scanKey(a).localeCompare(scanKey(b)));
-    for (const orderDt of [...new Set(partLines.map((l) => l.orderDt))]) {
-      const all = partLines.filter((l) => l.orderDt === orderDt);
-      // lines with UPD_STATUS (changed in G-System) are not taken
-      // without any ASN nothing can be received in G-System: only the cancels (status 2) apply
-      const open = all.filter((l) => !(l.upd && l.upd.date <= today && (!noAsn || l.upd.status === '2'))).map((l) => ({ ...l, qty: l.qty - (sentByLine[l.id] ?? 0) })).filter((l) => l.qty > 0);
-      const notHeld = open.filter((l) => !hold[l.id]);
-      // Hold per case (D/S): the pcs of a held case leave the unit before the PO pouring, so they take no PO; the PO qty goes on to
-      // the next lines (same date, then the next Customer Order Dates). The other cases keep their own PO readiness.
-      const ch = opts.caseHold ?? {};
-      const caseHeld = notHeld.filter((l) => ch[l.id]).map((l) => ({ ...l, qty: Math.min(ch[l.id], l.qty), poNo: null }));
-      // Released from a hold (FB-183): the line goes to the end of its Customer Order Date, so the lines of the same date that took the
-      // PO in the meantime keep it; it still comes before the newer dates (oldest date first).
-      const rel = opts.caseRel ?? {};
-      const free = notHeld.map((l) => ({ ...l, qty: l.qty - Math.min(ch[l.id] ?? 0, l.qty) })).filter((l) => l.qty > 0);
-      const ls = [...free.filter((l) => !rel[l.id]), ...free.filter((l) => rel[l.id])];
-      const cases = cutCases(ls, pos);
-      const key = unitKey(partNo, orderDt);
-      const readyCases = cases.filter((c) => c.ready).length;
-      const unitHold = !!opts.partHold?.[partNo];
-      const sent = all.some((l) => (sentByLine[l.id] ?? 0) > 0);
-      const status: UnitStatus = !open.length ? 'created' : !ls.length || unitHold ? 'hold' : readyCases === cases.length ? 'ready'
-        : cases.some((c) => c.ready && c.cut) ? 'partial' : 'notReady';
-      const orderQty = all.reduce((a, l) => a + l.qty, 0);
-      const forDate = released.filter((p) => p.orderDt === orderDt);
-      const regular = forDate.find((p) => !p.split) ?? null;
-      const splits = forDate.filter((p) => p.split);
-      const poCheck: PoCheck = {
-        orderQty, due: addDays(orderDt, 1), regular, splits, short: !!regular && regular.qty < orderQty,
-        missing: Math.max(0, orderQty - forDate.reduce((a, p) => a + p.qty, 0)),
-      };
-      units.push({
-        key, partNo, supplier: all[0].supplier, orderDt, lines: ls, heldLines: open.filter((l) => hold[l.id]),
-        qty: ls.reduce((a, l) => a + l.qty, 0), cases, caseCount: cases.length, readyCases, caseHeld, caseHeldQty: caseHeld.reduce((a, l) => a + l.qty, 0), unitHold,
-        validEnds: unitHold ? [] : cases.filter((c) => c.ready && c.cut).map((c) => c.seq), sent, status, poCheck,
-      });
-    }
-  }
-  return units.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.partNo.localeCompare(b.partNo) || a.orderDt.localeCompare(b.orderDt));
-}
-
-/** Cases of a Case Group of the unit. */
-export function groupCases(u: Unit, group: number): UnitCase[] {
-  return u.cases.filter((c) => c.group === group);
-}
-
-/** The selection of a unit always ends on the last case of a Case Group: ticking case n gives the first valid end >= n (null when none). */
-export function endFor(u: Unit, n: number): number | null {
-  return u.validEnds.find((e) => e >= n) ?? null;
-}
-
-/** Unticking case n goes back to the previous valid end (null = nothing ticked). */
-export function endBefore(u: Unit, n: number): number | null {
-  return [...u.validEnds].reverse().find((e) => e < n) ?? null;
-}
-
-export function contentOf(ls: InstrLine[]): string {
-  return ls.map((l) => `${DESTS[l.destCd].short} ${l.qty} (${l.custOrderNo})`).join(' + ');
-}
-
-export interface AsnCase {
-  seq: number;
-  partNo: string;
-  orderDt: string;
-  lines: InstrLine[];
-  qty: number;
-}
-
-/** Cases of an ASN: cases 1..end of each selected unit (supplier cases in H0253 order), numbered through the ASN. */
-export function buildCases(sel: { unit: Unit; end: number }[]): AsnCase[] {
-  const out: AsnCase[] = [];
-  for (const { unit, end } of sel) {
-    for (const c of unit.cases.slice(0, end)) out.push({ seq: out.length + 1, partNo: unit.partNo, orderDt: unit.orderDt, lines: c.lines, qty: c.qty });
-  }
-  return out;
-}
-
-export function caseNoOf(asnNo: string, seq: number): string {
-  return `C-${asnNo.replace(/^ASN/, '')}-${String(seq).padStart(2, '0')}`;
-}
-
-/** ASN number as in simulasi_asn_rev.xlsx (ASN0001, ASN0002, ...). */
-export function asnNoFor(seq: number): string {
-  return `ASN${String(seq).padStart(4, '0')}`;
-}
-
-export interface RitCycle {
+/** One TB_R_LOG_D line of a batch run (Message No of the DR Logging_Message). */
+export interface BatchLine {
+  type: 'Info' | 'Error';
   no: string;
-  route: string;
+  text: string;
 }
 
-/** Mock route master: a holiday has no rit cycle, Saturday has one (the workbook days 16-22 Oct all have a rit). */
-const NO_RIT = ['2026-10-25', '2026-11-01'];
-export function ritCyclesFor(deliveryDate: string): RitCycle[] {
-  if (!deliveryDate) return [];
-  const day = new Date(`${deliveryDate}T00:00:00Z`).getUTCDay();
-  const all = [{ no: 'Rit 1', route: 'SD01' }, { no: 'Rit 2', route: 'SD02' }, { no: 'Rit 3', route: 'SD03' }];
-  if (NO_RIT.includes(deliveryDate)) return [];
-  return day === 6 ? all.slice(0, 1) : all;
+/* ---- TB_M_SYSTEM rows of the chain (one structure, D2) ---- */
+
+export interface SystemRow {
+  SYSTEM_TYPE: string;
+  SYSTEM_CD: string;
+  SYSTEM_VALUE: string;
+}
+/** CONVERT_MONTH: the one-character month of the ASN No (Jan..Sep = 1..9, Oct = A, Nov = B, Dec = C; the DR leaves it undefined). */
+const CONVERT_MONTH = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C'];
+export const SYSTEM: SystemRow[] = [
+  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready' },
+  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
+  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready' },
+  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'No' },
+  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Yes' },
+  { SYSTEM_TYPE: 'XDOCK_PO_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Ready' },
+  { SYSTEM_TYPE: 'XDOCK_PO_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
+  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not yet Change' },
+  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Already Change' },
+  ...CONVERT_MONTH.map((v, i) => ({ SYSTEM_TYPE: 'CONVERT_MONTH', SYSTEM_CD: pad(i + 1), SYSTEM_VALUE: v })),
+];
+export function sysRows(type: string): SystemRow[] {
+  return SYSTEM.filter((r) => r.SYSTEM_TYPE === type);
+}
+/** 'SYSTEM_CD - SYSTEM_VALUE' (TB_M_SYSTEM!J3); '-' for a null code. */
+export function sysLabel(type: string, cd: string | null): string {
+  if (cd === null || cd === '') return '-';
+  const r = SYSTEM.find((x) => x.SYSTEM_TYPE === type && x.SYSTEM_CD === cd);
+  return r ? `${r.SYSTEM_CD} - ${r.SYSTEM_VALUE}` : cd;
+}
+export function convertMonth(iso: string): string {
+  return SYSTEM.find((r) => r.SYSTEM_TYPE === 'CONVERT_MONTH' && r.SYSTEM_CD === iso.slice(5, 7))?.SYSTEM_VALUE ?? '?';
 }
 
-export interface SubmittedAsn {
-  asnNo: string;
-  /** Supplier Code + Plant key of SUPPLIERS (one ASN = one supplier + plant). */
-  supplier: string;
-  deliveryDate: string;
-  rit: RitCycle;
-  unitKeys: string[];
-  cases: AsnCase[];
-  createdBy: string;
-  createdAt: string;
-  /** Business date of the creation. */
-  businessDate: string;
-  /** ASN of simulasi_asn_rev.xlsx created before the business date. */
-  seed?: boolean;
+/* ---- login users of the prototype (Param.UserLogin / Param.CompanyCodeUserLogin) ---- */
+
+export interface Login {
+  company: string;
+  user: string;
+  label: string;
+}
+export const LOGINS: Login[] = [
+  { company: '1000', user: 'Ali R', label: 'TMMIN (1000)' },
+  { company: '5011', user: 'Supplier 5011', label: 'Supplier 5011-1' },
+  { company: '5238', user: 'Supplier 5238', label: 'Sub Supplier 5238-3' },
+];
+
+/* ---- row types (column names of the ERD / DR) ---- */
+
+/** TB_R_H0253_ORDER_CONTROL_PRE (replicated by XD08), the columns the chain uses. */
+export interface H0253Row {
+  CUSTOMER_CD: string;
+  CUSTOMER_ORDER_NO: string;
+  ORDER_DT: string;
+  ORDER_TIME: string;
+  DESTINATION_CD: string;
+  DETAILED_ITEM_NO: string;
+  SHIPPING_PART_NO: string;
+  SERIAL_NO: string;
+  ORDER_STATUS_QTY: number;
+  ORDER_STATUS: string;
+  HOLD_FLAG: string | null;
+  PO_MAPPED_FLAG: string | null;
+  UPD_STATUS: string | null;
+  CREATE_BY: string;
+  CREATE_DT: string;
+  CHANGED_BY: string | null;
+  CHANGED_DT: string | null;
 }
 
-/** Qty already in submitted ASNs per H0253 line and per PO. */
-export function sentQty(asns: SubmittedAsn[]): { byLine: Record<string, number>; byPo: Record<string, number> } {
-  const byLine: Record<string, number> = {};
-  const byPo: Record<string, number> = {};
-  for (const a of asns) {
-    for (const c of a.cases) {
-      for (const l of c.lines) {
-        byLine[l.id] = (byLine[l.id] ?? 0) + l.qty;
-        if (l.poNo) byPo[l.poNo] = (byPo[l.poNo] ?? 0) + l.qty;
-      }
-    }
-  }
-  return { byLine, byPo };
+/** TB_R_PRA_DAILY_ORDER_MANIFEST (existing NSP), one PO manifest of the supplier; CROSS_DOCK_FLAG 'X' = cross-dock PO. */
+export interface PraManifest {
+  MANIFEST_NO: string;
+  PO_NO: string;
+  PO_DT: string;
+  SUPPLIER_CD: string;
+  SUPPLIER_PLANT: string;
+  SUB_SUPP_CD: string | null;
+  SUB_SUPP_PLANT: string | null;
+  SUPPLIER_NAME: string;
+  ORDER_TYPE: string;
+  DOCK_CD: string;
+  DEPOT_CD: string;
+  DELIVERY_DT: string;
+  SUB_ROUTE_CD: string;
+  SUB_ROUTE_SEQ: string;
+  CROSS_DOCK_FLAG: string;
+  MANIFEST_LAST_SEQ: string;
+  TOTAL_QTY: number;
+  TOTAL_QTY_DELIVERY: number;
+  TOTAL_QTY_REMAIN: number;
 }
 
-/** PO order qty of the Pra Daily Order part. */
-export function poQtyOf(poNo: string): number {
-  return POS.find((p) => p.poNo === poNo)?.qty ?? 0;
+/** TB_R_PRA_DAILY_ORDER_PART (existing NSP), one part line of the PO manifest. */
+export interface PraPart {
+  MANIFEST_NO: string;
+  MANIFEST_ITEM: string;
+  PO_NO: string;
+  PO_ITEM: string;
+  PART_NO: string;
+  PART_NAME: string;
+  ORDER_QTY: number;
+  DELIVERY_QTY: number;
+  REMAIN_QTY: number;
+  DELIVERY_DT: string;
+  QTY_PER_CONTAINER: number;
+  KANBAN_NO: string;
+}
+
+/** Part master of the chain: TB_M_PART_CANDIDATE.PCS_CASE (D.2 of XD09) and the CROSS_DOCK_FLAG of the part. */
+export interface PartMaster {
+  PART_NO: string;
+  PART_NAME: string;
+  PCS_CASE: number;
+  CROSS_DOCK_FLAG: string;
+}
+
+/** TB_R_CASE_LABEL_LAST_SEQ as the DR uses it: a pool of labels, CASE_NO = SUPPLIER_CD + SUPPLIER_PLANT + INITIAL_PALETIZE_CD + CASE_LABEL_LAST_SEQ. */
+export interface CaseLabel {
+  SUPPLIER_CD: string;
+  SUPPLIER_PLANT: string;
+  INITIAL_PALETIZE_CD: string;
+  CASE_LABEL_LAST_SEQ: string;
+  USED_FLAG: string | null;
+  /** The full ASN No that used the label (XD10 Submit). */
+  ASN_LAST_SEQ: string | null;
+  CREATED_BY: string;
+}
+export function caseNoOf(l: CaseLabel): string {
+  return `${l.SUPPLIER_CD}${l.SUPPLIER_PLANT}${l.INITIAL_PALETIZE_CD}${l.CASE_LABEL_LAST_SEQ}`;
+}
+
+/** TB_R_INSTRUCTION_H (ERD): one row per Customer Order Date + Part + Supplier / Plant, written by XD09. */
+export interface InstrH {
+  ORDER_DT: string;
+  SHIPPING_PART_NO: string;
+  SUPPLIER_CD: string;
+  SUPPLIER_PLANT: string;
+  ORDER_STATUS_QTY: number;
+  SUB_SUPP_CD: string | null;
+  SUB_SUPP_PLANT: string | null;
+  CASE: number;
+  DELIVERY_DATE: string;
+  SUB_ROUTE_CD: string;
+  SUB_ROUTE_SEQ: string;
+  SUBMIT_ASN_STS: string;
+  HOLD_STS: string | null;
+  ALREADY_SUBMIT_STS: string | null;
+  CREATED_BY: string;
+  CREATED_DT: string;
+  CHANGED_BY: string | null;
+  CHANGED_DT: string | null;
+}
+
+/** TB_R_INSTRUCTION_D (ERD): one row per piece (SEQ_NO) of a customer order line; CUSTOMER_CD / ORDER_TIME are the ERD's
+ * tool-added FK columns TB_R_H0253_ORDER_CONTROL_PRECUSTOMER_CD / ...PREORDER_TIME. */
+export interface InstrD {
+  ORDER_DT: string;
+  SHIPPING_PART_NO: string;
+  SUPPLIER_CD: string;
+  SUPPLIER_PLANT: string;
+  CUSTOMER_ORDER_NO: string;
+  DESTINATION_CD: string;
+  DETAILED_ITEM_NO: string;
+  SERIAL_NO: string;
+  SEQ_NO: string;
+  CUSTOMER_CD: string;
+  ORDER_TIME: string;
+  SUB_SUPP_CD: string | null;
+  SUB_SUPP_PLANT: string | null;
+  ORDER_STATUS_QTY: number;
+  PO_NO: string | null;
+  PO_ITEM: string | null;
+  MANIFEST_NO: string | null;
+  MANIFEST_ITEM: string | null;
+  PO_QTY: number;
+  REMAINING_QTY: number;
+  CASE_NO: string | null;
+  PO_STS: string;
+  HOLD_STS: string | null;
+  ALREADY_SUBMIT_STS: string | null;
+  ASN_NO: string | null;
+  SUB_MANIFEST_NO: string | null;
+  ORDER_DT_REPLACEMENT: string | null;
+  CUSTOMER_ORDER_NO_REPLACEMENT: string | null;
+  DESTINATION_CD_REPLACEMENT: string | null;
+  DETAILED_ITEM_NO_REPLACEMENT: string | null;
+  SERIAL_NO_REPLACEMENT: string | null;
+  ORDER_STATUS_QTY_REPLACEMENT: number | null;
+  REPLACEMENT_STS: string | null;
+  CREATED_BY: string;
+  CREATED_DT: string;
+  CHANGED_BY: string | null;
+  CHANGED_DT: string | null;
+}
+
+/** TB_R_DAILY_ORDER_MANIFEST (existing ASN manifest), the columns XD10 Submit fills; one row per SUB_MANIFEST_NO. */
+export interface AsnManifest {
+  SUB_MANIFEST_NO: string;
+  MANIFEST_NO: string;
+  ASN_NO: string;
+  INVOICE_NO: string;
+  DEPOT_CD: string;
+  SUPPLIER_CD: string;
+  SUPPLIER_PLANT: string;
+  SUB_SUPP_CD: string | null;
+  SUB_SUPP_PLANT: string | null;
+  SUPPLIER_NAME: string;
+  PO_NO: string;
+  PO_DATE: string;
+  ASN_DATE: string;
+  ORDER_TYPE: string;
+  CROSS_DOCK_FLAG: string;
+  DOCK_CD: string;
+  TOTAL_ITEM: number;
+  TOTAL_QTY: number;
+  DELIVERY_DT_ORI: string;
+  DELIVERY_DT_ADJUST: string;
+  SHIPPING_DT: string;
+  SUB_ROUTE_CD: string;
+  SUB_ROUTE_SEQ: string;
+  SUB_ROUTE_DT: string;
+  FTP_FLAG: string;
+  STATUS: string;
+  SEND_ASN_FLAG: string;
+  MANIFEST_LAST_SEQ: string;
+  CASE_DELIVERED: number;
+  ITEM_DELIVERED: number;
+  QTY_DELIVERED: number;
+  CREATED_BY: string;
+  CREATED_DT: string;
+}
+
+/** TB_R_DAILY_ORDER_PART (existing ASN part), PK SUB_MANIFEST_NO + MANIFEST_NO + MANIFEST_ITEM + CASE_NO. */
+export interface AsnPart {
+  SUB_MANIFEST_NO: string;
+  SUB_MANIFEST_ITEM: string;
+  MANIFEST_NO: string;
+  MANIFEST_ITEM: string;
+  CASE_NO: string;
+  PO_NO: string;
+  PO_ITEM: string;
+  ASN_NO: string;
+  ASN_DATE: string;
+  PART_NO: string;
+  PART_NAME: string;
+  PO_QTY: number;
+  DELIVERY_QTY: number;
+  QTY_PER_CONTAINER: number;
+  DELIVERY_DT_ORI: string;
+  DELIVERY_DT_ADJUST: string;
+  KANBAN_NO: string;
+  PART_BARCODE: string;
+  RECEIVE_PLANT_NAME: string;
+  MOD_DST_CD: string;
+  STATUS: string;
+  CREATED_BY: string;
+  CREATED_DT: string;
+}
+
+/** TB_M_H0125_DESTINATION (XD13) with the customer of the destination. */
+export interface Destination {
+  DESTINATION_CD: string;
+  CUSTOMER_CD: string;
+  DESTINATION_NAME_ENG: string;
+}
+
+/** TB_R_DRIVER_DATA (existing): the rit cycles (RUN_SEQ) of a route (RTEGRPCD). */
+export interface DriverData {
+  RTEGRPCD: string;
+  RUN_SEQ: number;
+}
+
+/** All tables of the chain. */
+export interface Db {
+  h0253: H0253Row[];
+  praManifest: PraManifest[];
+  praPart: PraPart[];
+  partMaster: PartMaster[];
+  labels: CaseLabel[];
+  instrH: InstrH[];
+  instrD: InstrD[];
+  asnManifest: AsnManifest[];
+  asnPart: AsnPart[];
+  destinations: Destination[];
+  driverData: DriverData[];
+}
+
+/* ---- keys and small helpers ---- */
+
+export function hKey(r: { ORDER_DT: string; SHIPPING_PART_NO: string; SUPPLIER_CD: string; SUPPLIER_PLANT: string }): string {
+  return [r.ORDER_DT, r.SHIPPING_PART_NO, r.SUPPLIER_CD, r.SUPPLIER_PLANT].join('|');
+}
+/** Customer order line key = PK of TB_R_H0253_ORDER_CONTROL_PRE (8 columns). */
+export function lineKey(r: { CUSTOMER_CD: string; CUSTOMER_ORDER_NO: string; ORDER_DT: string; ORDER_TIME: string; DESTINATION_CD: string; DETAILED_ITEM_NO: string; SHIPPING_PART_NO: string; SERIAL_NO: string }): string {
+  return [r.CUSTOMER_CD, r.CUSTOMER_ORDER_NO, r.ORDER_DT, r.ORDER_TIME, r.DESTINATION_CD, r.DETAILED_ITEM_NO, r.SHIPPING_PART_NO, r.SERIAL_NO].join('|');
+}
+export function hOf(db: Db, d: InstrD): InstrH | undefined {
+  return db.instrH.find((h) => hKey(h) === hKey(d));
+}
+/** A piece is held when its own row or its header carries HOLD_STS '1' (Hold Case / Hold Part of XD10). */
+export function isHeld(db: Db, d: InstrD): boolean {
+  return d.HOLD_STS === '1' || hOf(db, d)?.HOLD_STS === '1';
+}
+export function supplierLabel(cd: string | null, plant: string | null): string {
+  return cd ? `${cd}-${plant ?? ''}` : '-';
+}
+export function destName(db: Db, cd: string): string {
+  return db.destinations.find((x) => x.DESTINATION_CD === cd)?.DESTINATION_NAME_ENG ?? '';
+}
+export function pcsCaseOf(db: Db, partNo: string): number {
+  return db.partMaster.find((p) => p.PART_NO === partNo)?.PCS_CASE ?? 1;
+}
+
+/* ---- seed (relative to the system date so that the default Search finds rows) ---- */
+
+const T = TODAY;
+const D = (n: number) => addDays(T, -n);
+
+const DESTS: Destination[] = [
+  { DESTINATION_CD: '9790110', CUSTOMER_CD: '9790100', DESTINATION_NAME_ENG: 'TOYOTA MOTOR CORPORATION' },
+  { DESTINATION_CD: '9104051', CUSTOMER_CD: '9104050', DESTINATION_NAME_ENG: 'TOYOTA MOTOR SALES USA' },
+  { DESTINATION_CD: '9722D88', CUSTOMER_CD: '9722D80', DESTINATION_NAME_ENG: 'TOYOTA MOTOR ASIA PACIFIC' },
+  { DESTINATION_CD: '9715310', CUSTOMER_CD: '9715300', DESTINATION_NAME_ENG: 'TOYOTA MOTOR KOREA' },
+];
+const custOf = (dest: string) => DESTS.find((d) => d.DESTINATION_CD === dest)?.CUSTOMER_CD ?? '';
+
+type Raw = [orderDt: string, partNo: string, dest: string, orderNo: string, item: string, qty: number, serial?: string, upd?: string];
+function h0253(rows: Raw[]): H0253Row[] {
+  return rows.map(([ORDER_DT, SHIPPING_PART_NO, DESTINATION_CD, CUSTOMER_ORDER_NO, DETAILED_ITEM_NO, qty, serial, upd]) => ({
+    CUSTOMER_CD: custOf(DESTINATION_CD), CUSTOMER_ORDER_NO, ORDER_DT, ORDER_TIME: '080000', DESTINATION_CD, DETAILED_ITEM_NO, SHIPPING_PART_NO,
+    SERIAL_NO: serial ?? '0000001', ORDER_STATUS_QTY: qty, ORDER_STATUS: '7', HOLD_FLAG: null, PO_MAPPED_FLAG: null, UPD_STATUS: upd ?? null,
+    CREATE_BY: 'OrderCtrl.Sync', CREATE_DT: `${addDays(ORDER_DT, 1)} 03:30:00`, CHANGED_BY: null, CHANGED_DT: null,
+  }));
+}
+
+type RawPo = [manifest: string, po: string, poDt: string, supplier: string, sub: string | null, part: string, qty: number, deliveryDt: string, xdock: string, route: string, rit: string];
+function pra(rows: RawPo[]): { m: PraManifest[]; p: PraPart[] } {
+  const m: PraManifest[] = [];
+  const p: PraPart[] = [];
+  rows.forEach(([MANIFEST_NO, PO_NO, PO_DT, sup, sub, PART_NO, qty, DELIVERY_DT, CROSS_DOCK_FLAG, SUB_ROUTE_CD, SUB_ROUTE_SEQ]) => {
+    const [SUPPLIER_CD, SUPPLIER_PLANT] = sup.split('-');
+    const [SUB_SUPP_CD, SUB_SUPP_PLANT] = sub ? sub.split('-') : [null, null];
+    m.push({
+      MANIFEST_NO, PO_NO, PO_DT, SUPPLIER_CD, SUPPLIER_PLANT, SUB_SUPP_CD, SUB_SUPP_PLANT, SUPPLIER_NAME: SUPPLIER_NAMES[sup] ?? sup, ORDER_TYPE: 'N',
+      DOCK_CD: 'E1', DEPOT_CD: 'SP1', DELIVERY_DT, SUB_ROUTE_CD, SUB_ROUTE_SEQ, CROSS_DOCK_FLAG, MANIFEST_LAST_SEQ: 'A0',
+      TOTAL_QTY: qty, TOTAL_QTY_DELIVERY: 0, TOTAL_QTY_REMAIN: qty,
+    });
+    const part = PART_MASTER.find((x) => x.PART_NO === PART_NO);
+    p.push({
+      MANIFEST_NO, MANIFEST_ITEM: '0001', PO_NO, PO_ITEM: '0010', PART_NO, PART_NAME: part?.PART_NAME ?? PART_NO, ORDER_QTY: qty, DELIVERY_QTY: 0, REMAIN_QTY: qty,
+      DELIVERY_DT, QTY_PER_CONTAINER: part?.PCS_CASE ?? 1, KANBAN_NO: `K${PART_NO.slice(0, 6)}`,
+    });
+  });
+  return { m, p };
+}
+
+const SUPPLIER_NAMES: Record<string, string> = { '5011-1': 'PT SINAR KOMPONEN INDONESIA', '0005-X': 'PT TOYOTA AUTO BODY', '5238-3': 'PT MITRA LOGAM PRESISI' };
+
+const PART_MASTER: PartMaster[] = [
+  { PART_NO: '312500K205', PART_NAME: 'CLUTCH DISC ASSY', PCS_CASE: 2, CROSS_DOCK_FLAG: 'X' },
+  { PART_NO: '52119BZV60', PART_NAME: 'COVER, FRONT BUMPER', PCS_CASE: 2, CROSS_DOCK_FLAG: 'X' },
+  { PART_NO: '90915YZZD4', PART_NAME: 'FILTER SUB-ASSY, OIL', PCS_CASE: 4, CROSS_DOCK_FLAG: 'X' },
+  { PART_NO: '17177B0030', PART_NAME: 'GASKET, INTAKE MANIFOLD', PCS_CASE: 10, CROSS_DOCK_FLAG: '' },
+];
+
+/** Pre-generated label pool per supplier + plant (INITIAL_PALETIZE_CD 'X'), two-character sequences like the DR samples (2N, B9, DZ, EA ...). */
+function labelPool(sup: string, seqs: string[]): CaseLabel[] {
+  const [SUPPLIER_CD, SUPPLIER_PLANT] = sup.split('-');
+  return seqs.map((s) => ({ SUPPLIER_CD, SUPPLIER_PLANT, INITIAL_PALETIZE_CD: 'X', CASE_LABEL_LAST_SEQ: s, USED_FLAG: null, ASN_LAST_SEQ: null, CREATED_BY: 'nsp.admin' }));
+}
+const SEQS_5011 = ['EY', 'F2', 'F4', 'F6', 'F8', 'FA', 'FC', 'FE', 'FG', 'FJ', 'FK', 'FM', 'FP', 'FR', 'FT', 'FV', 'FX', 'FZ', 'G1', 'G3', 'G5', 'G7', 'G9', 'GB'];
+const SEQS_5238 = ['2N', 'B9', 'DZ', 'EA', 'EB', 'EJ', 'EK', 'EL', 'EM', 'EN', 'EP', 'ER', 'ES', 'ET', 'EU', 'EV', 'EW', 'EX'];
+
+/** The base tables before any XD09 run: customer orders of the last days, the cross-dock POs of the suppliers, the label pool. */
+export function seedBase(): Db {
+  const { m, p } = pra([
+    // part 312500K205 of supplier 5011-1: 18 pcs of PO against 34 pcs ordered (Ready / Partial Ready / Not Yet Ready units)
+    ['3X26W495', 'A7501272', D(2), '5011-1', null, '312500K205', 12, T, 'X', 'SD01', '1'],
+    ['3X26W638', 'A7501275', D(1), '5011-1', null, '312500K205', 6, T, 'X', 'SD01', '1'],
+    // part 52119BZV60 of supplier 0005-X with sub supplier 5238-3 (labels of the sub supplier, K73)
+    ['3X26WA67', 'A7501286', D(5), '0005-X', '5238-3', '52119BZV60', 6, D(4), 'X', 'SD03', '1'],
+    ['3X26WA70', 'A7501290', D(2), '0005-X', '5238-3', '52119BZV60', 16, T, 'X', 'SD03', '2'],
+    // part 90915YZZD4: PO delivered tomorrow (Delivery Date criterion)
+    ['3X26WB10', 'A7501301', D(1), '5011-1', null, '90915YZZD4', 4, addDays(T, 1), 'X', 'SD01', '2'],
+    // regular (non cross-dock) PO: never mapped by XD09
+    ['3X26WB01', 'A7501299', D(1), '5011-1', null, '17177B0030', 20, T, '', 'SD01', '1'],
+  ]);
+  return {
+    h0253: h0253([
+      // 52119BZV60: the unit of D-5 was submitted on D-4 (seed ASN); S1036011 was cancelled afterwards (UPD_STATUS 2 by XD08)
+      [D(5), '52119BZV60', '9790110', 'S1036011', '0001', 4],
+      [D(5), '52119BZV60', '9790110', 'S1036012', '0001', 2],
+      // candidates of XD11: received in GTOPAS (UPD_STATUS 6), mapped and held by TMMIN
+      [D(2), '52119BZV60', '9790110', 'S1036097', '0001', 4],
+      [D(2), '52119BZV60', '9790110', 'S1036098', '0001', 2, '5000001'],
+      [D(2), '52119BZV60', '9790110', 'S1036026', '0001', 8],
+      [D(1), '52119BZV60', '9104051', 'OS633359', '0001', 2],
+      [D(1), '52119BZV60', '9722D88', 'ID1H6180', '0002', 4],
+      // 312500K205
+      [D(3), '312500K205', '9790110', 'S1036021', '0001', 2],
+      [D(3), '312500K205', '9790110', 'S1036022', '0001', 4],
+      [D(3), '312500K205', '9722D88', 'ID1H6144', '0006', 1],
+      [D(3), '312500K205', '9722D88', 'ID1H6171', '0010', 3],
+      [D(2), '312500K205', '9790110', 'S1036023', '0001', 4],
+      [D(2), '312500K205', '9104051', 'OS633334', '0001', 6],
+      [D(1), '312500K205', '9790110', 'S1036030', '0001', 8],
+      [D(1), '312500K205', '9790110', 'S1036031', '0001', 4],
+      [D(1), '312500K205', '9790110', 'S1036032', '0001', 2, '5000001'],
+      // 90915YZZD4 and the regular part
+      [D(1), '90915YZZD4', '9715310', 'S2036001', '0001', 4],
+      [D(1), '17177B0030', '9715310', 'S2036002', '0001', 10],
+    ]),
+    praManifest: m,
+    praPart: p,
+    partMaster: PART_MASTER,
+    labels: [...labelPool('5011-1', SEQS_5011), ...labelPool('5238-3', SEQS_5238)],
+    instrH: [],
+    instrD: [],
+    asnManifest: [],
+    asnPart: [],
+    destinations: DESTS,
+    driverData: [{ RTEGRPCD: 'SD01', RUN_SEQ: 1 }, { RTEGRPCD: 'SD01', RUN_SEQ: 2 }, { RTEGRPCD: 'SD03', RUN_SEQ: 1 }, { RTEGRPCD: 'SD03', RUN_SEQ: 2 }],
+  };
 }

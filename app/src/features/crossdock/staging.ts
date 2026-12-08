@@ -27,7 +27,7 @@ export interface StgRow {
   dest?: string;
   ot?: string;
   cd?: number;
-  src: 'SCREEN' | 'UPLOAD' | 'BATCH';
+  src: 'SCREEN' | 'UPLOAD' | 'BATCH' | 'CALC';
   /** SYNC_STATUS 0 / 1 and SYNC_DT. */
   st: 0 | 1;
   sdt: string | null;

@@ -3,6 +3,7 @@ import { blankDest, blankPart, cloneSeedParts, CUR_PER, destName, masterName, se
 import { dec, isIntText, isNumText, nowStamp, num, parseDt, roundUp } from '../../lib/format';
 import { keyOf, sameKey, type DestRow, type HistRow, type LogLine, type MappingQuery, type ModalKind, type Notice, type Part, type PartKey, type PartQuery, type TabView, type TempDestRow, type TempPartRow, type UploadRecord } from '../../types';
 import { addLogRecord } from '../asnCrossdock/asnStore';
+import { runCalcBatch, type CalcPartResult } from './calcBatch';
 import { addHistRows, editHistRows, histOf as histRowsOf, upsertHist } from './history';
 import { downloadMappingTemplate, downloadMappingXlsx, selectMappingRows } from './mappingExport';
 import { downloadPartsXlsx, downloadPartTemplate, selectParts } from './partList';
@@ -213,14 +214,25 @@ export function useCrossdockState() {
     (target === 'part' ? downloadPartTemplate() : downloadMappingTemplate()).catch(onDownloadError);
   }, []);
 
-  /** [Calc DAD] calls XD05 (Operation_Desc Y209-Y210); the simulation stamps CALC_DT on the rows of period N, which
-   * moves the 'Last Calc' label (prototype: the batch always succeeds). */
+  /** [Calc DAD] calls the batch (Operation_Desc Y209-Y210): XD04 then XD05 for period N in the browser (calcBatch.ts). The
+   * N+1 part rows, their destination split, the CALC history rows and the staging rows (SOURCE 'CALC') are applied; CALC_DT
+   * of the N+1 rows moves 'Last Calc'. The step log opens in the upload modal and both runs go to Log Monitoring. */
+  const [calcResults, setCalcResults] = useState<CalcPartResult[]>([]);
   const runCalc = useCallback((target: 'dad') => {
     if (target !== 'dad') return;
-    const at = nowStamp();
-    setParts((ps) => ps.map((p) => (p.per === CUR_PER ? { ...p, calcDt: at } : p)));
-    info('Calc DAD batch (XD05) has been called.');
-  }, []);
+    const now = new Date();
+    const startedAt = logStamp(now);
+    const r = runCalcBatch(parts, EDITOR, nowStamp(now), now);
+    if (r.run.ok) {
+      setParts(r.parts);
+      if (r.hist.length) setHist((h) => upsertHist(h, r.hist));
+      if (r.stg.length) setStg((s) => addRows(s, r.stg));
+    }
+    setCalcResults(r.results);
+    const record: UploadRecord = { target: 'calc', batchId: Number(runIdOf(now)), fn: 'XD04 + XD05', fileName: '', status: r.run.ok ? 'SUCCESS' : 'ERROR', startedAt, endedAt: logStamp() };
+    setUpload({ record, lines: r.lines });
+    setModal('upload');
+  }, [parts]);
 
   /* ------------------------------------------------------------ Mapping Destination rows */
 
@@ -417,6 +429,7 @@ export function useCrossdockState() {
     dismissNotice,
     confirmYes,
     runCalc,
+    calcResults,
     openFor,
     patch,
     selectMasterPart,

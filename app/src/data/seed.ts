@@ -1,15 +1,39 @@
 import { addHistRows, editHistRows, upsertHist } from '../features/crossdock/history';
 import { num, roundUp } from '../lib/format';
-import { PART_STATUS, SYNC_STATUS, type DestRow, type HistRow, type Part, type PartStatus, type SyncStatus, type SystemRow } from '../types';
+import { PART_STATUS, SYNC_STATUS, type ActualDemandRow, type DestinationRow, type DestRow, type HistRow, type OrderControlRow, type Part, type PartStatus, type SyncStatus, type SystemMasterRow, type SystemRow } from '../types';
 
 /** TB_M_SYSTEM rows used by the screen (XD01 / TB_M_SYSTEM). */
-export const SYSTEM: { SYSTEM_TYPE: string; SYSTEM_CD: string; SYSTEM_VALUE: string }[] = [
+export const SYSTEM: SystemMasterRow[] = [
   ...PART_STATUS.map((r) => ({ SYSTEM_TYPE: 'XDOCK_PART_STATUS', SYSTEM_CD: r.cd, SYSTEM_VALUE: r.value })),
   ...SYNC_STATUS.map((r) => ({ SYSTEM_TYPE: 'XDOCK_SYNC_STATUS', SYSTEM_CD: r.cd, SYSTEM_VALUE: r.value })),
   { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '9' },
   { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '3' },
   { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '**' },
+  // XD10 / XD11 code lists
+  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready', REMARK: 'SUBMIT_ASN_STS' },
+  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready', REMARK: 'SUBMIT_ASN_STS' },
+  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready', REMARK: 'SUBMIT_ASN_STS' },
+  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Yes', REMARK: 'HOLD_STS' },
+  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'No', REMARK: 'HOLD_STS' },
+  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Already Change', REMARK: 'REPLACEMENT_STS (DR CANCEL_MAPPED_FLAG)' },
+  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not yet Change', REMARK: 'REPLACEMENT_STS (DR CANCEL_MAPPED_FLAG)' },
+  // ASN_NO month letter (XD10 Data_Map AZ26): SYSTEM_CD = month 1..12
+  ...'ABCDEFGHIJKL'.split('').map((l, i) => ({ SYSTEM_TYPE: 'CONVERT_MONTH', SYSTEM_CD: String(i + 1), SYSTEM_VALUE: l, REMARK: 'ASN No month letter' })),
+  // XD05 parameters (XD05 TB_M_SYSTEM A2-C3)
+  { SYSTEM_TYPE: 'DAD_CALCULATION', SYSTEM_CD: 'PERIOD_ACT_DEMAND', SYSTEM_VALUE: '6', REMARK: 'month' },
+  { SYSTEM_TYPE: 'DAD_CALCULATION', SYSTEM_CD: 'ORDER_TYPE', SYSTEM_VALUE: 'N;S;', REMARK: 'order_type' },
+  // XD08 status list (XD08 TB_M_SYSTEM A3-D3)
+  { SYSTEM_TYPE: 'ORDER_CONTROL', SYSTEM_CD: 'ORDER_STS', SYSTEM_VALUE: '7;2;6;', REMARK: 'Order status read by XD08' },
+  // watermarks of the sync batches, moved to the batch start time by each successful run
+  { SYSTEM_TYPE: 'RUNNING_DT', SYSTEM_CD: 'ACTUAL_DEMAND_RUNNING_DT', SYSTEM_VALUE: '2026-08-01 05:00:15', REMARK: 'XD04' },
+  { SYSTEM_TYPE: 'RUNNING_DT', SYSTEM_CD: 'ORDER_CONTROL_RUNNING_DT', SYSTEM_VALUE: '2026-11-08 05:00:15', REMARK: 'XD08' },
+  { SYSTEM_TYPE: 'RUNNING_DT', SYSTEM_CD: 'DESTINATION_RUNNING_DT', SYSTEM_VALUE: '2026-11-08 05:00:15', REMARK: 'XD13 (last run; full load)' },
 ];
+
+/** SYSTEM_VALUE of a TB_M_SYSTEM row; '' when the row does not exist. */
+export function sysValue(type: string, cd: string): string {
+  return SYSTEM.find((r) => r.SYSTEM_TYPE === type && r.SYSTEM_CD === cd)?.SYSTEM_VALUE ?? '';
+}
 
 /** ORDER_TYPE values (TB_M_SYSTEM XDOCK_ORDER_TYPE). Default '**'. */
 export const ORDER_TYPES = ['**', '9', '3'] as const;
@@ -392,3 +416,133 @@ export function blankDest(): DestRow {
 
 /** SUM(CASE_DAY) of a part's destination rows. */
 export const sumCaseDay = (dests: DestRow[]): number => dests.reduce((a, d) => a + num(d.caseDay), 0);
+
+/* ---------------------------------------------------------------- GTOPAS Surrounding DB and NSP copies (System Integration) */
+
+/** Attributes of the destinations (CUSTOMER_CD = first 5 digits + '00'). */
+const DEST_ATTR: Record<string, [region: string, country: string]> = {
+  '9722D10': ['JP', 'JAPAN'], '9811110': ['TW', 'TAIWAN'], '9715310': ['KR', 'KOREA'], '9718264': ['SG', 'SINGAPORE'],
+  '9716110': ['TH', 'THAILAND'], '9724310': ['PH', 'PHILIPPINES'], '9719510': ['VN', 'VIETNAM'], '9733110': ['AR', 'ARGENTINA'],
+};
+
+function destRow(cd: string, name: string, by: string, dt: string): DestinationRow {
+  const [region, country] = DEST_ATTR[cd] ?? ['', ''];
+  return {
+    DESTINATION_CD: cd, CUSTOMER_CD: `${cd.slice(0, 5)}00`, ORDER_TRANSPORTATION_CD: '2', BO_INSTRUCTION_CD: '1', DESTINATION_NAME_ENG: name,
+    REGION_CD: region, COUNTRY_NAME_ENG: country, CREATED_BY: by, CREATED_DT: dt, CHANGED_BY: null, CHANGED_DT: null,
+  };
+}
+
+/** NSP.TB_M_H0125_DESTINATION as XD13 left it on its last run (the rows of DESTINATION_MASTER). */
+export function seedNspDestinations(): DestinationRow[] {
+  return DESTINATION_MASTER.map((d) => destRow(d.DESTINATION_CD, d.DESTINATION_NAME_ENG, 'Dest.Sync', '2026-11-08 05:00:15'));
+}
+
+/** Surrounding TB_M_H0125_DESTINATION: the NSP rows, one renamed in GTOPAS and two destinations not yet in NSP. */
+export function seedSurrDestinations(): DestinationRow[] {
+  const rows = DESTINATION_MASTER.map((d) => destRow(d.DESTINATION_CD, d.DESTINATION_NAME_ENG, 'GTOPAS', '2024-06-14 10:13:18'));
+  const ph = rows.find((r) => r.DESTINATION_CD === '9724310');
+  if (ph) Object.assign(ph, { DESTINATION_NAME_ENG: 'TOYOTA MOTOR PHILIPPINES CORP. (STA. ROSA)', CHANGED_BY: 'GTOPAS', CHANGED_DT: '2026-11-20 21:10:00' });
+  rows.push(destRow('9719510', 'TOYOTA MOTOR VIETNAM CO., LTD.', 'GTOPAS', '2026-11-18 21:05:00'));
+  rows.push(destRow('9733110', 'TOYOTA ARGENTINA S.A.', 'GTOPAS', '2026-11-25 21:05:00'));
+  return rows;
+}
+
+/** The six full months before the current period N (PERIOD_ACT_DEMAND = 6): 202603..202608. */
+export const DEMAND_MONTHS = [6, 5, 4, 3, 2, 1].map((n) => {
+  const d = new Date(Number(CUR_PER.slice(0, 4)), Number(CUR_PER.slice(4)) - 1 - n, 1);
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}`;
+});
+
+/** Month-end creation time of a demand month in GTOPAS ('YYYY-MM-DD 02:32:00'). */
+function monthEnd(ym: string): string {
+  const y = Number(ym.slice(0, 4)), m = Number(ym.slice(4));
+  return `${ym.slice(0, 4)}-${ym.slice(4)}-${pad(new Date(y, m, 0).getDate())} 02:32:00`;
+}
+
+/** AVG_MAD / MIN_MAD factor per part of period N: >= 1 gives Active, < 1 Inactive (deterministic mix). */
+const MAD_FACTORS = [1.35, 0.62, 1.12, 0.86, 1.8, 0.45, 1.06, 0.93, 1.5, 1.2, 0.7];
+const DEST_WEIGHTS = [[1], [0.7, 0.3], [0.55, 0.3, 0.15]];
+
+/**
+ * TB_R_ACTUAL_DEMAND_SUMMARY: per part of period N and destination, ORDER_TYPE_GROUP N (85 %) and S (15 %), the six months
+ * before N. GTOPAS creates the rows at each month end; the 202608 rows (31-Aug) and a correction of three 202607 rows are
+ * newer than the XD04 watermark (2026-08-01), so the NSP copy does not have them yet.
+ */
+export function seedActualDemand(): { surr: ActualDemandRow[]; nsp: ActualDemandRow[] } {
+  const surr: ActualDemandRow[] = [];
+  const nsp: ActualDemandRow[] = [];
+  const watermark = sysValue('RUNNING_DT', 'ACTUAL_DEMAND_RUNNING_DT');
+  const parts = ALL_SEED.filter((s) => s.per === CUR_PER);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  let corrected = 0;
+  parts.forEach((s, i) => {
+    const own = [...new Set(s.dests.map((d) => d.destCode))];
+    const codes = own.length ? own.slice(0, 3) : [DEST_CODES[i % DEST_CODES.length], ...(i % 2 ? [DEST_CODES[(i + 2) % DEST_CODES.length]] : [])];
+    const weights = DEST_WEIGHTS[codes.length - 1];
+    const monthly = s.minMad * MAD_FACTORS[i % MAD_FACTORS.length];
+    DEMAND_MONTHS.forEach((ym, mi) => {
+      // small month-to-month wave that cancels out over the six months
+      const wave = [0.04, -0.03, 0.02, -0.04, 0.03, -0.02][mi];
+      codes.forEach((cd, di) => {
+        for (const [grp, share] of [['N', 0.85], ['S', 0.15]] as const) {
+          const mad = r2(monthly * (1 + wave) * weights[di] * share);
+          const row: ActualDemandRow = {
+            GROUPING_BUYER_CD: cd.slice(0, 5), GROUPING_PD_CD: cd.slice(5), ORDER_TYPE_GROUP: grp, DEMAND_MONTH_YEAR: ym, PART_NO: s.p,
+            MAD: mad, DAD: r2(mad / 20), EM_MS_FLAG: 'M', CREATED_BY: 'SYSTEM', CREATED_DT: monthEnd(ym), CHANGED_BY: null, CHANGED_DT: null,
+          };
+          surr.push(row);
+          if (row.CREATED_DT <= watermark) nsp.push({ ...row, CREATED_BY: 'ActDemand.Sync', CREATED_DT: `${row.CREATED_DT.slice(0, 10)} 05:00:15` });
+        }
+      });
+    });
+  });
+  // GTOPAS re-created three 202607 rows after the watermark (MAD corrected): XD04 updates them
+  for (const row of surr) {
+    if (corrected >= 3 || row.DEMAND_MONTH_YEAR !== DEMAND_MONTHS[4] || row.ORDER_TYPE_GROUP !== 'N') continue;
+    if (!['04000081B0', '04009111B0', 'PART-011'].includes(row.PART_NO)) continue;
+    const old = nsp.find((n) => n.PART_NO === row.PART_NO && n.DEMAND_MONTH_YEAR === row.DEMAND_MONTH_YEAR && n.ORDER_TYPE_GROUP === 'N' && n.GROUPING_BUYER_CD === row.GROUPING_BUYER_CD && n.GROUPING_PD_CD === row.GROUPING_PD_CD);
+    if (old) old.MAD = r2(row.MAD * 0.9);
+    row.CREATED_DT = '2026-08-31 02:40:00';
+    corrected += 1;
+  }
+  return { surr, nsp };
+}
+
+const h0253 = (o: Partial<OrderControlRow> & Pick<OrderControlRow, 'CUSTOMER_ORDER_NO' | 'ORDER_DT' | 'DESTINATION_CD' | 'SHIPPING_PART_NO' | 'ORIGINAL_SHIPPING_QTY' | 'ORDER_STATUS' | 'INTF_UPDATE_DT'>): OrderControlRow => ({
+  CUSTOMER_CD: `${o.DESTINATION_CD.slice(0, 5)}00`, ORDER_TIME: '083000', DETAILED_ITEM_NO: '0001', SERIAL_NO: '0000001',
+  ORDER_STATUS_QTY: o.ORIGINAL_SHIPPING_QTY, HOLD_FLAG: null, PO_MAPPED_FLAG: null, UPD_STATUS: null,
+  CREATE_DT: o.INTF_UPDATE_DT, CREATE_BY: 'GTOPAS', CHANGED_DT: null, CHANGED_BY: null, ...o,
+});
+
+/**
+ * TB_R_H0253_ORDER_CONTROL_PRE: Surrounding (GTOPAS I/F H02-53) and NSP copies. Six lines were replicated by the last XD08
+ * run (before the watermark 2026-11-08 05:00:15); after it GTOPAS sent new status-7 lines, a cancel (2) and a receipt (6)
+ * of replicated lines, a cancel of a line NSP never saw, and a status-4 line that the status list filters out.
+ */
+export function seedOrderControl(): { surr: OrderControlRow[]; nsp: OrderControlRow[] } {
+  const old: OrderControlRow[] = [
+    h0253({ CUSTOMER_ORDER_NO: 'A7501272', ORDER_DT: '2026-11-04', DESTINATION_CD: '9718264', SHIPPING_PART_NO: '04000081B0', ORIGINAL_SHIPPING_QTY: 60, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-05 22:10:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501275', ORDER_DT: '2026-11-05', DESTINATION_CD: '9718264', SHIPPING_PART_NO: '04000081B0', ORIGINAL_SHIPPING_QTY: 30, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-06 22:10:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501286', ORDER_DT: '2026-11-04', DESTINATION_CD: '9811110', SHIPPING_PART_NO: '04009111B0', ORIGINAL_SHIPPING_QTY: 36, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-05 22:12:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501290', ORDER_DT: '2026-11-06', DESTINATION_CD: '9715310', SHIPPING_PART_NO: '0400312DB0', ORIGINAL_SHIPPING_QTY: 20, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-07 22:15:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501291', ORDER_DT: '2026-11-06', DESTINATION_CD: '9722D10', SHIPPING_PART_NO: '04003064BZ', ORIGINAL_SHIPPING_QTY: 80, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-07 22:15:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501293', ORDER_DT: '2026-11-07', DESTINATION_CD: '9715310', SHIPPING_PART_NO: '04111B1A00', ORIGINAL_SHIPPING_QTY: 40, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-07 22:20:00' }),
+  ];
+  const nsp = old.map((r) => ({ ...r, CREATE_DT: '2026-11-08 05:00:15', CREATE_BY: 'OrderCtrl.Sync', CHANGED_DT: '2026-11-08 05:00:15', CHANGED_BY: 'OrderCtrl.Sync' }));
+  nsp[0].PO_MAPPED_FLAG = 'Y';
+  const changed = (r: OrderControlRow, status: string, at: string): OrderControlRow => ({ ...r, ORDER_STATUS: status, ORDER_STATUS_QTY: status === '2' ? 0 : r.ORIGINAL_SHIPPING_QTY, INTF_UPDATE_DT: at });
+  const surr: OrderControlRow[] = [
+    ...old.slice(0, 1),
+    changed(old[1], '2', '2026-11-09 22:05:00'),
+    changed(old[2], '6', '2026-11-09 22:06:00'),
+    ...old.slice(3),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501301', ORDER_DT: '2026-11-09', DESTINATION_CD: '9718264', SHIPPING_PART_NO: '04000081B0', ORIGINAL_SHIPPING_QTY: 90, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-09 22:10:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501302', ORDER_DT: '2026-11-09', DESTINATION_CD: '9811110', SHIPPING_PART_NO: '04009111B0', ORIGINAL_SHIPPING_QTY: 18, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-09 22:10:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501302', ORDER_DT: '2026-11-09', DESTINATION_CD: '9811110', SHIPPING_PART_NO: '04009111B0', DETAILED_ITEM_NO: '0002', SERIAL_NO: '0000002', ORIGINAL_SHIPPING_QTY: 18, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-09 22:10:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501305', ORDER_DT: '2026-11-10', DESTINATION_CD: '9715310', SHIPPING_PART_NO: '0400312DB0', ORIGINAL_SHIPPING_QTY: 30, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-10 22:12:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501306', ORDER_DT: '2026-11-10', DESTINATION_CD: '9722D10', SHIPPING_PART_NO: '04003064BZ', ORIGINAL_SHIPPING_QTY: 40, ORDER_STATUS: '2', ORDER_STATUS_QTY: 0, INTF_UPDATE_DT: '2026-11-10 22:14:00' }),
+    h0253({ CUSTOMER_ORDER_NO: 'A7501308', ORDER_DT: '2026-11-10', DESTINATION_CD: '9715310', SHIPPING_PART_NO: '04111B1A00', ORIGINAL_SHIPPING_QTY: 20, ORDER_STATUS: '4', INTF_UPDATE_DT: '2026-11-10 22:15:00' }),
+  ];
+  return { surr, nsp };
+}
