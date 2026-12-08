@@ -17,8 +17,8 @@ final ERD). The SFTP option of 18-Oct is no longer in force: both targets are up
    `SP_STG_WRITE` at every Save: the change is written in the format of the target to `TB_H_STG_APPOLE_KANBAN` (file
    LLM9Q910), `TB_H_STG_APPOLE_EXPORT` (file LLM9Q880) and `TB_H_STG_GTOPAS` (screen WVJA5204), SYNC_STATUS 0.
 2. **[Sync (n)] / [Re-send last Sync]** (D/S) runs `SP_STG_SYNC`: rows 0 -> 1 with SYNC_DT = time of the click, then NSP
-   starts the Power Automate parent flow with that SYNC_DT (how: HTTP call or a run table, open point). The **Period
-   Rollover** (XD05 process 3, day 1 at 00:10) runs `SP_STG_ROLLOVER` for the GTOPAS rows of the new Current period.
+   **the SP calls the RPA** (Power Automate parent flow) with that SYNC_DT (decision 8-Dec). The **Period
+   Rollover** (XD05 process 3, day 1 at 00:10) runs `SP_STG_ROLLOVER` for the GTOPAS rows of the new Current period; it calls the RPA the same way.
 3. **Parent flow CDX_SYNC_PARENT** (cloud flow): scenario 1 (run has GTOPAS rows) XD06 first, XD07 only when XD06 is
    SUCCESS; scenario 2 XD07 only; ROLLOVER XD06 only. It collects the STATUS of the child flows and sends one e-mail per run.
 4. **XD06 desktop flow CDX_XD06_GTOPAS** reads `V_GTOPAS_CROSSDOCK` (read-only DB user, `SYNC_STATUS = 1 AND SYNC_DT =
@@ -31,7 +31,6 @@ final ERD). The SFTP option of 18-Oct is no longer in force: both targets are up
 Context only (dashed): the existing inbound sync from GTOPAS through the DB Surrounding (XD04, XD08, XD13).
 
 ## Open points shown
-- How [Sync] starts the parent flow (HTTP call or a run table watched by the flow).
 - TOPAS Order Type 3 or * on GTOPAS (FB-203).
 - Which AP POLE Report Type (LM9Q870 / LM9Q900) takes which template (LLM9Q880 / LLM9Q910).
 

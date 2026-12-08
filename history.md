@@ -290,7 +290,7 @@ OPERATION_TYPE: **1** Max turun, **2** Max naik, **3** Max sama, **4** belum per
 
 1. Active → Inactive menghapus mapping period itu (TB_M_PART_CANDIDATE_DEST): belum dikonfirmasi.
 2. Period Next: AP POLE dikirim di [Sync] setelah tanggal D, GTOPAS baru saat rollover. Kalau GTOPAS gagal saat rollover, AP POLE period itu sudah terkirim.
-3. Cara NSP menjalankan parent flow: HTTP call dari [Sync], atau tabel run yang dipantau flow.
+3. ~~Cara NSP menjalankan parent flow~~: diputuskan 8-Dec, SP (`SP_STG_SYNC` / `SP_STG_ROLLOVER`) memanggil function RPA (parent flow) dengan SYNC_DT.
 4. GTOPAS gagal: hentikan seluruh run (sekarang) atau hanya part yang gagal.
 5. Langkah upload di AP POLE (Common File Upload) TBC dengan tim AP POLE.
 6. AB19: sisa PO qty dari order yang di-cancel belum punya pemilik. AB20: qty cancel di ASN tanpa kandidat menunggu tanpa batas waktu.

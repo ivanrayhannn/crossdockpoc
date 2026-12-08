@@ -39,21 +39,21 @@ LABELS = {  # id: (x, y, w, h, title, [lines]); a line starting with '!' is red 
     'nsp_app': (338, 102, 192, 92, 'NSP WEB APP', ['!xx.xx.xx.xx', 'URL', 'XD01 Cross Dock Part Master', 'XD05 batch (Period Rollover)']),
     'pa': (668, 96, 244, 82, 'POWER AUTOMATE (Cloud)', ['Parent flow CDX_SYNC_PARENT', 'Notification e-mail']),
     'bot': (638, 296, 270, 92, 'RPA BOT PC', ['!xx.xx.xx.xx', 'Desktop flow XD06 CDX_XD06_GTOPAS', 'Desktop flow XD07 CDX_XD07_APPOLE']),
-    'nsp_db': (1026, 166, 246, 92, 'NSP DB', ['!xx.xx.xx.xx', 'Master + 3 staging tables', 'Views: read-only DB user']),
+    'nsp_db': (1026, 166, 246, 92, 'NSP DB', ['!xx.xx.xx.xx', 'Master + 3 staging tables', 'SP_STG_SYNC / SP_STG_ROLLOVER', 'Views: read-only DB user']),
     'gtopas': (1376, 251, 250, 76, 'GTOPAS', ['!xx.xx.xx.xx', 'Crossdock Master WVJA5204']),
     'appole': (1376, 416, 250, 76, 'AP POLE', ['!ap-pole.toyota-asia.com/lm9', 'Upload LLM9Q910 / LLM9Q880']),
 }
 LINES = [  # (points, label, label box (x, y, w), dashed)
     ([(956, 230), (880, 230), (880, 296)], 'SQL read (views)', (884, 262, 110), False),
-    ([(434, 194), (434, 212), (956, 212)], 'Save: SP_STG_WRITE', (690, 196, 140), False),
-    ([(530, 135), (578, 135)], '[Sync]', (532, 112, 44), False),
+    ([(434, 194), (434, 212), (956, 212)], 'Save: SP_STG_WRITE / [Sync]: SP_STG_SYNC', (640, 196, 250), False),
+    ([(990, 170), (990, 137), (912, 137)], 'SP calls RPA (SYNC_DT)', (930, 118, 160), False),
     ([(620, 170), (620, 300)], '1. XD06  2. XD07', (624, 236, 110), False),
     ([(908, 340), (1300, 340)], 'add / delete on screen', (1110, 322, 150), False),
     ([(800, 388), (800, 455), (1300, 455)], 'upload .xls (EXPORT_PRE, KANBAN, EXPORT_POST)', (960, 437, 300), False),
     ([(620, 100), (620, 62), (117, 62), (117, 110)], 'e-mail SUCCESS / FAILED', (300, 44, 170), True),
 ]
 ARROW_LR = (182, 140, 78, 26)  # PC <-> NSP web app (browser)
-NOTES = [(40, 520, 900, 'IP / URL in red: to fill. Period Rollover (XD05, day 1) also starts the parent flow (XD06 only). '
+NOTES = [(40, 520, 1200, 'IP / URL in red: to fill. [Sync] (D/S) runs SP_STG_SYNC and the Period Rollover (XD05, day 1) runs SP_STG_ROLLOVER; the SP calls the RPA parent flow. '
           'Nothing is written back to NSP; the result is the e-mail.')]
 
 LINE_CLR, LABEL_FILL = '4472C4', 'D9D9D9'

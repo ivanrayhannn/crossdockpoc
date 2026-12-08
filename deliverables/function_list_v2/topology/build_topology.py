@@ -36,7 +36,7 @@ ZONES = [
 
 # nodes: id -> (x1, y1, x2, y2, kind, title, sub)
 N = {
-    'ds':      (330, 170, 530, 270, 'actor', 'D/S Team', '[Sync] / [Re-send]'),
+    'ds':      (330, 170, 530, 270, 'proc', 'SP_STG_SYNC', '[Sync] by D/S'),
     'master':  (70, 160, 290, 280, 'db', 'Cross Dock Part Master', 'XD01, XD02, XD03, XD05'),
     'staging': (70, 410, 290, 550, 'db', 'Staging tables', 'Kanban, Export, GTOPAS'),
     'views':   (330, 410, 530, 550, 'db', 'Upload views', 'read-only'),
@@ -52,8 +52,8 @@ N = {
 E = [
     ('master', 'staging', [(180, 280), (180, 410)], 'every Save', (232, 345), False),
     ('staging', 'views', [(290, 480), (330, 480)], '', None, False),
-    ('ds', 'parent', [(530, 220), (660, 220)], 'start (SYNC_DT)', (595, 200), False),
-    ('parent', 'ds', [(905, 160), (905, 140), (430, 140), (430, 170)], 'e-mail SUCCESS / FAILED', (600, 140), True),
+    ('ds', 'parent', [(530, 220), (660, 220)], 'call RPA', (595, 200), False),
+    ('parent', 'ds', [(905, 160), (905, 140), (430, 140), (430, 170)], 'e-mail SUCCESS / FAILED to D/S', (620, 140), True),
     ('parent', 'xd06', [(770, 280), (770, 420)], '1', (785, 350), False),
     ('parent', 'xd07', [(1040, 280), (1040, 640)], '2  (after GTOPAS OK)', (1040, 590), False),
     ('views', 'xd06', [(530, 480), (660, 480)], 'read', (595, 462), False),
@@ -65,9 +65,9 @@ E = [
 
 TAGS = [  # green notes like the reference picture: (x, y, text)
     (70, 570, '3 staging tables'),
+    (330, 290, 'Rollover: SP_STG_ROLLOVER'),
     (660, 560, '2 desktop flows'),
     (660, 800, 'No write-back to NSP'),
-    (330, 290, 'Period Rollover also starts XD06'),
 ]
 
 STYLE = {
