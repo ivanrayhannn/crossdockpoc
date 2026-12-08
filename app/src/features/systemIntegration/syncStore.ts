@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import { DESTINATION_MASTER, seedActualDemand, seedNspDestinations, seedOrderControl, seedSurrDestinations, SYSTEM, sysValue } from '../../data/seed';
+import { DESTINATION_MASTER, seedActualDemand, seedNspDestinations, seedOrderControl, seedSurrDestinations, SURR_SYSTEM, surrValue, SYSTEM } from '../../data/seed';
 import type { ActualDemandRow, DestinationRow, OrderControlRow, PartMadResultRow } from '../../types';
 import { addLogRecord } from '../asnCrossdock/asnStore';
 import { adsKey, BATCH_FN, ocKey, runXd04, runXd08, runXd13, type BatchRun, type SyncBatchId } from './syncBatches';
 
 /** Browser copy of the GTOPAS Surrounding DB and of the NSP tables the sync batches write (module store, survives
- * page changes; reload = seed). TB_M_SYSTEM is the SYSTEM array of seed.ts, written in place. */
+ * page changes; reload = seed). The watermarks live in SURR.TB_M_SYSTEM (SURR_SYSTEM of seed.ts, written in place). */
 export interface SyncTables {
   surrDest: DestinationRow[];
   nspDest: DestinationRow[];
@@ -18,10 +18,18 @@ export interface SyncTables {
   lastRun: Partial<Record<SyncBatchId, BatchRun>>;
 }
 
-/** Watermark row (RUNNING_DT) of each batch. */
-export const WATERMARK_CD: Record<SyncBatchId, string> = { XD13: 'DESTINATION_RUNNING_DT', XD04: 'ACTUAL_DEMAND_RUNNING_DT', XD08: 'ORDER_CONTROL_RUNNING_DT' };
+/** Watermark row of SURR.TB_M_SYSTEM per batch: CATEGORY RUNNING_DT + SUB_CATEGORY + CD (Func_Flow XD04 BT27-BT30,
+ * XD08 BT23-BT26). XD13 has none: it reads the whole table every run. */
+export const WATERMARK_OF: Record<'XD04' | 'XD08', { sub: string; cd: string }> = {
+  XD04: { sub: 'ACTUAL_DEMAND_RUNNING_DT', cd: 'XD04' },
+  XD08: { sub: 'ORD_CTRL_RUNNING_DT', cd: 'XD08' },
+};
+export const watermarkOf = (id: 'XD04' | 'XD08') => surrValue('RUNNING_DT', WATERMARK_OF[id].sub, WATERMARK_OF[id].cd);
+/** XD08 status list: SURR.TB_M_SYSTEM ORDER_STS / ORDER_STS / XD08. */
+export const orderStsList = () => surrValue('ORDER_STS', 'ORDER_STS', 'XD08');
 
 const SEED_SYS = SYSTEM.map((r) => ({ ...r }));
+const SEED_SURR_SYS = SURR_SYSTEM.map((r) => ({ ...r }));
 const SEED_DEST = DESTINATION_MASTER.map((d) => ({ ...d }));
 
 function fresh(): SyncTables {
@@ -63,9 +71,9 @@ export function newBatchId(functionId: string, d: Date = new Date()): string {
   return `${functionId}-${secStamp(d).replace(/\D/g, '')}-${p2(seq)}`;
 }
 
-function setWatermark(cd: string, value: string): void {
-  const row = SYSTEM.find((r) => r.SYSTEM_TYPE === 'RUNNING_DT' && r.SYSTEM_CD === cd);
-  if (row) row.SYSTEM_VALUE = value;
+function setWatermark(id: 'XD04' | 'XD08', value: string): void {
+  const row = SURR_SYSTEM.find((r) => r.CATEGORY === 'RUNNING_DT' && r.SUB_CATEGORY === WATERMARK_OF[id].sub && r.CD === WATERMARK_OF[id].cd);
+  if (row) row.VALUE = value;
 }
 
 /** Writes the run to Log Monitoring (TB_R_LOG_H / TB_R_LOG_D). */
@@ -96,19 +104,18 @@ export function runSyncBatch(id: SyncBatchId, user = 'Scheduler', now: Date = ne
     const r = runXd13(s.surrDest, s.nspDest, batchId, at);
     run = r.run;
     if (run.ok) {
-      setWatermark(WATERMARK_CD.XD13, at);
       refreshDestinationMaster(r.nsp);
       set({ nspDest: r.nsp });
     }
   } else if (id === 'XD04') {
-    const r = runXd04(s.surrAds, s.nspAds, sysValue('RUNNING_DT', WATERMARK_CD.XD04), batchId, at);
+    const r = runXd04(s.surrAds, s.nspAds, watermarkOf('XD04'), batchId, at);
     run = r.run;
-    if (r.watermark) setWatermark(WATERMARK_CD.XD04, r.watermark);
+    if (r.watermark) setWatermark('XD04', r.watermark);
     if (run.ok) set({ nspAds: r.nsp });
   } else {
-    const r = runXd08(s.surrOc, s.nspOc, sysValue('RUNNING_DT', WATERMARK_CD.XD08), sysValue('ORDER_CONTROL', 'ORDER_STS'), batchId, at);
+    const r = runXd08(s.surrOc, s.nspOc, watermarkOf('XD08'), orderStsList(), batchId, at);
     run = r.run;
-    if (r.watermark) setWatermark(WATERMARK_CD.XD08, r.watermark);
+    if (r.watermark) setWatermark('XD08', r.watermark);
     if (run.ok) set({ nspOc: r.nsp });
   }
   set({ lastRun: { ...state.lastRun, [id]: run } });
@@ -127,7 +134,8 @@ export function addSurrOrder(row: OrderControlRow): void {
   set({ surrOc: [...state.surrOc.filter((r) => ocKey(r) !== ocKey(row)), row] });
 }
 
-/** TB_R_PART_MAD_RESULT upsert by PERIOD + PART_NO (XD05). */
+/** TB_R_PART_MAD_RESULT insert (XD05 Func_Flow BX63); a row with the same PK PERIOD + PART_NO (re-run in the same
+ * month) is replaced, as two rows with one key cannot exist. */
 export function writeMadResult(rows: PartMadResultRow[]): void {
   const keys = new Set(rows.map((r) => `${r.PERIOD}|${r.PART_NO}`));
   set({ madResult: [...state.madResult.filter((r) => !keys.has(`${r.PERIOD}|${r.PART_NO}`)), ...rows] });
@@ -137,6 +145,7 @@ export function writeMadResult(rows: PartMadResultRow[]): void {
 export function resetSyncTables(): void {
   SEED_SYS.forEach((r, i) => Object.assign(SYSTEM[i], r));
   SYSTEM.length = SEED_SYS.length;
+  SEED_SURR_SYS.forEach((r, i) => Object.assign(SURR_SYSTEM[i], r));
   DESTINATION_MASTER.length = 0;
   SEED_DEST.forEach((d) => DESTINATION_MASTER.push({ ...d }));
   state = fresh();

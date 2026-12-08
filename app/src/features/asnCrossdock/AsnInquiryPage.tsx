@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useDb } from './asnStore';
 import { supplierLabel, type AsnManifest, type AsnPart } from './data';
-import { caseLabelHtml } from './xd10';
-import { Chip, downloadFile } from './ui';
+import { Chip, printCaseLabels } from './ui';
 import { card, th, td } from './styles';
 
 interface Query {
@@ -60,7 +59,7 @@ export function AsnInquiryPage() {
         <div style={{ ...card }}>
           <div style={{ display: 'flex', alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid var(--color-divider)' }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, marginRight: 'auto' }}>TB_R_DAILY_ORDER_PART</span>
-            <button className="btn btn-secondary" onClick={() => downloadFile(`CaseLabel_${cur.asnNo}.html`, caseLabelHtml(casesOf(cur), m.DOCK_CD), 'text/html')}>Download Case Label</button>
+            <button className="btn btn-secondary" onClick={() => printCaseLabels(casesOf(cur).map((caseNo) => ({ caseNo, dockCd: m.DOCK_CD })))}>Download Case Label</button>
           </div>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5 }}>
             <thead><tr>{['Sub Manifest No', 'Item', 'Case No', 'Part No', 'Part Name', 'PO No', 'Manifest No', 'Manifest Item', 'Delivery Qty'].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>

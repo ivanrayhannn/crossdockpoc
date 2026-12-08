@@ -1,11 +1,11 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { getDb, logXd09, resetDb, setDb, useDb } from './asnStore';
-import { destName, hKey, LOGINS, supplierLabel, sysLabel, sysRows, TODAY, type InstrD, type InstrH } from './data';
+import { destName, hKey, LOGINS, supplierLabel, sysLabel, sysRows, sysValue, TODAY, type InstrD, type InstrH } from './data';
 import { runXd09, type Xd09Result } from './xd09';
 import {
-  asnRowsOf, caseLabelHtml, labelOf, expandRowsOf, generateCaseLabels, holdCase, holdPart, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
+  asnRowsOf, expandRowsOf, generateCaseLabels, holdCase, holdPart, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
 } from './xd10';
-import { Chip, downloadFile, LogLines, MessageDialog, Modal, MultiSelect, Pager, type Dialog } from './ui';
+import { Chip, LogLines, MessageDialog, Modal, MultiSelect, Pager, printCaseLabels, type Dialog } from './ui';
 import { card, th, td } from './styles';
 
 const EMPTY: Xd10Query = { deliveryDate: TODAY, route: '', rits: [], partNo: '', submitSts: [] };
@@ -16,7 +16,7 @@ const tdR: CSSProperties = { ...td, textAlign: 'right' };
 const mono: CSSProperties = { fontFamily: 'var(--font-mono)' };
 const expBtn: CSSProperties = { padding: '2px 8px', fontSize: 11 };
 
-/** Create ASN Cross Dock sub screen: the selected cases, or the rows of the submitted ASN once it is submitted. */
+/** Create ASN Cross Dock sub screen (nothing reserved, X62-Y65): the selected cases, or the rows of the ASN once submitted. */
 interface CreateState {
   caseNos: string[];
   deliveryDate: string;
@@ -46,7 +46,7 @@ export function AsnCrossdockCreationPage() {
   const pages = Math.max(1, Math.ceil(units.length / size));
   const shown = units.slice((Math.min(page, pages) - 1) * size, Math.min(page, pages) * size);
   const ritOptions = [...new Set(db.instrH.map((h) => h.SUB_ROUTE_SEQ).filter(Boolean))].sort().map((v) => ({ value: v, label: v }));
-  const stsOptions = sysRows('XDOCK_SUBMIT_ASN_STS').map((r) => ({ value: r.SYSTEM_CD, label: `${r.SYSTEM_CD} - ${r.SYSTEM_VALUE}` }));
+  const stsOptions = sysRows('SUBMIT_ASN_STS').map((r) => ({ value: r.SYSTEM_CD, label: `${r.SYSTEM_CD} - ${r.SYSTEM_VALUE}` }));
   const found = units.length > 0;
   const user = login.user;
 
@@ -98,14 +98,10 @@ export function AsnCrossdockCreationPage() {
     return [...new Set([...fromUnits, ...selCases])];
   };
   const onCreateAsn = () => {
-    const caseNos = selectionCases();
-    const rows = asnRowsOf(db, caseNos);
-    if (!rows.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
-    if (new Set(rows.map((d) => `${d.SUPPLIER_CD}-${d.SUPPLIER_PLANT}|${d.SUB_SUPP_CD}`)).size > 1) {
-      return setDialog({ kind: 'Error', text: 'Please select records of one Supplier / Sub Supplier only. (prototype message, not in the DR)' });
-    }
+    if (!checkedUnits.length && !selCases.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
+    const rows = asnRowsOf(db, selectionCases());
     const okCases = [...new Set(rows.map((d) => d.CASE_NO!))];
-    const h = db.instrH.find((x) => hKey(x) === hKey(rows[0]));
+    const h = rows.length ? db.instrH.find((x) => hKey(x) === hKey(rows[0])) : checkedUnits[0];
     setDialog({ kind: 'Confirm', text: XD10_MSG.createAsn, onYes: () => { setCreate({ caseNos: okCases, deliveryDate: h?.DELIVERY_DATE ?? TODAY, asnNo: null }); setOpenCase({}); } });
   };
 
@@ -138,10 +134,7 @@ export function AsnCrossdockCreationPage() {
       {dialog && <MessageDialog dialog={dialog} onClose={() => setDialog(null)} />}
       {draft && (
         <Modal title="[Generate Draft] XD09 Mapping Customer Order PO" width={680} onClose={() => setDraft(null)}
-          actions={<>
-            <button className="btn btn-secondary" onClick={() => generateDraft('XD09.Batch')} title="Same batch as the nightly scheduler would start">Run as nightly batch (simulated)</button>
-            <button className="btn btn-primary" onClick={() => { setDraft(null); if (!q) search(); }}>OK</button>
-          </>}>
+          actions={<button className="btn btn-primary" onClick={() => { setDraft(null); if (!q) search(); }}>OK</button>}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 10 }}>
             <span>Batch ID <b style={mono}>{draft.batchId}</b></span>
             <Chip tone={draft.ok ? 'ok' : 'neutral'}>{draft.ok ? 'SUCCESS' : 'ERROR'}</Chip>
@@ -149,8 +142,8 @@ export function AsnCrossdockCreationPage() {
           </div>
           {draft.ok && (
             <div style={{ marginBottom: 10 }}>
-              {draft.stats.orders} customer order lines read · {draft.stats.cancelledDeleted} rows of cancelled lines deleted · {draft.stats.deleted} unsubmitted rows deleted and {draft.stats.inserted} inserted
-              ({draft.stats.withPo} pcs with PO, {draft.stats.withoutPo} without) · {draft.stats.kept} held rows kept · {draft.stats.units} units open.
+              {draft.stats.orders} customer order lines read (PO_MAPPED_FLAG Null) · {draft.stats.cancelledDeleted} rows of cancelled lines deleted · {draft.stats.deleted} not submitted rows deleted and {draft.stats.inserted} inserted
+              ({draft.stats.withPo} pcs with PO, {draft.stats.withoutPo} without) · {draft.stats.mapped} lines set PO_MAPPED_FLAG Y.
             </div>
           )}
           <div style={{ border: '1px solid var(--color-divider)', borderRadius: 6 }}><LogLines lines={draft.lines} /></div>
@@ -203,7 +196,7 @@ export function AsnCrossdockCreationPage() {
               </tr>
             </thead>
             <tbody>
-              {!found && <tr><td colSpan={14} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{q ? XD10_MSG.noData : 'Enter the criteria and click Search.'}</td></tr>}
+              {!found && q && <tr><td colSpan={14} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{XD10_MSG.noData}</td></tr>}
               {shown.map((h) => {
                 const k = hKey(h);
                 return [
@@ -216,8 +209,8 @@ export function AsnCrossdockCreationPage() {
                     <td style={{ ...td, ...mono }}>{h.SHIPPING_PART_NO}</td>
                     <td style={tdR}>{h.CASE}</td>
                     <td style={tdR}>{readinessOf(db, h)}</td>
-                    <td style={td}><Chip tone={h.SUBMIT_ASN_STS === '1' ? 'ok' : h.SUBMIT_ASN_STS === '2' ? 'warn' : 'neutral'}>{sysLabel('XDOCK_SUBMIT_ASN_STS', h.SUBMIT_ASN_STS)}</Chip></td>
-                    <td style={td}>{sysLabel('XDOCK_HOLD_STS', h.HOLD_STS ?? '0')}</td>
+                    <td style={td}><Chip tone={h.SUBMIT_ASN_STS === '1' ? 'ok' : h.SUBMIT_ASN_STS === '2' ? 'warn' : 'neutral'}>{sysLabel('SUBMIT_ASN_STS', h.SUBMIT_ASN_STS)}</Chip></td>
+                    <td style={td}>{sysLabel('HOLD_STS', h.HOLD_STS)}</td>
                     <td style={td}>{h.CREATED_BY}</td>
                     <td style={tdC}>{h.CREATED_DT}</td>
                     <td style={td}>{h.CHANGED_BY ?? ''}</td>
@@ -267,8 +260,8 @@ function ExpandGrid({ h, tmmin, selCases, setSelCases }: { h: InstrH; tmmin: boo
             <td style={tdR}>{r.remaining}</td>
             {tmmin && <><td style={td}>{r.destCd} - {destName(db, r.destCd)}</td><td style={tdC}>{r.custOrderNo}</td><td style={tdR}>{r.orderQty}</td></>}
             <td style={tdC}>{r.poNo ?? ''}</td>
-            <td style={td}>{sysRows('XDOCK_PO_STS').find((s) => s.SYSTEM_CD === r.poSts)?.SYSTEM_VALUE ?? ''}</td>
-            {tmmin && <td style={td}>{sysLabel('XDOCK_HOLD_STS', r.holdSts)}</td>}
+            <td style={td}>{sysValue('PO_STS', r.poSts)}</td>
+            {tmmin && <td style={td}>{sysLabel('HOLD_STS', r.holdSts)}</td>}
           </tr>
         ))}
       </tbody>
@@ -294,7 +287,7 @@ function CreateAsnView({ create, setCreate, user, openCase, setOpenCase, setDial
   const done = create.asnNo !== null;
   const dock = first ? db.praManifest.find((m) => m.MANIFEST_NO === first.MANIFEST_NO)?.DOCK_CD ?? '' : '';
 
-  const onDownload = () => downloadFile(`CaseLabel_${create.asnNo ?? 'draft'}.html`, caseLabelHtml(caseNos, dock), 'text/html');
+  const onDownload = () => printCaseLabels(caseNos.map((caseNo) => ({ caseNo, dockCd: dock })));
   const onGenerate = () => {
     const r = generateCaseLabels(getDb(), caseNos, user);
     if (!r) return setDialog({ kind: 'Error', text: XD10_MSG.noLabel });
@@ -320,28 +313,24 @@ function CreateAsnView({ create, setCreate, user, openCase, setOpenCase, setDial
   return (
     <div style={{ padding: '18px 24px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {header}
+      {/* not in the DR layout (DS_ASN_Submit): the only way back to the Part List */}
       <div><button className="btn btn-secondary" onClick={onBack} style={{ fontSize: 12, padding: '4px 12px' }}>← Back to ASN Cross Dock Creation</button></div>
-      {done && (
-        <div role="status" style={{ ...card, padding: '10px 16px', fontSize: 12.5, background: 'var(--color-accent-100, #eef4fb)' }}>
-          ASN <b style={mono}>{create.asnNo}</b> is submitted: TB_R_DAILY_ORDER_MANIFEST / _PART inserted with STATUS 0, labels marked used. See <a href="#/asn-inquiry">ASN Inquiry</a>.
-        </div>
-      )}
       <div style={{ ...card, padding: 16 }}>
         <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase', marginBottom: 11 }}>Create ASN Cross Dock</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, fontSize: 12.5 }}>
           {lbl('ASN No', <span style={mono}>{create.asnNo ?? ''}</span>)}
-          {lbl('Supplier', first ? supplierLabel(first.SUPPLIER_CD, first.SUPPLIER_PLANT) : '')}
-          {lbl('Sub Supplier', first ? supplierLabel(first.SUB_SUPP_CD, first.SUB_SUPP_PLANT) : '')}
+          {lbl('Supplier', [...new Set(rows.map((d) => supplierLabel(d.SUPPLIER_CD, d.SUPPLIER_PLANT)))].join(', '))}
+          {lbl('Sub Supplier', [...new Set(rows.map((d) => supplierLabel(d.SUB_SUPP_CD, d.SUB_SUPP_PLANT)))].join(', '))}
           <div className="field" style={{ margin: 0 }}><label>Delivery Date</label><input className="input" type="date" value={create.deliveryDate} disabled={done} onChange={(e) => setCreate({ ...create, deliveryDate: e.target.value })} /></div>
-          {lbl('Rit', <>{rit}{!driver && rit && <span className="ax-muted"> (not in TB_R_DRIVER_DATA)</span>}</>)}
-          {lbl('Route', route)}
-          {lbl('Delivery QTY', <>{qty} <span className="ax-muted" style={{ fontWeight: 400 }}>{poNos.map((p) => `${p}: ${rows.filter((d) => d.PO_NO === p).reduce((s, d) => s + d.PO_QTY, 0)}`).join(' · ')}</span></>)}
+          {lbl('Rit', driver ? String(driver.RUN_SEQ) : rit)}
+          {lbl('Route', driver ? driver.RTEGRPCD : route)}
+          {lbl('Delivery QTY', qty)}
           {lbl('Case QTY', caseNos.length)}
         </div>
       </div>
       <div style={{ ...card }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--color-divider)' }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, marginRight: 'auto' }}>Cases</span>
+          <span style={{ fontSize: 12.5, fontWeight: 600, marginRight: 'auto' }}>Create ASN Cross Dock</span>
           <button className="btn btn-secondary" disabled={!caseNos.length} onClick={onDownload}>Download Case Label</button>
           <button className="btn btn-secondary" disabled={done || !caseNos.length} onClick={onGenerate}>Generate Case Label</button>
           <button className="btn btn-primary" disabled={done || !caseNos.length} onClick={onSubmit}>Submit ASN</button>
@@ -350,12 +339,10 @@ function CreateAsnView({ create, setCreate, user, openCase, setOpenCase, setDial
           <thead><tr><th style={{ ...thC, width: 50 }}>Action</th><th style={thC}>Case No</th><th style={th}>Part No</th><th style={thR}>PCS QTY</th></tr></thead>
           <tbody>
             {byCase.map(({ c, rows: cr }) => {
-              const label = labelOf(db, c);
-              const usedElsewhere = !done && label?.USED_FLAG === '1';
               return [
                 <tr key={c}>
                   <td style={tdC}><button className="btn btn-secondary" style={expBtn} aria-label="Expand" onClick={() => setOpenCase({ ...openCase, [c]: !openCase[c] })}>{openCase[c] ? '▾' : '▸'}</button></td>
-                  <td style={{ ...tdC, ...mono, fontWeight: 600 }}>{c}{usedElsewhere && <span style={{ marginLeft: 8 }}><Chip tone="warn">label used on {label?.ASN_LAST_SEQ}</Chip></span>}</td>
+                  <td style={{ ...tdC, ...mono, fontWeight: 600 }}>{c}</td>
                   <td style={{ ...td, ...mono }}>{cr[0].SHIPPING_PART_NO}</td>
                   <td style={tdR}>{cr.reduce((s, d) => s + d.PO_QTY, 0)}</td>
                 </tr>,
@@ -376,7 +363,6 @@ function CreateAsnView({ create, setCreate, user, openCase, setOpenCase, setDial
                 ),
               ];
             })}
-            <tr><td colSpan={3} style={{ ...td, textAlign: 'right', fontWeight: 600 }}>Total</td><td style={{ ...tdR, fontWeight: 700 }}>{qty}</td></tr>
           </tbody>
         </table>
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BatchLine } from './data';
+import { barsOf, printedAt, type CaseLabelView } from './xd10';
 import { th } from './styles';
 
 const TONES = {
@@ -142,3 +143,30 @@ export function downloadFile(name: string, content: string, type: string): void 
 
 /** Group header of a grid with two header rows (e.g. 'Cancel' / 'Replacement'). */
 export const thGroup: CSSProperties = { ...th, textAlign: 'center', borderBottom: '1px solid var(--color-divider)' };
+
+const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** [Download Case Label] (XD10 Operation_Desc Y95, Screen_Layout figure 7): the DR asks for a PDF barcode file; the browser
+ * prints the label view (one label per distinct CASE_NO, one per page) so that the user saves it as PDF from the print
+ * dialog. */
+export function printCaseLabels(labels: CaseLabelView[]): void {
+  const ts = printedAt();
+  const html = labels.map((l) => `<div class="xdl"><div class="xdl-t">TMMIN - SP EXPORT</div><div class="xdl-r"><div class="xdl-bc">${barsOf(l.caseNo)
+    .map(([w, g]) => `<span style="width:${w * 2}px;margin-right:${g * 2}px"></span>`).join('')}</div><div class="xdl-dock">${esc(l.dockCd)}</div></div>`
+    + `<div class="xdl-no">${esc(l.caseNo)}</div><div class="xdl-pt">Printed Date &amp; Time:</div><div>${ts}</div></div>`).join('');
+  document.getElementById('xd-label-print')?.remove();
+  const root = document.createElement('div');
+  root.id = 'xd-label-print';
+  root.innerHTML = `<style>
+#xd-label-print{display:none}
+@media print{body *{visibility:hidden}#xd-label-print,#xd-label-print *{visibility:visible}#xd-label-print{display:block;position:absolute;left:0;top:0;width:100%}}
+.xdl{font-family:Arial,sans-serif;color:#000;border:2px solid #000;width:520px;padding:28px 26px;margin:0 0 18px;page-break-after:always;background:#fff}
+.xdl-t{font-size:28px;margin-bottom:14px}.xdl-r{display:flex;align-items:center;gap:28px}.xdl-bc{display:flex;height:78px}
+.xdl-bc span{display:block;background:#000;height:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}.xdl-dock{font-size:64px;font-weight:700}
+.xdl-no{font-size:22px;margin:16px 0 18px}.xdl-pt{font-weight:700;font-size:13px;margin-bottom:6px}
+</style>${html}`;
+  document.body.appendChild(root);
+  const done = () => root.remove();
+  window.addEventListener('afterprint', done, { once: true });
+  window.print();
+}

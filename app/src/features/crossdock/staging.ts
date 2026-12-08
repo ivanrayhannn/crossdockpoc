@@ -1,35 +1,47 @@
-import { num, parseDt } from '../../lib/format';
-import type { DestRow, Part, PartStatus } from '../../types';
+import { SYSTEM } from '../../data/seed';
+import { num } from '../../lib/format';
+import type { DestRow, LogLine, Part, PartStatus } from '../../types';
 
 /**
  * Staging tables of the final ERD (2-Dec-2026), written in the same save as the master and read by the RPA:
- * - TB_H_STG_APPOLE_KANBAN  PK PART_NO, PERIOD, ACTION
- * - TB_H_STG_APPOLE_EXPORT  PK PERIOD, PART_NO, DEST_CODE, BUYER_PD, ORDER_TYPE, ACTION
- * - TB_H_STG_GTOPAS         PK PERIOD, P_NO, DESTINATION_CODE, ACTION
- * One row per PK (no STG_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0);
- * an unsent row of the key with another ACTION is replaced, so a key has one unsent row. SYNC_STATUS 0 = to send, 1 = sent;
- * SYNC_DT = time of the [Sync] click.
+ * - TB_H_STG_APPOLE_KANBAN  PART_NO, PERIOD, ACTION (+ STG_ID)
+ * - TB_H_STG_APPOLE_EXPORT  PERIOD, PART_NO, DEST_CODE, BUYER_PD, ORDER_TYPE, ACTION (+ STG_ID)
+ * - TB_H_STG_GTOPAS         PERIOD, P_NO, DESTINATION_CODE, ACTION (+ STG_ID)
+ * SYNC_STATUS (XD07 / XD06 Data_Map A): 0 waiting, 1 Uploading (taken by a run, SYNC_DT = ID of the run), 2 Success, 3 Error.
+ * The screen saves write one row per key (SP_STG_WRITE, addRows); XD05 inserts its rows directly (appendRows).
  */
 export type StgTable = 'KANBAN' | 'EXPORT' | 'GTOPAS';
+export type StgStatus = 0 | 1 | 2 | 3;
+export type OperationType = 1 | 2 | 3 | 4 | 5;
 export interface StgRow {
   tbl: StgTable;
+  /** STG_ID (identity). */
+  id?: number;
   /** PART_NO (Kanban, Export) / P_NO (GTOPAS). */
   p: string;
   per: string;
-  act: 'ADD' | 'EDIT' | 'DELETE' | 'KEEP';
+  /** ACTION; XD05 writes 'ADD' or 'edit' (Data_Map AZ105, lower case as in the DR). */
+  act: 'ADD' | 'EDIT' | 'DELETE' | 'KEEP' | 'edit';
   /** PART_STATUS code (Kanban): '2' Active, '1' Inactive. */
   ps?: PartStatus;
-  /** SHIPPING_BOX_QTY, MAX_SHIPPING_BOX_QTY, OPERATION_TYPE 1-5 (Kanban). */
+  /** SHIPPING_BOX_QTY, MAX_SHIPPING_BOX_QTY, MAX_ALLOWANCE_QTY, OPERATION_TYPE 1-5 or NULL (Kanban). */
   pcs?: number;
   max?: number;
-  op?: 1 | 2 | 3 | 4 | 5;
-  /** DEST_CODE / DESTINATION_CODE (Export, GTOPAS); ORDER_TYPE (PK) and MAX_SHIPPING_BOX_PCS (Export, always set). */
+  allow?: number;
+  op?: OperationType | null;
+  /** OPERATOR_ID (Kanban, XD05 'P6'). */
+  opId?: string;
+  /** DEST_CODE / DESTINATION_CODE (Export, GTOPAS); ORDER_TYPE and MAX_SHIPPING_BOX_PCS (Export). */
   dest?: string;
   ot?: string;
   cd?: number;
+  /** NSP_PART_NO (Export, formatted), BUYER_PD (Export), SYNC_RUN_ID (Export of XD05 = ProcessId). */
+  nsp?: string;
+  buyerPd?: string;
+  runId?: string;
   src: 'SCREEN' | 'UPLOAD' | 'BATCH' | 'CALC';
-  /** SYNC_STATUS 0 / 1 and SYNC_DT. */
-  st: 0 | 1;
+  /** SYNC_STATUS and SYNC_DT (ID of the run). */
+  st: StgStatus;
   sdt: string | null;
   by: string;
   dt: string;
@@ -108,15 +120,15 @@ export function addRows(stg: StgRow[], rows: NewRow[]): StgRow[] {
     const row = next.find((x) => keyOf(x) === k && x.act === r.act);
     if (pend && pend !== row) next.splice(next.indexOf(pend), 1);
     if (row) Object.assign(row, { ...r, by: row.by, dt: row.dt, st: 0, sdt: null, chb: r.by, chd: r.dt });
-    else next.push({ ...r, st: 0, sdt: null });
+    else next.push({ ...r, id: nextId(next), st: 0, sdt: null });
   };
   for (const r of rows) {
     if (r.tbl === 'KANBAN') {
       const k = keyOf(r);
-      const sent = next.some((x) => keyOf(x) === k && x.st === 1);
+      const sent = next.some((x) => keyOf(x) === k && x.st !== 0);
       const act = sent ? 'EDIT' : r.act;
       const before = next.find((x) => keyOf(x) === k && x.act === act) ?? next.find((x) => keyOf(x) === k && x.st === 0 && x.op !== 5)
-        ?? next.filter((x) => keyOf(x) === k && x.st === 1).pop();
+        ?? next.filter((x) => keyOf(x) === k && x.st !== 0).pop();
       const op = !before ? 4 : num(r.max) < num(before.max) ? 1 : num(r.max) > num(before.max) ? 2 : 3;
       write({ ...r, act, op });
       continue;
@@ -139,31 +151,206 @@ export const runIdOf = (d: Date) => {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 };
 
-/** [Sync] (SP_STG_SYNC): AP POLE rows (Kanban, Export) of the given periods and GTOPAS rows of the Current period go from
- * SYNC_STATUS 0 to 1 with SYNC_DT = time of the click. Returns the new staging and the number of parts sent. */
-export function runSync(stg: StgRow[], apPeriods: string[], curPer: string, _run: string, at: string): { stg: StgRow[]; parts: number } {
+const nextId = (rows: StgRow[]) => rows.reduce((m, r) => Math.max(m, r.id ?? 0), 0) + 1;
+
+/** Direct inserts (XD05): every row is a new STG_ID, no row of the staging is replaced. */
+export function appendRows(stg: StgRow[], rows: StgRow[]): StgRow[] {
+  let id = nextId(stg);
+  return [...stg.map((r) => ({ ...r })), ...rows.map((r) => ({ ...r, id: id++ }))];
+}
+
+/** NSP_PART_NO / P_NO of XD05 (Data_Map AZ136 'Separate per 5 digit'): 04000081B0 -> 04000-081B0. */
+export const partNoDash = (p: string) => (p.match(/.{1,5}/g) ?? [p]).join('-');
+
+/** RUN_TYPE received by XD07 / XD06 from CDX_SYNC_PARENT (Func_Flow BT25). */
+export type RunType = 'SYNC' | 'RESEND' | 'SCHEDULE';
+
+export interface TakeResult {
+  stg: StgRow[];
+  /** SYNC_DT of the run (its ID); null = no row taken. */
+  sdt: string | null;
+  taken: StgRow[];
+}
+
+/**
+ * The rows of a run (XD07 Data_Map A 1-4, XD06 Data_Map A 1-2), SYNC_STATUS 0 -> 1 (Uploading) and SYNC_DT = time of the
+ * click / job (ID of the run), CHANGED_BY = user of [Sync] / job user:
+ * - SYNC ([Sync]): Kanban SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current, OPERATION_TYPE 1, 2, 3, 5; Export rows of those headers
+ *   (SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current); GTOPAS SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current.
+ * - SCHEDULE (end-of-month job): the same on PERIOD Next with Kanban OPERATION_TYPE 4; GTOPAS rows of those parts.
+ * - RESEND ([Re-send last Sync]): the rows with status 3 of the last run go back to 1 with the SYNC_DT of that run, so the robots
+ *   read them again (XD07 Func_Flow BS227, XD06 BS224-BS225 'D/S re-sends the rows with status 3').
+ */
+export function takeRun(stg: StgRow[], type: RunType, curPer: string, nextPer: string, by: string, at: string): TakeResult {
   const next = stg.map((r) => ({ ...r }));
-  const take = next.filter((r) => r.st === 0 && (r.tbl === 'GTOPAS' ? r.per === curPer : apPeriods.includes(r.per)));
-  for (const r of take) Object.assign(r, { st: 1, sdt: at });
-  return { stg: next, parts: new Set(take.map((r) => `${r.per}|${r.p}`)).size };
+  if (type === 'RESEND') {
+    const failed = next.filter((r) => r.st === 3 && r.sdt);
+    const sdt = failed.map((r) => r.sdt as string).sort().pop() ?? null;
+    const taken = failed.filter((r) => r.sdt === sdt);
+    for (const r of taken) Object.assign(r, { st: 1, chb: by, chd: at });
+    return { stg: next, sdt, taken };
+  }
+  const per = type === 'SYNC' ? curPer : nextPer;
+  const ops: OperationType[] = type === 'SYNC' ? [1, 2, 3, 5] : [4];
+  const waiting = (r: StgRow) => r.st === 0 && r.sdt === null && r.per === per;
+  const heads = next.filter((r) => r.tbl === 'KANBAN' && waiting(r) && r.op != null && ops.includes(r.op));
+  const hk = new Set(heads.map((r) => r.p));
+  const det = next.filter((r) => r.tbl === 'EXPORT' && waiting(r) && hk.has(r.p));
+  const gt = next.filter((r) => r.tbl === 'GTOPAS' && waiting(r) && (type === 'SYNC' || hk.has(r.p)));
+  const taken = [...heads, ...det, ...gt];
+  for (const r of taken) Object.assign(r, { st: 1, sdt: at, chb: by, chd: at });
+  return { stg: next, sdt: taken.length ? at : null, taken };
 }
 
-/** [Re-send last Sync]: the robots read the rows of the last SYNC_DT again; nothing changes in the staging. */
-export function resendRun(stg: StgRow[], _run: string, _at: string): StgRow[] {
-  return stg;
+/** Simulated answer of the robots: both succeed, XD07 (AP POLE) fails on its first file, or XD06 (GTOPAS) fails on its last row. */
+export type SyncOutcome = 'OK' | 'XD07' | 'XD06';
+export const XD07_PROCESS = 'XD07_RPA_APPOLE';
+export const XD06_PROCESS = 'XD06_RPA_GTOPAS';
+
+export interface RobotLog {
+  functionId: 'XD07' | 'XD06';
+  processId: string;
+  ok: boolean;
+  lines: LogLine[];
 }
 
-/** Sync Status of a part + period, worked out from the staging (AP POLE = Kanban + Export rows, GTOPAS rows). */
+export interface RobotResult {
+  stg: StgRow[];
+  logs: RobotLog[];
+  ok: boolean;
+  /** Error of the run (file / row and its message), null on success. */
+  message: string | null;
+}
+
+/** TB_M_SYSTEM row of an App ID (XD07 Data_Map 21, XD06 Data_Map 9): START_TIME, END_TIME, STATUS, MESSAGE. */
+function setApp(app: 'XD07' | 'XD06', values: Partial<Record<'START_TIME' | 'END_TIME' | 'STATUS' | 'MESSAGE', string>>) {
+  for (const [cd, v] of Object.entries(values)) {
+    const row = SYSTEM.find((r) => r.SYSTEM_TYPE === app && r.SYSTEM_CD === cd);
+    if (row) row.SYSTEM_VALUE = v ?? '';
+  }
+}
+
+/**
+ * CDX_SYNC_PARENT for one run (SYNC_DT): XD07 (AP POLE) first, then XD06 (GTOPAS) only when XD07 returned SUCCESS and the run
+ * has GTOPAS rows (XD06 Func_Flow BS27-BS29). Each robot ends with SP: all rows of the run 1 -> 2, or one failed = ALL rows
+ * 1 -> 3; when XD07 fails the GTOPAS rows of the run go to 3 too and XD06 is not started (XD07 BS225-BS227). Log texts are the
+ * 'Exp :' lines of the Logging_Message sheets.
+ */
+export function runRobots(stg: StgRow[], sdt: string, outcome: SyncOutcome, at: string): RobotResult {
+  const next = stg.map((r) => ({ ...r }));
+  const run = next.filter((r) => r.st === 1 && r.sdt === sdt);
+  const K = run.filter((r) => r.tbl === 'KANBAN'), E = run.filter((r) => r.tbl === 'EXPORT'), G = run.filter((r) => r.tbl === 'GTOPAS');
+  const set = (rows: StgRow[], st: StgStatus) => rows.forEach((r) => Object.assign(r, { st }));
+  const id = sdt.replace(/\D/g, '');
+  const logs: RobotLog[] = [];
+
+  // ---- XD07 AP POLE
+  const l7: LogLine[] = [];
+  const i7 = (no: string, text: string) => l7.push({ type: 'Info', no, text });
+  const e7 = (no: string, text: string) => l7.push({ type: 'Error', no, text });
+  setApp('XD07', { START_TIME: at, END_TIME: '', STATUS: 'Uploading', MESSAGE: '' });
+  i7('1', `${XD07_PROCESS} is started.`);
+  i7('2', 'SYNC_DT and RUN_TYPE received from the parent flow.');
+  const heads = K.filter((r) => r.op != null && r.op !== 5);
+  const headOp = new Map(K.map((r) => [r.p, r.op ?? null]));
+  i7('3a', `#TMP_APPOLE_UPLOAD_KANBAN created, ${heads.length} header row(s) inserted.`);
+  i7('3b', `#TMP_APPOLE_UPLOAD_EXPORT created, ${E.length} detail row(s) inserted.`);
+  let ok7 = true;
+  let message: string | null = null;
+  const files: string[] = [];
+  if (!heads.length && !E.length) {
+    i7('3c', 'no AP POLE row in the run. go to end process (proposed).');
+  } else {
+    const ins = new Set(K.filter((r) => r.op === 4).map((r) => r.p)).size;
+    const upd = new Set(K.filter((r) => r.op != null && r.op !== 4).map((r) => r.p)).size;
+    if (ins) i7('3d', `${ins} part(s) not exist in AP POLE (OPERATION_TYPE 4). insert new data.`);
+    if (upd) i7('3e', `${upd} part(s) exist in AP POLE (OPERATION_TYPE 1, 2, 3, 5). update data.`);
+    const pre = E.filter((r) => headOp.get(r.p) === 1), post = E.filter((r) => headOp.get(r.p) !== 1);
+    const made = ([[`LLM9Q880_${id}_1_EXPORT_PRE.xls`, pre.length], [`LLM9Q910_${id}_2_KANBAN.xls`, heads.length], [`LLM9Q880_${id}_3_EXPORT_POST.xls`, post.length]] as [string, number][]).filter(([, n]) => n > 0);
+    for (const [f, n] of made) i7('4', `file ${f} created with ${n} row(s).`);
+    i7('4e', 'DB connection closed, temp tables dropped.');
+    i7('5a', 'login success.');
+    for (const [f] of made) {
+      i7('6', `MLM90001AINF: ${f} is being processed.`);
+      i7('7a', `Log Monitoring searched for ${f}.`);
+      files.push(f);
+      if (outcome === 'XD07') {
+        const err = 'Error on Log Monitoring (simulation)';
+        e7('7d', `${f} failed: ${err}. no row saved, next files not uploaded.`);
+        message = `AP POLE: ${f} failed: ${err}`;
+        ok7 = false;
+        break;
+      }
+      i7('7c', `${f} processed successfully.`);
+    }
+  }
+  if (ok7) {
+    set([...K, ...E], 2);
+    setApp('XD07', { END_TIME: at, STATUS: 'Success', MESSAGE: files.join(', ') });
+    i7('8', `${XD07_PROCESS} is ended with success`);
+    i7('9', 'STATUS SUCCESS returned to CDX_SYNC_PARENT.');
+  } else {
+    set(run, 3);
+    setApp('XD07', { END_TIME: at, STATUS: 'Error', MESSAGE: message ?? '' });
+    e7('10', `${XD07_PROCESS} is ended with error`);
+    i7('9', 'STATUS FAILED returned to CDX_SYNC_PARENT.');
+  }
+  logs.push({ functionId: 'XD07', processId: XD07_PROCESS, ok: ok7, lines: l7 });
+
+  // ---- XD06 GTOPAS: only after XD07 SUCCESS and when the run has GTOPAS rows
+  let ok6 = true;
+  if (ok7 && G.length) {
+    const l6: LogLine[] = [];
+    const i6 = (no: string, text: string) => l6.push({ type: 'Info', no, text });
+    const e6 = (no: string, text: string) => l6.push({ type: 'Error', no, text });
+    setApp('XD06', { START_TIME: at, END_TIME: '', STATUS: 'Uploading', MESSAGE: '' });
+    i6('1', `${XD06_PROCESS} is started.`);
+    i6('2', 'SYNC_DT and RUN_TYPE received from the parent flow.');
+    i6('3a', `#TMP_GTOPAS_CROSSDOCK created, ${G.length} row(s) inserted and read; connection closed.`);
+    i6('4a', 'login success, Crossdock Master opened.');
+    const list = [...G].sort((a, b) => a.p.localeCompare(b.p) || (a.dest ?? '').localeCompare(b.dest ?? ''));
+    const failed: string[] = [];
+    list.forEach((r, i) => {
+      const pn = partNoDash(r.p), dc = r.dest ?? '';
+      i6('5', `row ${pn} ${dc} searched.`);
+      if (outcome === 'XD06' && i === list.length - 1) {
+        const err = `destination ${dc} is not registered (simulation)`;
+        e6('5d', `row ${pn} ${dc} failed: ${err}. go to next row.`);
+        failed.push(`${pn} ${dc}: ${err}`);
+      } else if (r.act === 'DELETE') i6('5b', `row ${pn} ${dc} deleted (MZD34006FEI).`);
+      else i6('5a', `row ${pn} ${dc} registered (MZD34006FEI).`);
+    });
+    if (failed.length) {
+      ok6 = false;
+      message = `GTOPAS: ${failed.join('; ')}`;
+      e6('6', `GTOPAS ended with ${failed.length} failed row(s).`);
+      set(G, 3);
+      setApp('XD06', { END_TIME: at, STATUS: 'Error', MESSAGE: failed.join('; ') });
+      e6('8', `${XD06_PROCESS} is ended with error`);
+      i6('9a', 'STATUS FAILED returned to CDX_SYNC_PARENT.');
+    } else {
+      set(G, 2);
+      setApp('XD06', { END_TIME: at, STATUS: 'Success' });
+      i6('7', `${XD06_PROCESS} is ended with success`);
+      i6('9a', 'STATUS SUCCESS returned to CDX_SYNC_PARENT.');
+    }
+    i6('9b', 'notification e-mail sent by the parent flow.');
+    logs.push({ functionId: 'XD06', processId: XD06_PROCESS, ok: ok6, lines: l6 });
+  }
+  return { stg: next, logs, ok: ok7 && ok6, message };
+}
+
+/** Sync status of a part + period from the staging: the status of its waiting row (0) or of its last run (1 / 2 / 3). */
 export function syncOfPart(stg: StgRow[], p: string, per: string) {
   const rows = stg.filter((r) => r.p === p && r.per === per);
-  const ap = rows.filter((r) => r.tbl !== 'GTOPAS'), gt = rows.filter((r) => r.tbl === 'GTOPAS');
-  const latest = (xs: StgRow[]) => (xs.map((r) => r.sdt).filter(Boolean) as string[]).sort((a, b) => parseDt(a) - parseDt(b)).pop() ?? null;
-  return {
-    ap: ap.some((r) => r.st === 0) ? 0 : ap.length ? 1 : null,
-    gt: gt.some((r) => r.st === 0) ? 0 : gt.length ? 1 : null,
-    apDt: latest(ap),
-    gtDt: latest(gt),
-  } as { ap: 0 | 1 | null; gt: 0 | 1 | null; apDt: string | null; gtDt: string | null };
+  const of = (xs: StgRow[]): { st: StgStatus | null; dt: string | null } => {
+    if (xs.some((r) => r.st === 0)) return { st: 0, dt: null };
+    const dt = (xs.map((r) => r.sdt).filter(Boolean) as string[]).sort().pop() ?? null;
+    const last = xs.filter((r) => r.sdt === dt);
+    return { st: last.length ? (Math.max(...last.map((r) => r.st)) as StgStatus) : null, dt };
+  };
+  const ap = of(rows.filter((r) => r.tbl !== 'GTOPAS')), gt = of(rows.filter((r) => r.tbl === 'GTOPAS'));
+  return { ap: ap.st, gt: gt.st, apDt: ap.dt, gtDt: gt.dt };
 }
 
 /** Seed: the rows of an earlier send for every part that was sent before, plus the waiting rows of the parts shown No Sync.

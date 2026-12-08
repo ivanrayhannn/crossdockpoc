@@ -1,6 +1,6 @@
 import { addHistRows, editHistRows, upsertHist } from '../features/crossdock/history';
 import { num, roundUp } from '../lib/format';
-import { PART_STATUS, SYNC_STATUS, type ActualDemandRow, type DestinationRow, type DestRow, type HistRow, type OrderControlRow, type Part, type PartStatus, type SyncStatus, type SystemMasterRow, type SystemRow } from '../types';
+import { PART_STATUS, SYNC_STATUS, type ActualDemandRow, type DestinationRow, type DestRow, type HistRow, type OrderControlRow, type Part, type PartStatus, type SurrSystemRow, type SyncStatus, type SystemMasterRow, type SystemRow } from '../types';
 
 /** TB_M_SYSTEM rows used by the screen (XD01 / TB_M_SYSTEM). */
 export const SYSTEM: SystemMasterRow[] = [
@@ -9,26 +9,54 @@ export const SYSTEM: SystemMasterRow[] = [
   { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '9' },
   { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '3' },
   { SYSTEM_TYPE: 'XDOCK_ORDER_TYPE', SYSTEM_CD: 'XDOCK_ORDER_TYPE', SYSTEM_VALUE: '**' },
-  // XD10 / XD11 code lists
-  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready', REMARK: 'SUBMIT_ASN_STS' },
-  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready', REMARK: 'SUBMIT_ASN_STS' },
-  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready', REMARK: 'SUBMIT_ASN_STS' },
-  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Yes', REMARK: 'HOLD_STS' },
-  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'No', REMARK: 'HOLD_STS' },
-  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Already Change', REMARK: 'REPLACEMENT_STS (DR CANCEL_MAPPED_FLAG)' },
-  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not yet Change', REMARK: 'REPLACEMENT_STS (DR CANCEL_MAPPED_FLAG)' },
+  // XD10 / XD11 code lists as the DR has them: SUBMIT_ASN_STS (XD10 TB_M_SYSTEM A3-C5), HOLD_STS 'Y' written by Hold Part /
+  // Hold Case (XD10 Operation_Desc AQ44 / AQ59; no TB_M_SYSTEM row in the DR, not held = NULL), CANCEL_MAPPED_FLAG (XD11 TB_M_SYSTEM A3-C4)
+  { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready', REMARK: 'SUBMIT_ASN_STS' },
+  { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready', REMARK: 'SUBMIT_ASN_STS' },
+  { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready', REMARK: 'SUBMIT_ASN_STS' },
+  { SYSTEM_TYPE: 'HOLD_STS', SYSTEM_CD: 'Y', SYSTEM_VALUE: 'Yes', REMARK: 'HOLD_STS' },
+  { SYSTEM_TYPE: 'CANCEL_MAPPED_FLAG', SYSTEM_CD: '1', SYSTEM_VALUE: 'Already Change', REMARK: 'CANCEL_MAPPED_FLAG' },
+  { SYSTEM_TYPE: 'CANCEL_MAPPED_FLAG', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not yet Change', REMARK: 'CANCEL_MAPPED_FLAG' },
   // ASN_NO month letter (XD10 Data_Map AZ26): SYSTEM_CD = month 1..12
   ...'ABCDEFGHIJKL'.split('').map((l, i) => ({ SYSTEM_TYPE: 'CONVERT_MONTH', SYSTEM_CD: String(i + 1), SYSTEM_VALUE: l, REMARK: 'ASN No month letter' })),
   // XD05 parameters (XD05 TB_M_SYSTEM A2-C3)
   { SYSTEM_TYPE: 'DAD_CALCULATION', SYSTEM_CD: 'PERIOD_ACT_DEMAND', SYSTEM_VALUE: '6', REMARK: 'month' },
   { SYSTEM_TYPE: 'DAD_CALCULATION', SYSTEM_CD: 'ORDER_TYPE', SYSTEM_VALUE: 'N;S;', REMARK: 'order_type' },
-  // XD08 status list (XD08 TB_M_SYSTEM A3-D3)
-  { SYSTEM_TYPE: 'ORDER_CONTROL', SYSTEM_CD: 'ORDER_STS', SYSTEM_VALUE: '7;2;6;', REMARK: 'Order status read by XD08' },
-  // watermarks of the sync batches, moved to the batch start time by each successful run
-  { SYSTEM_TYPE: 'RUNNING_DT', SYSTEM_CD: 'ACTUAL_DEMAND_RUNNING_DT', SYSTEM_VALUE: '2026-08-01 05:00:15', REMARK: 'XD04' },
-  { SYSTEM_TYPE: 'RUNNING_DT', SYSTEM_CD: 'ORDER_CONTROL_RUNNING_DT', SYSTEM_VALUE: '2026-11-08 05:00:15', REMARK: 'XD08' },
-  { SYSTEM_TYPE: 'RUNNING_DT', SYSTEM_CD: 'DESTINATION_RUNNING_DT', SYSTEM_VALUE: '2026-11-08 05:00:15', REMARK: 'XD13 (last run; full load)' },
+  // RPA status of XD07 / XD06 by App ID (XD07 Data_Map 21, XD06 Data_Map 9; columns TBC): Start Time, End Time, Status, Message
+  ...['XD07', 'XD06'].flatMap((app) => ['START_TIME', 'END_TIME', 'STATUS', 'MESSAGE'].map((cd) => ({ SYSTEM_TYPE: app, SYSTEM_CD: cd, SYSTEM_VALUE: '', REMARK: 'App ID (value TBD)' }))),
 ];
+
+/**
+ * TB_M_SYSTEM of the DB Surrounding (XD04 / XD08 TB_M_SYSTEM sheets, Data_Map 'SURR.TB_M_SYSTEM'): the watermarks
+ * RUNNING_DT and the XD08 status list. Key names follow the Func_Flow (XD04 BT29 ACTUAL_DEMAND_RUNNING_DT, XD08 BT26 CD XD08);
+ * VALUE in the DR format. XD13 has no TB_M_SYSTEM row (full load).
+ */
+export const SURR_SYSTEM: SurrSystemRow[] = [
+  { CATEGORY: 'RUNNING_DT', SUB_CATEGORY: 'ACTUAL_DEMAND_RUNNING_DT', CD: 'XD04', VALUE: '01-AUG-26 05:00:15 AM', REMARK: 'NSP LOCAL SYSTEM', STATUS: 'Y' },
+  { CATEGORY: 'RUNNING_DT', SUB_CATEGORY: 'ORD_CTRL_RUNNING_DT', CD: 'XD08', VALUE: '08-NOV-26 05:00:15 AM', REMARK: 'NSP LOCAL SYSTEM', STATUS: 'Y' },
+  { CATEGORY: 'ORDER_STS', SUB_CATEGORY: 'ORDER_STS', CD: 'XD08', VALUE: '7;2;6;', REMARK: 'Order status', STATUS: 'Y' },
+];
+
+/** VALUE of a Surrounding TB_M_SYSTEM row; '' when the row does not exist. */
+export function surrValue(category: string, subCategory: string, cd: string): string {
+  return SURR_SYSTEM.find((r) => r.CATEGORY === category && r.SUB_CATEGORY === subCategory && r.CD === cd)?.VALUE ?? '';
+}
+
+/** 'DD-MON-YY HH:MI:SS AM' (DR VALUE format) <-> 'YYYY-MM-DD HH:mm:ss'. */
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+export function toOraDt(s: string): string {
+  const [d, t = '00:00:00'] = s.split(' ');
+  const [y, m, dd] = d.split('-');
+  const [hh, mi, ss = '00'] = t.split(':');
+  const h = Number(hh);
+  return `${dd}-${MON[Number(m) - 1]}-${y.slice(2)} ${pad(h % 12 || 12)}:${mi}:${ss} ${h < 12 ? 'AM' : 'PM'}`;
+}
+export function fromOraDt(v: string): string {
+  const m = /^(\d{2})-([A-Z]{3})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) (AM|PM)$/.exec(v.trim());
+  if (!m) return v;
+  const h = (Number(m[4]) % 12) + (m[7] === 'PM' ? 12 : 0);
+  return `20${m[3]}-${pad(MON.indexOf(m[2]) + 1)}-${m[1]} ${pad(h)}:${m[5]}:${m[6]}`;
+}
 
 /** SYSTEM_VALUE of a TB_M_SYSTEM row; '' when the row does not exist. */
 export function sysValue(type: string, cd: string): string {
@@ -62,8 +90,8 @@ export function destName(cd: string): string {
 }
 
 const EDITORS = ['Ali. R', 'A. Wibowo', 'R. Pratama', 'S. Hartono', 'D. Anggraini', 'L. Kusuma', 'M. Santoso', 'F. Rahman'];
-/** User of the DAD calculation batch (XD05) on CHANGED_BY / history rows. */
-export const BATCH_USER = 'MAD.CALC';
+/** User of the DAD calculation batch (XD05 Gen_Desc BK33 Username DADCalc) on CHANGED_BY / history rows. */
+export const BATCH_USER = 'DADCalc';
 
 /** Small deterministic PRNG so the simulated dataset is stable across reloads. */
 function mulberry32(seed: number) {
@@ -448,15 +476,17 @@ export function seedSurrDestinations(): DestinationRow[] {
   return rows;
 }
 
-/** The six full months before the current period N (PERIOD_ACT_DEMAND = 6): 202603..202608. */
-export const DEMAND_MONTHS = [6, 5, 4, 3, 2, 1].map((n) => {
+/** The demand months XD05 reads for the current period N (system month): MONTH_FROM = N - PERIOD_ACT_DEMAND (6) to
+ * MONTH_TO = N (XD05 Data_Map AZ15-AZ17; Simulation C45-D45 202605-202611): 202603..202609. */
+export const DEMAND_MONTHS = [6, 5, 4, 3, 2, 1, 0].map((n) => {
   const d = new Date(Number(CUR_PER.slice(0, 4)), Number(CUR_PER.slice(4)) - 1 - n, 1);
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}`;
 });
 
-/** Month-end creation time of a demand month in GTOPAS ('YYYY-MM-DD 02:32:00'). */
+/** Creation time of a demand month in GTOPAS: month end 02:32, the running month N on its 10th (Simulation I9-I39). */
 function monthEnd(ym: string): string {
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(4));
+  if (ym === CUR_PER) return `${ym.slice(0, 4)}-${ym.slice(4)}-10 02:32:46`;
   return `${ym.slice(0, 4)}-${ym.slice(4)}-${pad(new Date(y, m, 0).getDate())} 02:32:00`;
 }
 
@@ -465,14 +495,15 @@ const MAD_FACTORS = [1.35, 0.62, 1.12, 0.86, 1.8, 0.45, 1.06, 0.93, 1.5, 1.2, 0.
 const DEST_WEIGHTS = [[1], [0.7, 0.3], [0.55, 0.3, 0.15]];
 
 /**
- * TB_R_ACTUAL_DEMAND_SUMMARY: per part of period N and destination, ORDER_TYPE_GROUP N (85 %) and S (15 %), the six months
- * before N. GTOPAS creates the rows at each month end; the 202608 rows (31-Aug) and a correction of three 202607 rows are
- * newer than the XD04 watermark (2026-08-01), so the NSP copy does not have them yet.
+ * TB_R_ACTUAL_DEMAND_SUMMARY: per part of period N and destination, ORDER_TYPE_GROUP N (85 %) and S (15 %), the months
+ * N-6..N. Row MAD values are scaled so that AVG(MAD) of the rows of a part (XD05 Data_Map AZ21) is MIN_MAD x factor.
+ * GTOPAS creates the rows at each month end; the 202608 rows (31-Aug), the 202609 rows (10-Sep) and a correction of three
+ * 202607 rows are newer than the XD04 watermark (01-AUG-26), so the NSP copy does not have them yet.
  */
 export function seedActualDemand(): { surr: ActualDemandRow[]; nsp: ActualDemandRow[] } {
   const surr: ActualDemandRow[] = [];
   const nsp: ActualDemandRow[] = [];
-  const watermark = sysValue('RUNNING_DT', 'ACTUAL_DEMAND_RUNNING_DT');
+  const watermark = fromOraDt(surrValue('RUNNING_DT', 'ACTUAL_DEMAND_RUNNING_DT', 'XD04'));
   const parts = ALL_SEED.filter((s) => s.per === CUR_PER);
   const r2 = (v: number) => Math.round(v * 100) / 100;
   let corrected = 0;
@@ -480,13 +511,13 @@ export function seedActualDemand(): { surr: ActualDemandRow[]; nsp: ActualDemand
     const own = [...new Set(s.dests.map((d) => d.destCode))];
     const codes = own.length ? own.slice(0, 3) : [DEST_CODES[i % DEST_CODES.length], ...(i % 2 ? [DEST_CODES[(i + 2) % DEST_CODES.length]] : [])];
     const weights = DEST_WEIGHTS[codes.length - 1];
-    const monthly = s.minMad * MAD_FACTORS[i % MAD_FACTORS.length];
+    const rowAvg = s.minMad * MAD_FACTORS[i % MAD_FACTORS.length];
     DEMAND_MONTHS.forEach((ym, mi) => {
-      // small month-to-month wave that cancels out over the six months
-      const wave = [0.04, -0.03, 0.02, -0.04, 0.03, -0.02][mi];
+      // small month-to-month wave that cancels out over the seven months
+      const wave = [0.04, -0.03, 0.02, -0.04, 0.03, -0.02, 0][mi];
       codes.forEach((cd, di) => {
         for (const [grp, share] of [['N', 0.85], ['S', 0.15]] as const) {
-          const mad = r2(monthly * (1 + wave) * weights[di] * share);
+          const mad = r2(rowAvg * (1 + wave) * weights[di] * codes.length * share * 2);
           const row: ActualDemandRow = {
             GROUPING_BUYER_CD: cd.slice(0, 5), GROUPING_PD_CD: cd.slice(5), ORDER_TYPE_GROUP: grp, DEMAND_MONTH_YEAR: ym, PART_NO: s.p,
             MAD: mad, DAD: r2(mad / 20), EM_MS_FLAG: 'M', CREATED_BY: 'SYSTEM', CREATED_DT: monthEnd(ym), CHANGED_BY: null, CHANGED_DT: null,
@@ -517,8 +548,9 @@ const h0253 = (o: Partial<OrderControlRow> & Pick<OrderControlRow, 'CUSTOMER_ORD
 
 /**
  * TB_R_H0253_ORDER_CONTROL_PRE: Surrounding (GTOPAS I/F H02-53) and NSP copies. Six lines were replicated by the last XD08
- * run (before the watermark 2026-11-08 05:00:15); after it GTOPAS sent new status-7 lines, a cancel (2) and a receipt (6)
- * of replicated lines, a cancel of a line NSP never saw, and a status-4 line that the status list filters out.
+ * run (before the watermark 08-NOV-26 05:00:15 AM); after it GTOPAS sent new status-7 lines, a cancel (2) and a receipt (6)
+ * of replicated lines, a replicated line re-sent with status 7, a cancel of a line NSP never saw, and a status-4 line that
+ * the status list filters out.
  */
 export function seedOrderControl(): { surr: OrderControlRow[]; nsp: OrderControlRow[] } {
   const old: OrderControlRow[] = [
@@ -536,7 +568,9 @@ export function seedOrderControl(): { surr: OrderControlRow[]; nsp: OrderControl
     ...old.slice(0, 1),
     changed(old[1], '2', '2026-11-09 22:05:00'),
     changed(old[2], '6', '2026-11-09 22:06:00'),
-    ...old.slice(3),
+    // re-sent with status 7 (quantity corrected): the key exists, the DR inserts it (status not 2 / 6)
+    { ...old[3], ORIGINAL_SHIPPING_QTY: 25, ORDER_STATUS_QTY: 25, INTF_UPDATE_DT: '2026-11-10 22:20:00' },
+    ...old.slice(4),
     h0253({ CUSTOMER_ORDER_NO: 'A7501301', ORDER_DT: '2026-11-09', DESTINATION_CD: '9718264', SHIPPING_PART_NO: '04000081B0', ORIGINAL_SHIPPING_QTY: 90, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-09 22:10:00' }),
     h0253({ CUSTOMER_ORDER_NO: 'A7501302', ORDER_DT: '2026-11-09', DESTINATION_CD: '9811110', SHIPPING_PART_NO: '04009111B0', ORIGINAL_SHIPPING_QTY: 18, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-09 22:10:00' }),
     h0253({ CUSTOMER_ORDER_NO: 'A7501302', ORDER_DT: '2026-11-09', DESTINATION_CD: '9811110', SHIPPING_PART_NO: '04009111B0', DETAILED_ITEM_NO: '0002', SERIAL_NO: '0000002', ORIGINAL_SHIPPING_QTY: 18, ORDER_STATUS: '7', INTF_UPDATE_DT: '2026-11-09 22:10:00' }),
