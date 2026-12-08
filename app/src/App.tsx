@@ -8,8 +8,7 @@ import { AsnSimulationPage } from './features/asnSim/AsnSimulationPage';
 import { CaseConsolidationPage } from './features/caseConsolidation/CaseConsolidationPage';
 import { CrossdockMasterSettingPage } from './features/crossdock/CrossdockMasterSettingPage';
 import { BatchProcessPage } from './features/batchProcess/BatchProcessPage';
-import { CandidatePartFlowPage } from './features/candidatePartFlow/CandidatePartFlowPage';
-import { AsnBackendProcessPage } from './features/asnBackend/AsnBackendProcessPage';
+import { SystemIntegrationPage } from './features/systemIntegration/SystemIntegrationPage';
 import { CancelOrderSimulationPage } from './features/cancelSim/CancelOrderSimulationPage';
 import { BusinessProcessFlowPage } from './features/bpf/BusinessProcessFlowPage';
 import { ConfirmationPage } from './features/confirmation/ConfirmationPage';
@@ -82,18 +81,10 @@ function App() {
     );
   }
 
-  if (route === 'candidate-flow') {
+  if (route === 'system-integration') {
     return (
-      <AppShell activeItem="Candidate Part Batch Flow" onNavigate={navigate} breadcrumb={<Breadcrumb group="Common" label="Candidate Part Batch Flow" />}>
-        <CandidatePartFlowPage />
-      </AppShell>
-    );
-  }
-
-  if (route === 'asn-backend') {
-    return (
-      <AppShell activeItem="ASN Backend Process" onNavigate={navigate} breadcrumb={<Breadcrumb group="Common" label="ASN Backend Process" />}>
-        <AsnBackendProcessPage />
+      <AppShell activeItem="System Integration" onNavigate={navigate} breadcrumb={<Breadcrumb group="Common" label="System Integration" />}>
+        <SystemIntegrationPage />
       </AppShell>
     );
   }
