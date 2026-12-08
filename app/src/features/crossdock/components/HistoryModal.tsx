@@ -4,7 +4,7 @@ import { MSG, type CrossdockState } from '../useCrossdockState';
 const th: React.CSSProperties = { textAlign: 'left', padding: '7px 10px', fontSize: 9.5, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-neutral-700)', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-neutral-400)', whiteSpace: 'nowrap' };
 const td: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid var(--color-divider)', fontSize: 12.5, whiteSpace: 'nowrap' };
 
-/** "Setting History" of a part: the TB_H_PART_CANDIDATE rows (Validation_PL D88-E96). */
+/** "Setting History" of a part: the latest TB_H_PART_CANDIDATE row of each field (Validation_PL D88-E96). */
 export function HistoryModal({ state }: { state: CrossdockState }) {
   const { form: f, confirmLeave, histOf } = state;
   if (!f) return null;

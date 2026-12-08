@@ -14,6 +14,9 @@ export const PART_FIELDS: { label: string; value: (p: Part) => string }[] = [
   { label: 'Total PCS/Day', value: (p) => String(num(p.pc) * num(p.mc)) },
 ];
 
+/** Fields written to TB_H_PART_CANDIDATE. Part No and Part Name are the part's identity, not a setting, so they get no history row. */
+const HIST_FIELDS = PART_FIELDS.filter((f) => f.label !== 'Part No' && f.label !== 'Part Name');
+
 interface HistMeta {
   source: HistRow['source'];
   uploadId: number | null;
@@ -23,7 +26,7 @@ interface HistMeta {
 
 /** Add: one history row per field with OLD_VALUE null (Validation_PL B32-B44). */
 export function addHistRows(p: Part, m: HistMeta): HistRow[] {
-  return PART_FIELDS.map((f) => ({
+  return HIST_FIELDS.map((f) => ({
     p: p.p, per: p.per, eventType: 'Add', source: m.source, uploadId: m.uploadId, destCode: null,
     fieldName: f.label, oldValue: null, newValue: f.value(p), remark: null, createdBy: m.by, createdDt: m.at, changedBy: null, changedDt: null,
   }));
@@ -31,7 +34,7 @@ export function addHistRows(p: Part, m: HistMeta): HistRow[] {
 
 /** Edit: one history row per field whose value changed (Operation_Desc Z140 "If Value Before <> Param.Value"). */
 export function editHistRows(prev: Part, next: Part, m: HistMeta): HistRow[] {
-  return PART_FIELDS.flatMap((f) => {
+  return HIST_FIELDS.flatMap((f) => {
     const o = f.value(prev), n = f.value(next);
     if (o === n) return [];
     return [{
@@ -41,9 +44,16 @@ export function editHistRows(prev: Part, next: Part, m: HistMeta): HistRow[] {
   });
 }
 
-/** History rows of one part (every period), newest first, as the History modal lists them. */
+/** History of one part as the History modal lists it: one row per field, the latest change of that field
+ * (every period), in form order. */
 export function histOf(hist: HistRow[], p: string): HistRow[] {
-  return hist.filter((h) => h.p === p).sort((a, b) => b.createdDt.localeCompare(a.createdDt));
+  const latest = new Map<string, HistRow>();
+  for (const h of hist) {
+    if (h.p !== p || !HIST_FIELDS.some((f) => f.label === h.fieldName)) continue;
+    const cur = latest.get(h.fieldName);
+    if (!cur || h.createdDt >= cur.createdDt) latest.set(h.fieldName, h);
+  }
+  return HIST_FIELDS.flatMap((f) => latest.get(f.label) ?? []);
 }
 
 /** 'YYYY-MM-DD' of a history row for the grid. */
