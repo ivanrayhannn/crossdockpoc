@@ -1,9 +1,9 @@
-/* XD10 ASN Cross Dock Creation (DR rev 0.1, D7): the database side of the screen, pure (tables in, tables out).
-   Search (Operation_Desc X21-X31), Hold Part / Hold Case (AE43-AQ60), Generate Case Label (AE81-AN89), Submit ASN
-   (AE68-AE72 check, Data_Map AX10-CQ182 writes). Column names: ERD for TB_R_INSTRUCTION_*, DR for the NSP tables. */
+/* XD10 ASN Cross Dock Creation (DR rev 0.1): the database side of the screen, pure (tables in, tables out).
+   Search (Operation_Desc X21-X31), Hold Part / Hold Case (AE43-AQ60), Create ASN (X62-Y65: summary only, nothing
+   reserved, no hold check), Submit ASN (AE68-AE72 check, Data_Map AX10-CQ182 writes), Generate Case Label (AE81-AN91).
+   Column names: ERD for TB_R_INSTRUCTION_*, DR for the NSP tables and for the columns the ERD does not have. */
 
-import { caseNoOf, convertMonth, hKey, isHeld, lineKey, stamp, type AsnManifest, type AsnPart, type Db, type InstrD, type InstrH, type Login } from './data';
-import { labelOwner } from './xd09';
+import { caseNoOf, convertMonth, hKey, lineKey, stamp, type AsnManifest, type AsnPart, type Db, type InstrD, type InstrH, type Login } from './data';
 
 /** Display_Message texts of XD10 (Param.* replaced by the caller). */
 export const XD10_MSG = {
@@ -31,14 +31,14 @@ export function visibleTo(login: Login, r: { SUPPLIER_CD: string; SUB_SUPP_CD: s
   return login.company === '1000' || r.SUPPLIER_CD === login.company || r.SUB_SUPP_CD === login.company;
 }
 
-/** [Search]: TB_R_INSTRUCTION_H rows of the criteria that still have rows not submitted (ALREADY_SUBMIT_STS <> '1'),
- * ordered by Order Date desc (Gen_Desc E17), then Part No. */
+/** [Search]: TB_R_INSTRUCTION_D rows with ALREADY_SUBMIT_STS <> '1' and the company filter, shown per
+ * TB_R_INSTRUCTION_H (Order Date, Part No, Supplier: Y33), ordered by Order Date desc (Gen_Desc E17). */
 export function searchUnits(db: Db, q: Xd10Query, login: Login): InstrH[] {
   const like = (v: string, p: string) => v.toLowerCase().includes(p.trim().toLowerCase());
   return db.instrH
     .filter((h) => (!q.deliveryDate || h.DELIVERY_DATE === q.deliveryDate) && like(h.SUB_ROUTE_CD, q.route) && (!q.rits.length || q.rits.includes(h.SUB_ROUTE_SEQ)) &&
-      like(h.SHIPPING_PART_NO, q.partNo) && (!q.submitSts.length || q.submitSts.includes(h.SUBMIT_ASN_STS)) && visibleTo(login, h) &&
-      db.instrD.some((d) => hKey(d) === hKey(h) && d.ALREADY_SUBMIT_STS !== '1'))
+      like(h.SHIPPING_PART_NO, q.partNo) && (!q.submitSts.length || q.submitSts.includes(h.SUBMIT_ASN_STS)) &&
+      db.instrD.some((d) => hKey(d) === hKey(h) && d.ALREADY_SUBMIT_STS !== '1' && visibleTo(login, d)))
     .sort((a, b) => b.ORDER_DT.localeCompare(a.ORDER_DT) || a.SHIPPING_PART_NO.localeCompare(b.SHIPPING_PART_NO) || a.SUPPLIER_CD.localeCompare(b.SUPPLIER_CD));
 }
 
@@ -63,7 +63,7 @@ export interface ExpandRow {
   orderQty: number;
   poNo: string | null;
   poSts: string;
-  holdSts: string;
+  holdSts: string | null;
 }
 
 /** Expand view (TMMIN B34-B44; supplier B48-B53 only rows with PO_NO and MANIFEST_NO, asSupplier). */
@@ -77,26 +77,27 @@ export function expandRowsOf(db: Db, h: InstrH, asSupplier: boolean): ExpandRow[
   return [...groups.entries()].map(([key, rows]) => ({
     key, caseNo: rows[0].CASE_NO, qty: rows.reduce((s, d) => s + d.PO_QTY, 0), remaining: rows.reduce((s, d) => s + d.REMAINING_QTY, 0),
     destCd: rows[0].DESTINATION_CD, custOrderNo: rows[0].CUSTOMER_ORDER_NO, orderQty: rows.reduce((s, d) => s + d.ORDER_STATUS_QTY, 0),
-    poNo: rows[0].PO_NO, poSts: rows[0].PO_STS, holdSts: rows.some((d) => isHeld(db, d)) ? '1' : '0',
+    poNo: rows[0].PO_NO, poSts: rows[0].PO_STS, holdSts: rows.some((d) => d.HOLD_STS === 'Y') ? 'Y' : null,
   }));
 }
 
-/** [Hold Part]: TB_R_INSTRUCTION_H.HOLD_STS = '1' (DR 'Y'; ERD varchar(1), shown '1 - Yes'). */
+/** [Hold Part]: TB_R_INSTRUCTION_H.HOLD_STS = 'Y', key ORDER_DT + SHIPPING_PART_NO (AE43-AQ46). */
 export function holdPart(db: Db, units: InstrH[], user: string): Db {
-  const keys = new Set(units.map(hKey));
+  const keys = new Set(units.map((u) => `${u.ORDER_DT}|${u.SHIPPING_PART_NO}`));
   const at = stamp();
-  return { ...db, instrH: db.instrH.map((h) => (keys.has(hKey(h)) ? { ...h, HOLD_STS: '1', CHANGED_BY: user, CHANGED_DT: at } : h)) };
+  return { ...db, instrH: db.instrH.map((h) => (keys.has(`${h.ORDER_DT}|${h.SHIPPING_PART_NO}`) ? { ...h, HOLD_STS: 'Y', CHANGED_BY: user, CHANGED_DT: at } : h)) };
 }
 
-/** [Hold Case]: TB_R_INSTRUCTION_D.HOLD_STS = '1' by CASE_NO (unsubmitted rows). */
+/** [Hold Case]: TB_R_INSTRUCTION_D.HOLD_STS = 'Y', key CASE_NO (AE58-AQ60). */
 export function holdCase(db: Db, caseNos: string[], user: string): Db {
   const at = stamp();
-  return { ...db, instrD: db.instrD.map((d) => (d.CASE_NO && caseNos.includes(d.CASE_NO) && d.ALREADY_SUBMIT_STS !== '1' ? { ...d, HOLD_STS: '1', CHANGED_BY: user, CHANGED_DT: at } : d)) };
+  return { ...db, instrD: db.instrD.map((d) => (d.CASE_NO && caseNos.includes(d.CASE_NO) ? { ...d, HOLD_STS: 'Y', CHANGED_BY: user, CHANGED_DT: at } : d)) };
 }
 
-/** Rows of the selected cases that can go into an ASN: unsubmitted, with PO, not held. */
+/** Rows of the selected cases shown by [Create ASN] and submitted by [Submit ASN]: not yet submitted (SUBMIT_ASN_STS IS
+ * NULL, Data_Map CQ169). The DR checks no hold here; a piece without PO has no case (DS_ASN_Creation E76-E78). */
 export function asnRowsOf(db: Db, caseNos: string[]): InstrD[] {
-  return db.instrD.filter((d) => d.CASE_NO && caseNos.includes(d.CASE_NO) && d.ALREADY_SUBMIT_STS !== '1' && d.PO_NO && !isHeld(db, d));
+  return db.instrD.filter((d) => d.CASE_NO && caseNos.includes(d.CASE_NO) && d.SUBMIT_ASN_STS === null && d.ALREADY_SUBMIT_STS !== '1' && d.PO_NO);
 }
 
 /** Label row of a CASE_NO in the pool. */
@@ -113,8 +114,10 @@ export function usedLabel(db: Db, caseNos: string[]): { caseNo: string; asnNo: s
   return null;
 }
 
-/** [Generate Case Label] (AE81-AN89): every case of the ASN whose label is already used gets a free label of the pool
- * (USED_FLAG and ASN_LAST_SEQ null, not on another draft row). Returns null when no free label is left. */
+/** [Generate Case Label] (AE80-AN91): the case whose label is not available (Param.CaseNo of the Submit check, Gen_Desc
+ * Q32 'Update case label if not available') gets a pool label with USED_FLAG and ASN_LAST_SEQ Null (AE83-AE84), of the
+ * same supplier / plant and not on another row; TB_R_INSTRUCTION_D.CASE_NO updated by CASE_NO (AE87-AN89). Returns null
+ * when no label is free (X85). */
 export function generateCaseLabels(db: Db, caseNos: string[], user: string): { db: Db; changed: [string, string][] } | null {
   const taken = new Set(db.instrD.map((d) => d.CASE_NO).filter(Boolean) as string[]);
   const changed: [string, string][] = [];
@@ -128,20 +131,21 @@ export function generateCaseLabels(db: Db, caseNos: string[], user: string): { d
     taken.add(n);
     changed.push([c, n]);
     const at = stamp();
-    instrD = instrD.map((d) => (d.CASE_NO === c && d.ALREADY_SUBMIT_STS !== '1' ? { ...d, CASE_NO: n, CHANGED_BY: user, CHANGED_DT: at } : d));
+    instrD = instrD.map((d) => (d.CASE_NO === c && d.SUBMIT_ASN_STS === null ? { ...d, CASE_NO: n, CHANGED_BY: user, CHANGED_DT: at } : d));
   }
   return { db: { ...db, instrD }, changed };
 }
 
-/** ASN_NO = LEFT(supplier, 4) + RIGHT(plant, 1) + DD + M + YY + SEQ(001) (Data_Map AZ21-AZ26); the sub supplier when it
- * exists; M = TB_M_SYSTEM CONVERT_MONTH; SEQ counts the ASNs of the same prefix (shared counter: open point). */
+/** ASN_NO = LEFT(supplier, 4) + RIGHT(plant, 1) + DD + M + YY + SEQNO (001) (Data_Map AZ21-AZ26 / AZ70-AZ75); the sub
+ * supplier when it exists; DD / M / YY of the system date, M = TB_M_SYSTEM CONVERT_MONTH of Param.SystemMonth; the DR
+ * names no source for SEQNO: the ASNs already numbered with the same prefix + 1. */
 export function asnNoOf(db: Db, sup: string, plant: string, iso: string): string {
   const prefix = `${sup.slice(0, 4)}${plant.slice(-1)}${iso.slice(8, 10)}${convertMonth(iso)}${iso.slice(2, 4)}`;
   const n = new Set(db.asnManifest.filter((m) => m.ASN_NO.startsWith(prefix)).map((m) => m.ASN_NO)).size;
   return `${prefix}${String(n + 1).padStart(3, '0')}`;
 }
 
-/** MANIFEST_LAST_SEQ + 1 on a two-character alphanumeric ('A0' -> 'A1', 'A9' -> 'AA'). */
+/** C.1 + 1 (Data_Map AZ79 / AZ116) on a two-character alphanumeric ('A0' -> 'A1', 'A9' -> 'AA'). */
 export function nextManifestSeq(s: string): string {
   const n = (parseInt(s || '0', 36) || 0) + 1;
   return n.toString(36).toUpperCase().padStart(2, '0');
@@ -155,28 +159,35 @@ export interface SubmitInput {
   user: string;
 }
 
-/** [Submit ASN] Yes (Data_Map): TB_R_DAILY_ORDER_MANIFEST / _PART inserted with STATUS '0', PRA part / manifest delivered
- * and remaining qty, labels USED_FLAG '1' + ASN_LAST_SEQ, TB_R_INSTRUCTION_D ALREADY_SUBMIT_STS '1' + ASN_NO +
- * SUB_MANIFEST_NO (DR writes SUBMIT_ASN_STS on _D: open point), _H ALREADY_SUBMIT_STS when the unit is complete, H0253
- * PO_MAPPED_FLAG '1' when every pc of the line is submitted. */
+/** [Submit ASN] Yes (Data_Map): TB_R_DAILY_ORDER_MANIFEST / _PART inserted with STATUS '0'; PRA part DELIVERY_QTY +
+ * this submit and REMAIN_QTY = ORDER_QTY - this submit (AZ134-AZ135), PRA manifest TOTAL_QTY_DELIVERY + this submit and
+ * TOTAL_QTY_REMAIN = TOTAL_QTY - this submit (AZ144-AZ145); labels USED_FLAG '1' + ASN_LAST_SEQ = ASN No (AZ154-AZ155);
+ * TB_R_INSTRUCTION_D SUBMIT_ASN_STS '1' + SUB_MANIFEST_NO + ASN_NO where SUBMIT_ASN_STS IS NULL (AO165-CQ169), with
+ * ALREADY_SUBMIT_STS '1' (the marker the Search / XD09 / XD11 read); H0253 PO_MAPPED_FLAG '1' (AZ176). TB_R_INSTRUCTION_H
+ * is not updated (no DR mapping). */
 export function submitAsn(src: Db, inp: SubmitInput, now = new Date()): { db: Db; asnNo: string } {
   const db: Db = structuredClone(src);
   const at = stamp(now);
   const today = at.slice(0, 10);
   const rows = asnRowsOf(db, inp.caseNos);
   const first = rows[0];
-  const [sup, plant] = labelOwner(first);
+  const [sup, plant] = first.SUB_SUPP_CD ? [first.SUB_SUPP_CD, first.SUB_SUPP_PLANT ?? ''] : [first.SUPPLIER_CD, first.SUPPLIER_PLANT];
   const asnNo = asnNoOf(db, sup, plant, today);
 
-  // one sub manifest per manifest of the ASN
+  // SUB_MANIFEST_NO = MANIFEST_NO + (C.1 + 1); C.1 = the last sequence of the manifest (PRA MANIFEST_LAST_SEQ, or the
+  // MANIFEST_LAST_SEQ an earlier ASN of the manifest stored: the DR does not update the PRA manifest)
   const subOf = new Map<string, string>();
+  const seqOf = new Map<string, string>();
   for (const mNo of [...new Set(rows.map((d) => d.MANIFEST_NO!))]) {
     const m = db.praManifest.find((x) => x.MANIFEST_NO === mNo)!;
-    m.MANIFEST_LAST_SEQ = nextManifestSeq(m.MANIFEST_LAST_SEQ);
-    subOf.set(mNo, `${mNo}${m.MANIFEST_LAST_SEQ}`);
+    const last = [m.MANIFEST_LAST_SEQ, ...db.asnManifest.filter((x) => x.MANIFEST_NO === mNo).map((x) => x.MANIFEST_LAST_SEQ)]
+      .reduce((a, b) => ((parseInt(b, 36) || 0) > (parseInt(a, 36) || 0) ? b : a));
+    const next = nextManifestSeq(last);
+    seqOf.set(mNo, next);
+    subOf.set(mNo, `${mNo}${next}`);
   }
 
-  // TB_R_DAILY_ORDER_PART: one row per sub manifest + manifest item + case
+  // TB_R_DAILY_ORDER_PART: one row per sub manifest + manifest item + case (PK)
   const partRows = new Map<string, InstrD[]>();
   for (const d of rows) {
     const k = `${subOf.get(d.MANIFEST_NO!)}|${d.MANIFEST_ITEM}|${d.CASE_NO}`;
@@ -206,24 +217,28 @@ export function submitAsn(src: Db, inp: SubmitInput, now = new Date()): { db: Db
     return {
       SUB_MANIFEST_NO: sub, MANIFEST_NO: mNo, ASN_NO: asnNo, INVOICE_NO: asnNo, DEPOT_CD: m.DEPOT_CD, SUPPLIER_CD: m.SUPPLIER_CD, SUPPLIER_PLANT: m.SUPPLIER_PLANT,
       SUB_SUPP_CD: m.SUB_SUPP_CD, SUB_SUPP_PLANT: m.SUB_SUPP_PLANT, SUPPLIER_NAME: m.SUPPLIER_NAME, PO_NO: m.PO_NO, PO_DATE: m.PO_DT, ASN_DATE: today,
-      ORDER_TYPE: m.ORDER_TYPE, CROSS_DOCK_FLAG: m.CROSS_DOCK_FLAG, DOCK_CD: m.DOCK_CD, TOTAL_ITEM: new Set(own.map((p) => p.MANIFEST_ITEM)).size, TOTAL_QTY: qty,
+      ORDER_TYPE: m.ORDER_TYPE, CROSS_DOCK_FLAG: m.CROSS_DOCK_FLAG, DOCK_CD: m.DOCK_CD, TOTAL_ITEM: own.length, TOTAL_QTY: qty,
       DELIVERY_DT_ORI: m.DELIVERY_DT, DELIVERY_DT_ADJUST: inp.deliveryDate, SHIPPING_DT: inp.deliveryDate, SUB_ROUTE_CD: inp.route, SUB_ROUTE_SEQ: inp.rit,
-      SUB_ROUTE_DT: inp.deliveryDate, FTP_FLAG: '0', STATUS: '0', SEND_ASN_FLAG: 'M', MANIFEST_LAST_SEQ: m.MANIFEST_LAST_SEQ,
-      CASE_DELIVERED: new Set(own.map((p) => p.CASE_NO)).size, ITEM_DELIVERED: new Set(own.map((p) => p.MANIFEST_ITEM)).size, QTY_DELIVERED: qty,
+      SUB_ROUTE_DT: inp.deliveryDate, FTP_FLAG: '0', STATUS: '0', SEND_ASN_FLAG: 'M', MANIFEST_LAST_SEQ: seqOf.get(mNo)!,
+      CASE_DELIVERED: own.length, ITEM_DELIVERED: own.length, QTY_DELIVERED: qty,
       CREATED_BY: inp.user, CREATED_DT: at,
     };
   });
   db.asnPart.push(...newParts);
   db.asnManifest.push(...newManifests);
 
-  // PRA part / manifest (cumulative; DR AZ135 / AZ145 subtract this submit only: open point)
-  for (const p of newParts) {
-    const pp = db.praPart.find((c) => c.MANIFEST_NO === p.MANIFEST_NO && c.MANIFEST_ITEM === p.MANIFEST_ITEM)!;
-    pp.DELIVERY_QTY += p.DELIVERY_QTY;
-    pp.REMAIN_QTY = pp.ORDER_QTY - pp.DELIVERY_QTY;
-    const m = db.praManifest.find((x) => x.MANIFEST_NO === p.MANIFEST_NO)!;
-    m.TOTAL_QTY_DELIVERY += p.DELIVERY_QTY;
-    m.TOTAL_QTY_REMAIN = m.TOTAL_QTY - m.TOTAL_QTY_DELIVERY;
+  // PRA part / manifest: this submit only (Param.DeliveryQty)
+  const byItem = new Map<string, number>();
+  for (const p of newParts) byItem.set(`${p.MANIFEST_NO}|${p.MANIFEST_ITEM}`, (byItem.get(`${p.MANIFEST_NO}|${p.MANIFEST_ITEM}`) ?? 0) + p.DELIVERY_QTY);
+  for (const [k, q] of byItem) {
+    const [mNo, item] = k.split('|');
+    const pp = db.praPart.find((c) => c.MANIFEST_NO === mNo && c.MANIFEST_ITEM === item)!;
+    Object.assign(pp, { DELIVERY_QTY: pp.DELIVERY_QTY + q, REMAIN_QTY: pp.ORDER_QTY - q });
+  }
+  for (const mNo of subOf.keys()) {
+    const q = newParts.filter((p) => p.MANIFEST_NO === mNo).reduce((s, p) => s + p.DELIVERY_QTY, 0);
+    const m = db.praManifest.find((x) => x.MANIFEST_NO === mNo)!;
+    Object.assign(m, { TOTAL_QTY_DELIVERY: m.TOTAL_QTY_DELIVERY + q, TOTAL_QTY_REMAIN: m.TOTAL_QTY - q });
   }
 
   // labels used
@@ -232,39 +247,34 @@ export function submitAsn(src: Db, inp: SubmitInput, now = new Date()): { db: Db
     if (l) Object.assign(l, { USED_FLAG: '1', ASN_LAST_SEQ: asnNo });
   }
 
-  // instruction rows and headers
-  const picked = new Set(rows.map((d) => `${lineKey(d)}|${d.SEQ_NO}`));
+  // TB_R_INSTRUCTION_D, key SHIPPING_PART_NO + CASE_NO + MANIFEST_NO + PO_NO + SUBMIT_ASN_STS IS NULL
+  const picked = new Set(rows.map((d) => `${d.SHIPPING_PART_NO}|${d.CASE_NO}|${d.MANIFEST_NO}|${d.PO_NO}`));
+  const lines = new Set(rows.map(lineKey));
   for (const d of db.instrD) {
-    if (picked.has(`${lineKey(d)}|${d.SEQ_NO}`)) Object.assign(d, { ALREADY_SUBMIT_STS: '1', ASN_NO: asnNo, SUB_MANIFEST_NO: subOf.get(d.MANIFEST_NO!), CHANGED_BY: inp.user, CHANGED_DT: at });
-  }
-  for (const h of db.instrH) {
-    const own = db.instrD.filter((d) => hKey(d) === hKey(h));
-    if (own.length && own.every((d) => d.ALREADY_SUBMIT_STS === '1')) Object.assign(h, { ALREADY_SUBMIT_STS: '1', CHANGED_BY: inp.user, CHANGED_DT: at });
+    if (d.SUBMIT_ASN_STS === null && picked.has(`${d.SHIPPING_PART_NO}|${d.CASE_NO}|${d.MANIFEST_NO}|${d.PO_NO}`)) {
+      Object.assign(d, { SUBMIT_ASN_STS: '1', ALREADY_SUBMIT_STS: '1', ASN_NO: asnNo, SUB_MANIFEST_NO: subOf.get(d.MANIFEST_NO!), CHANGED_BY: inp.user, CHANGED_DT: at });
+    }
   }
 
-  // H0253: PO_MAPPED_FLAG '1' when every pc of the line is in a submitted ASN
-  for (const a of db.h0253) {
-    const own = db.instrD.filter((d) => lineKey(d) === lineKey(a));
-    const done = own.filter((d) => d.ALREADY_SUBMIT_STS === '1').reduce((s, d) => s + d.ORDER_STATUS_QTY, 0);
-    if (own.length && done >= a.ORDER_STATUS_QTY && a.PO_MAPPED_FLAG !== '1') Object.assign(a, { PO_MAPPED_FLAG: '1', CHANGED_BY: inp.user, CHANGED_DT: at });
-  }
+  // H0253 PO_MAPPED_FLAG '1' on the customer order lines of the ASN
+  for (const a of db.h0253) if (lines.has(lineKey(a))) Object.assign(a, { PO_MAPPED_FLAG: '1', CHANGED_BY: inp.user, CHANGED_DT: at });
   return { db, asnNo };
 }
 
-/** [Download Case Label] (Y95, figure 7): one label per distinct CASE_NO, as a printable HTML file (PDF simulated). */
-export function caseLabelHtml(caseNos: string[], dockCd: string): string {
-  const printed = new Date();
+/** One label of [Download Case Label] (Screen_Layout figure 7): 'TMMIN - SP EXPORT', barcode of the CASE_NO, dock code,
+ * CASE_NO, Printed Date & Time. */
+export interface CaseLabelView {
+  caseNo: string;
+  dockCd: string;
+}
+/** Bar widths of a simple barcode drawing of the case no (visual only, not a scannable symbology). */
+export function barsOf(s: string): [number, number][] {
+  return [...s].flatMap((ch) => {
+    const c = ch.charCodeAt(0);
+    return [0, 1, 2, 3, 4, 5].map((i) => [((c >> i) & 1) + 1, ((c >> (i + 1)) & 1) + 1] as [number, number]);
+  });
+}
+export function printedAt(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  const ts = `${p(printed.getDate())}/${p(printed.getMonth() + 1)}/${printed.getFullYear()} ${printed.toTimeString().slice(0, 8)}`;
-  const bars = (s: string) =>
-    [...s].flatMap((ch) => {
-      const c = ch.charCodeAt(0);
-      return [0, 1, 2, 3, 4, 5].map((i) => `<span style="width:${((c >> i) & 1) + 1}px;margin-right:${((c >> (i + 1)) & 1) + 1}px"></span>`);
-    }).join('');
-  const label = (c: string) => `<div class="lbl"><div class="t">TMMIN - SP EXPORT</div><div class="r"><div class="bc">${bars(c)}</div><div class="dock">${dockCd}</div></div><div class="no">${c}</div><div class="pt">Printed Date &amp; Time:</div><div>${ts}</div></div>`;
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Case Label</title><style>
-body{font-family:Arial,sans-serif;margin:20px}.lbl{border:2px solid #000;width:520px;padding:28px 26px;margin:0 0 18px;page-break-after:always}
-.t{font-size:28px;margin-bottom:14px}.r{display:flex;align-items:center;gap:28px}.bc{display:flex;height:78px}.bc span{display:block;background:#000;height:100%}
-.dock{font-size:64px;font-weight:700}.no{font-size:22px;margin:16px 0 18px}.pt{font-weight:700;font-size:13px;margin-bottom:6px}
-</style></head><body>${caseNos.map(label).join('')}</body></html>`;
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${d.toTimeString().slice(0, 8)}`;
 }

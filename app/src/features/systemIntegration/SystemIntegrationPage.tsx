@@ -1,9 +1,9 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CUR_PER, DEMAND_MONTHS, DESTINATION_MASTER, sysValue, SYSTEM } from '../../data/seed';
+import { CUR_PER, DEMAND_MONTHS, DESTINATION_MASTER, fromOraDt, SURR_SYSTEM, SYSTEM } from '../../data/seed';
 import { fmtDec } from '../../lib/format';
 import type { ActualDemandRow, DestinationRow, LogLine, OrderControlRow } from '../../types';
-import { adsKey, BATCH_FN, BATCH_USER_OF, ocKey, splitList, xd04Source, xd08Source, type BatchRun, type SyncBatchId } from './syncBatches';
-import { addSurrDemand, addSurrDestination, addSurrOrder, resetSyncTables, runSyncBatch, secStamp, useSyncTables, WATERMARK_CD, type SyncTables } from './syncStore';
+import { adsKey, BATCH_FN, BATCH_PARAM_USER, ocKey, splitList, xd04Source, xd08Action, xd08Source, type BatchRun, type SyncBatchId } from './syncBatches';
+import { addSurrDemand, addSurrDestination, addSurrOrder, orderStsList, resetSyncTables, runSyncBatch, secStamp, useSyncTables, WATERMARK_OF, watermarkOf, type SyncTables } from './syncStore';
 
 /* ---------------------------------------------------------------- styles */
 
@@ -45,21 +45,21 @@ const BATCHES: BatchInfo[] = [
     id: 'XD13', table: 'TB_M_H0125_DESTINATION',
     objective: 'Get the destination master (I/F H01-25) from the Surrounding DB into the NSP DB: update existing data and insert new data.',
     trigger: 'Scheduler, timing TBD (Gen_Desc BD26-BE27). Parameters Process ID, Username Dest.Sync.',
-    rule: 'Whole table every run (no watermark), upsert by DESTINATION_CD, never deletes; CREATED_* / CHANGED_* = Dest.Sync.',
+    rule: 'Whole table every run, no condition and no TB_M_SYSTEM watermark (Func_Flow BT24-BT25); no row = ERROR (3.b); upsert by DESTINATION_CD, never deletes; CREATED_* / CHANGED_* = Dest.Sync.',
     consumer: 'XD01 destination dropdown / XD03 validation',
   },
   {
     id: 'XD04', table: 'TB_R_ACTUAL_DEMAND_SUMMARY',
     objective: 'Get the actual demand (MAD / DAD per part, buyer, PD, order type and month) from the Surrounding DB into the NSP DB for XD05.',
     trigger: 'Scheduler DAILY, timing TBD (Gen_Desc BD26-BE27); also step 1 of [Calc DAD] on XD01. Username ActDemand.Sync.',
-    rule: 'Rows with CREATED_DT > watermark; no row = ERROR; upsert on GROUPING_BUYER_CD, GROUPING_PD_CD, ORDER_TYPE_GROUP, DEMAND_MONTH_YEAR, PART_NO; watermark = batch start time.',
+    rule: 'Rows with CREATED_DT > SURR.TB_M_SYSTEM VALUE (RUNNING_DT / ACTUAL_DEMAND_RUNNING_DT / XD04); no row = ERROR (3.b); upsert on GROUPING_BUYER_CD, GROUPING_PD_CD, ORDER_TYPE_GROUP, DEMAND_MONTH_YEAR, PART_NO; then VALUE = SystemDate when the batch started.',
     consumer: 'XD05 DAD Volume Calculation ([Calc DAD])',
   },
   {
     id: 'XD08', table: 'TB_R_H0253_ORDER_CONTROL_PRE',
     objective: 'Get the GTOPAS order control lines (I/F H02-53) into the NSP DB: update data exist and insert new data.',
-    trigger: 'Scheduler, timing TBD (Gen_Desc BD25-BE27). Username OrderCtrl.Sync (Data_Map AZ61).',
-    rule: 'Rows with INTF_UPDATE_DT > watermark AND ORDER_STATUS in the TB_M_SYSTEM list; status 2 / 6 on an existing key (ERD PK, 8 columns) updates UPD_STATUS, else insert with HOLD_FLAG / PO_MAPPED_FLAG / UPD_STATUS null; watermark = batch start time.',
+    trigger: 'Scheduler, timing TBD (Gen_Desc BD25-BE27). Username ActDemand.Sync (Gen_Desc BK31); audit OrderCtrl.Sync (Data_Map AZ61).',
+    rule: 'Rows with INTF_UPDATE_DT > SURR.TB_M_SYSTEM VALUE (RUNNING_DT / ORD_CTRL_RUNNING_DT / XD08) AND ORDER_STATUS in ORDER_STS (7;2;6;); ORDER_STATUS 2 / 6 and the 7-column key exists = update UPD_STATUS = A.4 (ORDER_TIME), else insert with HOLD_FLAG / PO_MAPPED_FLAG Null, UPD_STATUS blank; then VALUE = SystemDate when the batch started.',
     consumer: 'XD09 PO mapping ([Generate Draft] on XD10)',
   },
 ];
@@ -122,7 +122,7 @@ function Arrow({ text, sub, onClick, run }: { text: string; sub?: string; onClic
 function Diagram({ t }: { t: SyncTables }) {
   const rows: [BatchInfo, number, number, string][] = [
     [BATCHES[0], t.surrDest.length, t.nspDest.length, 'full load'],
-    [BATCHES[1], t.surrAds.length, t.nspAds.length, 'daily, delta'],
+    [BATCHES[1], t.surrAds.length, t.nspAds.length, 'daily, delta (SURR.TB_M_SYSTEM)'],
     [BATCHES[2], t.surrOc.length, t.nspOc.length, 'delta, 7;2;6'],
   ];
   const col = '1fr 130px 1fr 60px 1fr';
@@ -142,20 +142,25 @@ function Diagram({ t }: { t: SyncTables }) {
   );
 }
 
-/** TB_M_SYSTEM rows read / written by the sync batches and XD05. */
+/** TB_M_SYSTEM rows read / written by the sync batches (SURR.TB_M_SYSTEM, CATEGORY layout) and by XD05 (NSP). */
 function SystemPanel() {
   useSyncTables();
-  const rows = SYSTEM.filter((r) => ['RUNNING_DT', 'ORDER_CONTROL', 'DAD_CALCULATION'].includes(r.SYSTEM_TYPE));
+  const rows = SYSTEM.filter((r) => ['DAD_CALCULATION', 'XD07', 'XD06'].includes(r.SYSTEM_TYPE));
+  const item = (k: string, name: string, value: string, remark?: string) => (
+    <span key={k} style={{ fontSize: 12 }}>
+      <span style={{ ...mono, color: 'var(--color-neutral-600)' }}>{name}</span> = <b style={mono}>{value}</b>
+      {remark && <span style={{ color: 'var(--color-neutral-600)' }}> ({remark})</span>}
+    </span>
+  );
   return (
-    <div style={{ ...card, padding: '10px 16px' }}>
-      <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>TB_M_SYSTEM <span style={{ fontWeight: 400, color: 'var(--color-neutral-600)' }}>rows of the batches (watermarks move on a successful run)</span></div>
+    <div style={{ ...card, padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 600 }}>SURR.TB_M_SYSTEM <span style={{ fontWeight: 400, color: 'var(--color-neutral-600)' }}>CATEGORY / SUB_CATEGORY / CD = VALUE (XD04 / XD08; the watermark moves on a successful run)</span></div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px' }}>
-        {rows.map((r) => (
-          <span key={r.SYSTEM_TYPE + r.SYSTEM_CD} style={{ fontSize: 12 }}>
-            <span style={{ ...mono, color: 'var(--color-neutral-600)' }}>{r.SYSTEM_TYPE} / {r.SYSTEM_CD}</span> = <b style={mono}>{r.SYSTEM_VALUE}</b>
-            {r.REMARK && <span style={{ color: 'var(--color-neutral-600)' }}> ({r.REMARK})</span>}
-          </span>
-        ))}
+        {SURR_SYSTEM.map((r) => item(r.CATEGORY + r.SUB_CATEGORY + r.CD, `${r.CATEGORY} / ${r.SUB_CATEGORY} / ${r.CD}`, r.VALUE, r.REMARK))}
+      </div>
+      <div style={{ fontSize: 12.5, fontWeight: 600 }}>NSP TB_M_SYSTEM <span style={{ fontWeight: 400, color: 'var(--color-neutral-600)' }}>SYSTEM_TYPE / SYSTEM_CD = SYSTEM_VALUE (XD05; App ID rows of XD07 / XD06 written by [Sync])</span></div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px' }}>
+        {rows.map((r) => item(r.SYSTEM_TYPE + r.SYSTEM_CD, `${r.SYSTEM_TYPE} / ${r.SYSTEM_CD}`, r.SYSTEM_VALUE, r.REMARK))}
       </div>
     </div>
   );
@@ -165,15 +170,15 @@ function SystemPanel() {
 
 function BatchCard({ info, t }: { info: BatchInfo; t: SyncTables }) {
   const run = t.lastRun[info.id];
-  const watermark = sysValue('RUNNING_DT', WATERMARK_CD[info.id]);
+  const watermark = info.id === 'XD13' ? '' : watermarkOf(info.id);
   const pending = info.id === 'XD13' ? t.surrDest.length : info.id === 'XD04' ? xd04Source(t.surrAds, watermark).length
-    : xd08Source(t.surrOc, watermark, splitList(sysValue('ORDER_CONTROL', 'ORDER_STS'))).length;
+    : xd08Source(t.surrOc, watermark, splitList(orderStsList())).length;
   return (
     <section id={`si-${info.id}`} style={{ ...card, padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 12, scrollMarginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <h2 style={{ fontSize: 18, margin: 0 }}>{info.id} {BATCH_FN[info.id]}</h2>
         {run && <Badge tone={run.ok ? 'ok' : 'err'}>Last run {run.ok ? 'SUCCESS' : 'ERROR'} · {run.endAt}</Badge>}
-        <button className="btn btn-primary" style={{ ...smallBtn, marginLeft: 'auto' }} onClick={() => runSyncBatch(info.id, BATCH_USER_OF[info.id])}>
+        <button className="btn btn-primary" style={{ ...smallBtn, marginLeft: 'auto' }} onClick={() => runSyncBatch(info.id, BATCH_PARAM_USER[info.id])}>
           Run {info.id}
         </button>
       </div>
@@ -181,9 +186,11 @@ function BatchCard({ info, t }: { info: BatchInfo; t: SyncTables }) {
         <div><div style={label}>Objective</div>{info.objective}</div>
         <div><div style={label}>Trigger / schedule</div>{info.trigger}</div>
         <div>
-          <div style={label}>Watermark (TB_M_SYSTEM RUNNING_DT / {WATERMARK_CD[info.id]})</div>
-          <b style={mono}>{watermark}</b>
-          {info.id === 'XD13' && <span style={{ color: 'var(--color-neutral-600)' }}> last run only, not a filter</span>}
+          {info.id === 'XD13' ? (
+            <><div style={label}>Watermark</div><span style={{ color: 'var(--color-neutral-600)' }}>None: full table every run</span></>
+          ) : (
+            <><div style={label}>Watermark (SURR.TB_M_SYSTEM RUNNING_DT / {WATERMARK_OF[info.id].sub} / {WATERMARK_OF[info.id].cd})</div><b style={mono}>{watermark}</b></>
+          )}
           <div style={{ marginTop: 4 }}>
             Source rows to read: <b>{pending}</b>
           </div>
@@ -251,7 +258,7 @@ function Xd13Tables({ t }: { t: SyncTables }) {
   const at = t.lastRun.XD13?.ok ? t.lastRun.XD13.startAt : undefined;
   const state = (s: DestinationRow) => {
     const n = t.nspDest.find((r) => r.DESTINATION_CD === s.DESTINATION_CD);
-    return !n ? <Badge tone="new">insert</Badge> : n.DESTINATION_NAME_ENG !== s.DESTINATION_NAME_ENG || n.COUNTRY_NAME_ENG !== s.COUNTRY_NAME_ENG ? <Badge tone="upd">update (changed)</Badge> : <Badge tone="off">update (same)</Badge>;
+    return !n ? <Badge tone="new">insert</Badge> : n.DESTINATION_NAME_ENG !== s.DESTINATION_NAME_ENG || n.COUNTRY_NAME_ENG !== s.COUNTRY_NAME_ENG ? <Badge tone="upd">update (changed)</Badge> : <Badge tone="upd">update</Badge>;
   };
   const tgt = written(t.nspDest, at, (r) => [r.CREATED_DT, r.CHANGED_DT], 50);
   const add = () => {
@@ -309,7 +316,7 @@ function Xd04Tables({ t, watermark }: { t: SyncTables; watermark: string }) {
   return (
     <>
       <div style={two}>
-        <Grid title="Source: Surrounding TB_R_ACTUAL_DEMAND_SUMMARY" note={`(${src.length} row(s) with CREATED_DT > watermark, of ${t.surrAds.length})`} head={['Part No', 'Buyer+PD', 'Type', 'Month', 'MAD', 'Created', 'Next run']}
+        <Grid title="Source: Surrounding TB_R_ACTUAL_DEMAND_SUMMARY" note={`(${src.length} row(s) with CREATED_DT > ${fromOraDt(watermark)}, of ${t.surrAds.length})`} head={['Part No', 'Buyer+PD', 'Type', 'Month', 'MAD', 'Created', 'Next run']}
           empty="No row since the watermark: the next run ends with ERROR (3.b)."
           rows={src.map((r) => [...cols(r), r.CREATED_DT, nspKeys.has(adsKey(r)) ? <Badge tone="upd">update</Badge> : <Badge tone="new">insert</Badge>])} />
         <Grid title="Target: NSP TB_R_ACTUAL_DEMAND_SUMMARY" note={`(${tgt.note})`} head={['Part No', 'Buyer+PD', 'Type', 'Month', 'MAD', 'Created', 'Changed']}
@@ -336,14 +343,14 @@ function Xd08Tables({ t, watermark }: { t: SyncTables; watermark: string }) {
   const [part, setPart] = useState('04000081B0');
   const [dest, setDest] = useState('9718264');
   const [qty, setQty] = useState('30');
-  const list = splitList(sysValue('ORDER_CONTROL', 'ORDER_STS'));
-  const delta = t.surrOc.filter((r) => r.INTF_UPDATE_DT > watermark);
+  const list = splitList(orderStsList());
+  const delta = t.surrOc.filter((r) => r.INTF_UPDATE_DT > fromOraDt(watermark));
   const nspIdx = new Map(t.nspOc.map((r) => [ocKey(r), r]));
   const next = (r: OrderControlRow) => {
     if (!list.includes(r.ORDER_STATUS)) return <Badge tone="off">filtered (status)</Badge>;
-    const cur = nspIdx.get(ocKey(r));
-    if (cur && (r.ORDER_STATUS === '2' || r.ORDER_STATUS === '6')) return <Badge tone="upd">update UPD_STATUS {r.ORDER_STATUS}</Badge>;
-    return cur ? <Badge tone="off">kept (exists)</Badge> : <Badge tone="new">insert</Badge>;
+    const exists = nspIdx.has(ocKey(r));
+    if (xd08Action(r, exists) === 'update') return <Badge tone="upd">update UPD_STATUS = {r.ORDER_TIME}</Badge>;
+    return exists ? <Badge tone="upd">insert (key exists: replaced)</Badge> : <Badge tone="new">insert</Badge>;
   };
   const at = t.lastRun.XD08?.ok ? t.lastRun.XD08.startAt : undefined;
   const tgt = written(t.nspOc, at, (r) => [r.CREATE_DT, r.CHANGED_DT], 40);
@@ -366,7 +373,7 @@ function Xd08Tables({ t, watermark }: { t: SyncTables; watermark: string }) {
   return (
     <>
       <div style={two}>
-        <Grid title="Source: Surrounding TB_R_H0253_ORDER_CONTROL_PRE" note={`(${delta.length} row(s) with INTF_UPDATE_DT > watermark, of ${t.surrOc.length})`}
+        <Grid title="Source: Surrounding TB_R_H0253_ORDER_CONTROL_PRE" note={`(${delta.length} row(s) with INTF_UPDATE_DT > ${fromOraDt(watermark)}, of ${t.surrOc.length})`}
           head={['Cust. Order', 'Order Date', 'Part No', 'Dest', 'Item/Serial', 'Qty', 'Status', 'I/F update', 'Next run']}
           empty="No row since the watermark: the next run ends with ERROR (3.b)."
           rows={delta.map((r) => [...line(r), r.INTF_UPDATE_DT, next(r)])} />

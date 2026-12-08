@@ -113,7 +113,8 @@ export interface HistRow {
   p: string;
   per: string;
   eventType: 'Add' | 'Edit' | 'CALC';
-  source: 'Screen' | 'Upload' | 'Batch';
+  /** 'BATCH' = XD05 (Data_Map AZ69). */
+  source: 'Screen' | 'Upload' | 'Batch' | 'BATCH';
   uploadId: number | null;
   destCode: string | null;
   /** FIELD_NAME = the screen label of the field. */
@@ -164,7 +165,7 @@ export interface LogLine {
 
 /** Log header of an upload run (TB_R_LOG_H): Batch ID, function name, status and times. */
 export interface UploadRecord {
-  target: 'part' | 'mapping' | 'calc';
+  target: 'part' | 'mapping' | 'calc' | 'sync';
   batchId: number;
   fn: string;
   fileName: string;
@@ -188,6 +189,17 @@ export interface SystemMasterRow {
   SYSTEM_CD: string;
   SYSTEM_VALUE: string;
   REMARK?: string;
+}
+
+/** TB_M_SYSTEM of the DB Surrounding as XD04 / XD08 read and update it (XD04 / XD08 TB_M_SYSTEM A1-J3, Data_Map
+ * 'SURR.TB_M_SYSTEM'): CATEGORY / SUB_CATEGORY / CD / VALUE, VALUE in the DR format 'DD-MON-YY HH:MI:SS AM'. */
+export interface SurrSystemRow {
+  CATEGORY: string;
+  SUB_CATEGORY: string;
+  CD: string;
+  VALUE: string;
+  REMARK: string;
+  STATUS: string;
 }
 
 /** TB_M_H0125_DESTINATION (Surrounding and NSP copies, XD13). Dates as 'YYYY-MM-DD HH:mm:ss'. */
@@ -238,7 +250,7 @@ export interface OrderControlRow {
   /** 7 order / 2 cancel / 6 received (TB_M_SYSTEM ORDER_CONTROL list). */
   ORDER_STATUS: string;
   INTF_UPDATE_DT: string;
-  /** NSP-only columns (null on the Surrounding copy). */
+  /** NSP-only columns (null on the Surrounding copy). UPD_STATUS = A.4 (ORDER_TIME) per XD08 Data_Map AM72. */
   HOLD_FLAG: string | null;
   PO_MAPPED_FLAG: string | null;
   UPD_STATUS: string | null;
@@ -248,7 +260,8 @@ export interface OrderControlRow {
   CHANGED_BY: string | null;
 }
 
-/** TB_R_PART_MAD_RESULT (XD05 result, DR name TB_R_PART_DAD_RESULT). PK PERIOD + PART_NO. */
+/** TB_R_PART_MAD_RESULT (XD05 Func_Flow BX63; Data_Map calls it TB_R_PART_DAD_RESULT). PK PERIOD + PART_NO;
+ * PERIOD = Param.SystemMonth (Data_Map AZ13). */
 export interface PartMadResultRow {
   PERIOD: string;
   PART_NO: string;

@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import writeExcelFile from 'write-excel-file/browser';
 import { getDb, setDb, useDb } from '../asnCrossdock/asnStore';
-import { LOGINS, sysLabel, type H0253Row } from '../asnCrossdock/data';
+import { LOGINS, sysValue, type H0253Row } from '../asnCrossdock/data';
 import { MessageDialog, Pager, thGroup, type Dialog } from '../asnCrossdock/ui';
 import { card, th, td } from '../asnCrossdock/styles';
 import { candidatesOf, changeOrderNo, searchCancelled, XD11_MSG, type CancelRow } from './xd11';
@@ -17,7 +17,7 @@ function cells(r: CancelRow): (string | number)[] {
   return [
     r.asnNo, r.poNo, r.partNo, r.caseNos.join(', '), r.caseQty, r.orderDt, r.custOrderNo, r.destCd, r.itemNo, r.serialNo, r.orderQty,
     r.rep.orderDt ?? '', r.rep.custOrderNo ?? '', r.rep.destCd ?? '', r.rep.itemNo ?? '', r.rep.serialNo ?? '', r.rep.qty ?? '',
-    sysLabel('XDOCK_REPLACEMENT_STS', r.sts).replace(/^\d - /, ''), r.createdBy, r.createdDt, r.changedBy ?? '', r.changedDt ?? '',
+    sysValue('CANCEL_MAPPED_FLAG', r.sts ?? '0'), r.createdBy, r.createdDt, r.changedBy ?? '', r.changedDt ?? '',
   ];
 }
 const HEADERS = ['ASN No', 'PO No', 'Part No', 'Case No', 'Case QTY', ...SIX.map((x) => `${x} (Cancel)`), ...SIX.map((x) => `${x} (Replacement)`), 'Status', 'Created By', 'Created Date', 'Changed By', 'Changed Date'];
@@ -77,7 +77,7 @@ export function ChangeOrderNumberPage() {
         <h1 style={{ fontSize: 22, margin: 0 }}>Change Order Number</h1>
         <div style={{ fontSize: 12.5, color: 'var(--color-neutral-700)', marginTop: 3, maxWidth: 860 }}>
           Submitted ASN lines (TB_R_INSTRUCTION_D) whose customer order was cancelled in GTOPAS (UPD_STATUS 2). Tick the rows, expand one and pick a replacement order line of the same quantity
-          (received, on hold in ASN Cross Dock Creation), then Change Order No: the replacement is stored on the same rows, the hold of the replacement line is released and its PO mapping removed.
+          (received in GTOPAS, held in ASN Cross Dock Creation), then Change Order No: the replacement is stored on the same rows and both the rows and the cancelled order line are flagged CANCEL_MAPPED_FLAG 1.
         </div>
       </div>
       <div style={{ ...card, padding: '14px 16px 16px' }}>
@@ -107,10 +107,10 @@ export function ChangeOrderNumberPage() {
               <tr>{[...SIX, ...SIX].map((h, i) => <th key={i} style={thC}>{h}</th>)}</tr>
             </thead>
             <tbody>
-              {!found && <tr><td colSpan={24} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{applied === null ? 'Enter the ASN No and click Search.' : XD11_MSG.noData}</td></tr>}
+              {!found && applied !== null && <tr><td colSpan={24} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{applied === null ? '' : XD11_MSG.noData}</td></tr>}
               {shown.map((r) => {
                 const v = cells(r);
-                const candidates = open[r.key] ? candidatesOf(db, r) : [];
+                const candidates = open[r.key] ? candidatesOf(db) : [];
                 return [
                   <tr key={r.key}>
                     <td style={tdC}><input type="checkbox" aria-label={`Select ${r.custOrderNo}`} checked={sel.includes(r.key)} onChange={() => setSel(sel.includes(r.key) ? sel.filter((k) => k !== r.key) : [...sel, r.key])} /></td>

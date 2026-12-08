@@ -44,15 +44,18 @@ export interface SystemRow {
 /** CONVERT_MONTH: the one-character month of the ASN No (Jan..Sep = 1..9, Oct = A, Nov = B, Dec = C; the DR leaves it undefined). */
 const CONVERT_MONTH = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C'];
 export const SYSTEM: SystemRow[] = [
-  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready' },
-  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
-  { SYSTEM_TYPE: 'XDOCK_SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready' },
-  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'No' },
-  { SYSTEM_TYPE: 'XDOCK_HOLD_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Yes' },
-  { SYSTEM_TYPE: 'XDOCK_PO_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Ready' },
-  { SYSTEM_TYPE: 'XDOCK_PO_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
-  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not yet Change' },
-  { SYSTEM_TYPE: 'XDOCK_REPLACEMENT_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Already Change' },
+  // XD10 TB_M_SYSTEM!A3-C5 (SYSTEM_TYPE 'SUBMIT_ASN_STS', Item_Desc BZ15)
+  { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready' },
+  { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
+  { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready' },
+  // HOLD_STS = 'Y' (XD10 Operation_Desc AQ44 / AQ59); the DR has no TB_M_SYSTEM row, this one is only the display text
+  { SYSTEM_TYPE: 'HOLD_STS', SYSTEM_CD: 'Y', SYSTEM_VALUE: 'Yes' },
+  // PO Status of the expand (DS_ASN_Creation O73-O78 'Ready' / 'Not Ready'; the DR defines no code)
+  { SYSTEM_TYPE: 'PO_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Ready' },
+  { SYSTEM_TYPE: 'PO_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
+  // XD11 TB_M_SYSTEM!A3-C4 (SYSTEM_CD empty in the DR; '1' is the value XD11 Data_Map AZ19 writes)
+  { SYSTEM_TYPE: 'CANCEL_MAPPED_FLAG', SYSTEM_CD: '1', SYSTEM_VALUE: 'Already Change' },
+  { SYSTEM_TYPE: 'CANCEL_MAPPED_FLAG', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not yet Change' },
   ...CONVERT_MONTH.map((v, i) => ({ SYSTEM_TYPE: 'CONVERT_MONTH', SYSTEM_CD: pad(i + 1), SYSTEM_VALUE: v })),
 ];
 export function sysRows(type: string): SystemRow[] {
@@ -63,6 +66,10 @@ export function sysLabel(type: string, cd: string | null): string {
   if (cd === null || cd === '') return '-';
   const r = SYSTEM.find((x) => x.SYSTEM_TYPE === type && x.SYSTEM_CD === cd);
   return r ? `${r.SYSTEM_CD} - ${r.SYSTEM_VALUE}` : cd;
+}
+/** SYSTEM_VALUE of a code ('' when unknown). */
+export function sysValue(type: string, cd: string | null): string {
+  return SYSTEM.find((x) => x.SYSTEM_TYPE === type && x.SYSTEM_CD === cd)?.SYSTEM_VALUE ?? '';
 }
 export function convertMonth(iso: string): string {
   return SYSTEM.find((r) => r.SYSTEM_TYPE === 'CONVERT_MONTH' && r.SYSTEM_CD === iso.slice(5, 7))?.SYSTEM_VALUE ?? '?';
@@ -98,6 +105,8 @@ export interface H0253Row {
   HOLD_FLAG: string | null;
   PO_MAPPED_FLAG: string | null;
   UPD_STATUS: string | null;
+  /** XD11 DB!G50 (not in the ERD): '1' when the cancelled line got its replacement (XD11 Data_Map AO30). */
+  CANCEL_MAPPED_FLAG: string | null;
   CREATE_BY: string;
   CREATE_DT: string;
   CHANGED_BY: string | null;
@@ -180,7 +189,9 @@ export interface InstrH {
   SUB_ROUTE_CD: string;
   SUB_ROUTE_SEQ: string;
   SUBMIT_ASN_STS: string;
+  /** 'Y' by [Hold Part] (XD10 AQ44); Null when inserted by XD09. */
   HOLD_STS: string | null;
+  /** In the DR table (XD09 Design_DB H17) but written by no DR function. */
   ALREADY_SUBMIT_STS: string | null;
   CREATED_BY: string;
   CREATED_DT: string;
@@ -213,7 +224,11 @@ export interface InstrD {
   REMAINING_QTY: number;
   CASE_NO: string | null;
   PO_STS: string;
+  /** 'Y' by [Hold Case] (XD10 AQ59); Null when inserted by XD09. */
   HOLD_STS: string | null;
+  /** '1' written by XD10 [Submit ASN] (XD10 Data_Map AO165; not in the ERD / DR DB of _D). */
+  SUBMIT_ASN_STS: string | null;
+  /** Read as the submitted marker by XD09 (BT50, BY99), XD10 Search (X31) and XD11 Search (AC21); set with SUBMIT_ASN_STS. */
   ALREADY_SUBMIT_STS: string | null;
   ASN_NO: string | null;
   SUB_MANIFEST_NO: string | null;
@@ -223,7 +238,8 @@ export interface InstrD {
   DETAILED_ITEM_NO_REPLACEMENT: string | null;
   SERIAL_NO_REPLACEMENT: string | null;
   ORDER_STATUS_QTY_REPLACEMENT: number | null;
-  REPLACEMENT_STS: string | null;
+  /** XD11 Status (Item_Desc B33, Data_Map AO19): '1' Already Change (DR name; the ERD has REPLACEMENT_STS). */
+  CANCEL_MAPPED_FLAG: string | null;
   CREATED_BY: string;
   CREATED_DT: string;
   CHANGED_BY: string | null;
@@ -334,10 +350,6 @@ export function lineKey(r: { CUSTOMER_CD: string; CUSTOMER_ORDER_NO: string; ORD
 export function hOf(db: Db, d: InstrD): InstrH | undefined {
   return db.instrH.find((h) => hKey(h) === hKey(d));
 }
-/** A piece is held when its own row or its header carries HOLD_STS '1' (Hold Case / Hold Part of XD10). */
-export function isHeld(db: Db, d: InstrD): boolean {
-  return d.HOLD_STS === '1' || hOf(db, d)?.HOLD_STS === '1';
-}
 export function supplierLabel(cd: string | null, plant: string | null): string {
   return cd ? `${cd}-${plant ?? ''}` : '-';
 }
@@ -365,13 +377,14 @@ type Raw = [orderDt: string, partNo: string, dest: string, orderNo: string, item
 function h0253(rows: Raw[]): H0253Row[] {
   return rows.map(([ORDER_DT, SHIPPING_PART_NO, DESTINATION_CD, CUSTOMER_ORDER_NO, DETAILED_ITEM_NO, qty, serial, upd]) => ({
     CUSTOMER_CD: custOf(DESTINATION_CD), CUSTOMER_ORDER_NO, ORDER_DT, ORDER_TIME: '080000', DESTINATION_CD, DETAILED_ITEM_NO, SHIPPING_PART_NO,
-    SERIAL_NO: serial ?? '0000001', ORDER_STATUS_QTY: qty, ORDER_STATUS: '7', HOLD_FLAG: null, PO_MAPPED_FLAG: null, UPD_STATUS: upd ?? null,
+    SERIAL_NO: serial ?? '0000001', ORDER_STATUS_QTY: qty, ORDER_STATUS: '7', HOLD_FLAG: null, PO_MAPPED_FLAG: null, UPD_STATUS: upd ?? null, CANCEL_MAPPED_FLAG: null,
     CREATE_BY: 'OrderCtrl.Sync', CREATE_DT: `${addDays(ORDER_DT, 1)} 03:30:00`, CHANGED_BY: null, CHANGED_DT: null,
   }));
 }
 
-type RawPo = [manifest: string, po: string, poDt: string, supplier: string, sub: string | null, part: string, qty: number, deliveryDt: string, xdock: string, route: string, rit: string];
-function pra(rows: RawPo[]): { m: PraManifest[]; p: PraPart[] } {
+export type RawPo = [manifest: string, po: string, poDt: string, supplier: string, sub: string | null, part: string, qty: number, deliveryDt: string, xdock: string, route: string, rit: string];
+/** PRA manifest + part rows of cross-dock / regular POs (one part line per manifest). */
+export function pra(rows: RawPo[]): { m: PraManifest[]; p: PraPart[] } {
   const m: PraManifest[] = [];
   const p: PraPart[] = [];
   rows.forEach(([MANIFEST_NO, PO_NO, PO_DT, sup, sub, PART_NO, qty, DELIVERY_DT, CROSS_DOCK_FLAG, SUB_ROUTE_CD, SUB_ROUTE_SEQ]) => {
@@ -411,12 +424,13 @@ const SEQS_5238 = ['2N', 'B9', 'DZ', 'EA', 'EB', 'EJ', 'EK', 'EL', 'EM', 'EN', '
 /** The base tables before any XD09 run: customer orders of the last days, the cross-dock POs of the suppliers, the label pool. */
 export function seedBase(): Db {
   const { m, p } = pra([
-    // part 312500K205 of supplier 5011-1: 18 pcs of PO against 34 pcs ordered (Ready / Partial Ready / Not Yet Ready units)
+    // part 312500K205 of supplier 5011-1: 18 pcs of PO against 34 pcs ordered (Ready / Partial Ready / Not Yet Ready units;
+    // REMAIN_QTY >= order qty, a line is never split over two POs)
     ['3X26W495', 'A7501272', D(2), '5011-1', null, '312500K205', 12, T, 'X', 'SD01', '1'],
     ['3X26W638', 'A7501275', D(1), '5011-1', null, '312500K205', 6, T, 'X', 'SD01', '1'],
     // part 52119BZV60 of supplier 0005-X with sub supplier 5238-3 (labels of the sub supplier, K73)
     ['3X26WA67', 'A7501286', D(5), '0005-X', '5238-3', '52119BZV60', 6, D(4), 'X', 'SD03', '1'],
-    ['3X26WA70', 'A7501290', D(2), '0005-X', '5238-3', '52119BZV60', 16, T, 'X', 'SD03', '2'],
+    ['3X26WA70', 'A7501290', D(2), '0005-X', '5238-3', '52119BZV60', 20, T, 'X', 'SD03', '2'],
     // part 90915YZZD4: PO delivered tomorrow (Delivery Date criterion)
     ['3X26WB10', 'A7501301', D(1), '5011-1', null, '90915YZZD4', 4, addDays(T, 1), 'X', 'SD01', '2'],
     // regular (non cross-dock) PO: never mapped by XD09
@@ -424,10 +438,10 @@ export function seedBase(): Db {
   ]);
   return {
     h0253: h0253([
-      // 52119BZV60: the unit of D-5 was submitted on D-4 (seed ASN); S1036011 was cancelled afterwards (UPD_STATUS 2 by XD08)
+      // 52119BZV60: the unit of D-5 is submitted on D-4 (start ASN); S1036011 is cancelled afterwards (UPD_STATUS 2 by XD08)
       [D(5), '52119BZV60', '9790110', 'S1036011', '0001', 4],
       [D(5), '52119BZV60', '9790110', 'S1036012', '0001', 2],
-      // candidates of XD11: received in GTOPAS (UPD_STATUS 6), mapped and held by TMMIN
+      // candidates of XD11: received in GTOPAS (UPD_STATUS 6), mapped, their cases held by TMMIN (HOLD_STS 'Y')
       [D(2), '52119BZV60', '9790110', 'S1036097', '0001', 4],
       [D(2), '52119BZV60', '9790110', 'S1036098', '0001', 2, '5000001'],
       [D(2), '52119BZV60', '9790110', 'S1036026', '0001', 8],

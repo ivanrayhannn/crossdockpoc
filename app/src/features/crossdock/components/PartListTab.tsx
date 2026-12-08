@@ -136,7 +136,7 @@ export function PartListTab({ state }: { state: CrossdockState }) {
                 </svg>
                 Add
               </button>
-              <button className="btn btn-secondary" onClick={() => runCalc('dad')} title="Call batch XD05 MAD Volume Calculation" style={btn}>
+              <button className="btn btn-secondary" onClick={() => runCalc('dad')} title="Call batch XD04 Actual Demand Summary Sync then XD05 DAD Volume Calculation" style={btn}>
                 Calc DAD
               </button>
               <button className="btn btn-secondary" onClick={downloadParts} title="Download the grid as .xlsx" style={btn}>

@@ -1,15 +1,17 @@
 import { useSyncExternalStore } from 'react';
-import { addDays, caseNoOf, hKey, seedBase, TODAY, type Db } from './data';
+import { addDays, caseNoOf, convertMonth, hKey, pra, seedBase, TODAY, type Db } from './data';
 import { runXd09, XD09_FN, type Xd09Result } from './xd09';
-import { asnRowsOf, holdPart, submitAsn } from './xd10';
+import { asnRowsOf, holdCase, holdPart, submitAsn } from './xd10';
 
 /* ---- Tables of the ASN Cross Dock chain (XD09 / XD10 / XD11, ASN Inquiry), kept in the browser ---- */
 
-/** Start state: the base tables, a nightly XD09 run, one ASN submitted four days ago whose order S1036011 was cancelled
- * in GTOPAS afterwards (XD08 UPD_STATUS '2'), the replacement candidates received (UPD_STATUS '6') and held by TMMIN,
- * and one label of the pool taken by another ASN (shows [Generate Case Label]). */
+/** Start state: the base tables and a [Generate Draft] (XD09) four days ago; the unit of D-5 of part 52119BZV60 submitted
+ * as an ASN; then XD08 brought order S1036011 of that ASN as cancelled (UPD_STATUS '2') and the orders S1036097 / S1036098
+ * / S1036026 as received (UPD_STATUS '6'); TMMIN held their cases ([Hold Case], HOLD_STS 'Y': the XD11 candidates) and
+ * the part of that day ([Hold Part]); one label of the pool was taken by another ASN (shows [Generate Case Label]); a new
+ * cross-dock PO of 312500K205 arrived after the draft (the next [Generate Draft] maps order OS633334 to it). */
 function initialDb(): { db: Db; run: Xd09Result } {
-  const run = runXd09(seedBase(), 'XD09.Batch', atTime(addDays(TODAY, -4), '02:00:00'));
+  const run = runXd09(seedBase(), 'Ali R', atTime(addDays(TODAY, -4), '08:02:00'));
   let db = run.db;
   const unit = db.instrH.find((h) => h.ORDER_DT === addDays(TODAY, -5) && h.SHIPPING_PART_NO === '52119BZV60');
   if (unit) {
@@ -17,17 +19,21 @@ function initialDb(): { db: Db; run: Xd09Result } {
     if (asnRowsOf(db, cases).length) db = submitAsn(db, { caseNos: cases, deliveryDate: unit.DELIVERY_DATE, route: unit.SUB_ROUTE_CD, rit: unit.SUB_ROUTE_SEQ, user: 'Supplier 5238' }, atTime(addDays(TODAY, -4), '09:12:40')).db;
   }
   const xd08 = `${addDays(TODAY, -1)} 03:30:00`;
+  const received = ['S1036097', 'S1036098', 'S1036026'];
   db = {
     ...db,
     h0253: db.h0253.map((a) =>
       a.CUSTOMER_ORDER_NO === 'S1036011' ? { ...a, UPD_STATUS: '2', CHANGED_BY: 'OrderCtrl.Sync', CHANGED_DT: xd08 }
-      : ['S1036097', 'S1036098', 'S1036026'].includes(a.CUSTOMER_ORDER_NO) ? { ...a, UPD_STATUS: '6', CHANGED_BY: 'OrderCtrl.Sync', CHANGED_DT: xd08 } : a),
+      : received.includes(a.CUSTOMER_ORDER_NO) ? { ...a, UPD_STATUS: '6', CHANGED_BY: 'OrderCtrl.Sync', CHANGED_DT: xd08 } : a),
   };
-  const held = db.instrH.filter((h) => h.ORDER_DT === addDays(TODAY, -2) && h.SHIPPING_PART_NO === '52119BZV60');
-  db = holdPart(db, held, 'Ali R');
+  const heldCases = [...new Set(db.instrD.filter((d) => received.includes(d.CUSTOMER_ORDER_NO) && d.CASE_NO).map((d) => d.CASE_NO!))];
+  db = holdCase(db, heldCases, 'Ali R');
+  db = holdPart(db, db.instrH.filter((h) => h.ORDER_DT === addDays(TODAY, -2) && h.SHIPPING_PART_NO === '52119BZV60'), 'Ali R');
+  const po = pra([['3X26WB20', 'A7501310', addDays(TODAY, -1), '5011-1', null, '312500K205', 6, TODAY, 'X', 'SD01', '2']]);
+  db = { ...db, praManifest: [...db.praManifest, ...po.m], praPart: [...db.praPart, ...po.p] };
   // a label of 90915YZZD4 was used meanwhile by another ASN of supplier 5011-1
   const d = db.instrD.find((x) => x.SHIPPING_PART_NO === '90915YZZD4' && x.CASE_NO);
-  if (d) db = { ...db, labels: db.labels.map((l) => (caseNoOf(l) === d.CASE_NO ? { ...l, USED_FLAG: '1', ASN_LAST_SEQ: `50111${addDays(TODAY, -1).slice(8, 10)}C26001` } : l)) };
+  if (d) db = { ...db, labels: db.labels.map((l) => (caseNoOf(l) === d.CASE_NO ? { ...l, USED_FLAG: '1', ASN_LAST_SEQ: `50111${addDays(TODAY, -1).slice(8, 10)}${convertMonth(addDays(TODAY, -1))}${addDays(TODAY, -1).slice(2, 4)}001` } : l)) };
   return { db, run };
 }
 
@@ -117,4 +123,4 @@ export function logXd09(r: Xd09Result, user: string): string {
 
 const init = initialDb();
 db = init.db;
-logXd09(init.run, 'XD09.Batch');
+logXd09(init.run, 'Ali R');
