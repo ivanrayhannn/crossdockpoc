@@ -44,16 +44,23 @@ export function editHistRows(prev: Part, next: Part, m: HistMeta): HistRow[] {
   });
 }
 
-/** History of one part as the History modal lists it: one row per field, the latest change of that field
- * (every period), in form order. */
-export function histOf(hist: HistRow[], p: string): HistRow[] {
-  const latest = new Map<string, HistRow>();
-  for (const h of hist) {
-    if (h.p !== p || !HIST_FIELDS.some((f) => f.label === h.fieldName)) continue;
-    const cur = latest.get(h.fieldName);
-    if (!cur || h.createdDt >= cur.createdDt) latest.set(h.fieldName, h);
+/** Write history rows into TB_H_PART_CANDIDATE: one row per part and field. A newer row of a field replaces the
+ * part's earlier row of that field (any period), so Add and Edit of the same field never sit side by side. */
+export function upsertHist(hist: HistRow[], rows: HistRow[]): HistRow[] {
+  if (!rows.length) return hist;
+  const key = (h: HistRow) => `${h.p}\u0000${h.fieldName}`;
+  const byKey = new Map(hist.map((h) => [key(h), h]));
+  for (const r of rows) {
+    const cur = byKey.get(key(r));
+    if (!cur || r.createdDt >= cur.createdDt) byKey.set(key(r), r);
   }
-  return HIST_FIELDS.flatMap((f) => latest.get(f.label) ?? []);
+  return [...byKey.values()];
+}
+
+/** History of one part as the History modal lists it: its one row per field (the latest change), in form order. */
+export function histOf(hist: HistRow[], p: string): HistRow[] {
+  const own = hist.filter((h) => h.p === p);
+  return HIST_FIELDS.flatMap((f) => own.find((h) => h.fieldName === f.label) ?? []);
 }
 
 /** 'YYYY-MM-DD' of a history row for the grid. */

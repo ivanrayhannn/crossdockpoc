@@ -1,4 +1,4 @@
-import { addHistRows, editHistRows } from '../features/crossdock/history';
+import { addHistRows, editHistRows, upsertHist } from '../features/crossdock/history';
 import { num, roundUp } from '../lib/format';
 import { PART_STATUS, SYNC_STATUS, type DestRow, type HistRow, type Part, type PartStatus, type SyncStatus, type SystemRow } from '../types';
 
@@ -356,21 +356,21 @@ export function cloneSeedParts(): Part[] {
   return ALL_SEED.map(toPart);
 }
 
-/** TB_H_PART_CANDIDATE seed: an Add event per part (8 rows), the batch status changes, the DS_Part_List edit of
+/** TB_H_PART_CANDIDATE seed, one row per part and field: an Add event per part (6 fields), the batch status changes, the DS_Part_List edit of
  * 04000081B0 (Min MAD 546 -> 600, PCS/Case 21 -> 30, Max Case/Day 17 -> 20, Total PCS/Day 357 -> 600). */
 export function seedHistory(): HistRow[] {
-  const rows: HistRow[] = [];
+  let rows: HistRow[] = [];
   for (const s of ALL_SEED) {
     const p = toPart(s);
     const upload = s.lastSource === 'UPLOAD';
     const before: Part = s.p === '04000081B0' && s.per === CUR_PER ? { ...p, minMad: 546, pc: 21, mc: 17 } : { ...p };
     // every part was registered as Candidate
-    rows.push(...addHistRows({ ...before, st: '0' }, { source: upload ? 'Upload' : 'Screen', uploadId: s.lastUploadId ?? null, by: s.createdBy, at: s.createdDt }));
+    rows = upsertHist(rows, addHistRows({ ...before, st: '0' }, { source: upload ? 'Upload' : 'Screen', uploadId: s.lastUploadId ?? null, by: s.createdBy, at: s.createdDt }));
     if (s.changedBy === BATCH_USER && s.changedDt) {
-      rows.push(...editHistRows({ ...before, st: '0' }, before, { source: 'Batch', uploadId: null, by: BATCH_USER, at: s.changedDt }));
+      rows = upsertHist(rows, editHistRows({ ...before, st: '0' }, before, { source: 'Batch', uploadId: null, by: BATCH_USER, at: s.changedDt }));
     }
     if (s.p === '04000081B0' && s.per === CUR_PER) {
-      rows.push(...editHistRows(before, p, { source: 'Screen', uploadId: null, by: 'Ali. R', at: '2026-10-31 14:05' }));
+      rows = upsertHist(rows, editHistRows(before, p, { source: 'Screen', uploadId: null, by: 'Ali. R', at: '2026-10-31 14:05' }));
     }
   }
   return rows;
