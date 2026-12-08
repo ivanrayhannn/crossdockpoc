@@ -3,7 +3,7 @@ import { blankDest, blankPart, cloneSeedParts, CUR_PER, destName, masterName, se
 import { dec, isIntText, isNumText, nowStamp, num, parseDt, roundUp } from '../../lib/format';
 import { keyOf, sameKey, type DestRow, type HistRow, type LogLine, type MappingQuery, type ModalKind, type Notice, type Part, type PartKey, type PartQuery, type TabView, type TempDestRow, type TempPartRow, type UploadRecord } from '../../types';
 import { addLogRecord } from '../asnCrossdock/asnStore';
-import { addHistRows, editHistRows, histOf as histRowsOf } from './history';
+import { addHistRows, editHistRows, histOf as histRowsOf, upsertHist } from './history';
 import { downloadMappingTemplate, downloadMappingXlsx, selectMappingRows } from './mappingExport';
 import { downloadPartsXlsx, downloadPartTemplate, selectParts } from './partList';
 import { addRows, exportRows, kanbanRows, resendRun, runIdOf, runSync, seedStaging, type StgRow } from './staging';
@@ -164,7 +164,7 @@ export function useCrossdockState() {
         : { syncMessage: null, lastSource: 'SCREEN' as const, lastUploadId: null, createdBy: EDITOR, createdDt: at, changedBy: null, changedDt: null, dests: [] }),
     };
     const meta = { source: 'Screen' as const, uploadId: null, by: EDITOR, at };
-    setHist((h) => [...h, ...(prev ? editHistRows(prev, next, meta) : addHistRows(next, meta))]);
+    setHist((h) => upsertHist(h, prev ? editHistRows(prev, next, meta) : addHistRows(next, meta)));
     // Staging of the save: KANBAN ADD / EDIT (Active part); Active -> Inactive: EXPORT DELETE (0) and GTOPAS DELETE per destination.
     const rows = kanbanRows(prev, next, EDITOR, at);
     if (rows.length) setStg((s) => addRows(s, rows));
@@ -362,7 +362,7 @@ export function useCrossdockState() {
       setTemp((t) => (target === 'part' ? { ...t, parts: run.tempParts } : { ...t, dests: run.tempDests }));
       if (run.ok) {
         setParts(run.parts);
-        if (run.hist.length) setHist((h) => [...h, ...run.hist]);
+        if (run.hist.length) setHist((h) => upsertHist(h, run.hist));
         if (run.stg.length) setStg((s) => addRows(s, run.stg));
         // Screen Mode 3: the grid shows the records after the data changed (the Part List follows the uploaded PERIOD)
         if (target === 'part') {
