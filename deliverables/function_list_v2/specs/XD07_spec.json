@@ -6,7 +6,7 @@
   "function_name": "XD07 RPA Cross Dock Master to AP POLE",
   "created_date": "18-Oct-26",
   "created_by": "FID Rayhan",
-  "updated_date": "07-Dec-26",
+  "updated_date": "09-Dec-26",
   "updated_by": "FID Rayhan"
  },
  "revisions": [
@@ -121,6 +121,13 @@
    "date": "07-Dec-26",
    "reviewed_by": "",
    "description": "Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with \"-\", NSP_PART_NO without \"-\", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql. Views: ROW_ORDER from ACTION (DELETE 1, EDIT 2, ADD 3, then DEST_CODE); no STG_ID column."
+  },
+  {
+   "revision": "1.7",
+   "author": "FID Rayhan",
+   "date": "09-Dec-26",
+   "reviewed_by": "",
+   "description": "Follows the DR UISS of XD01 (7-Dec) as the web implements it: tab names Cross Dock Kanban Part Master / Export Customer Cross Dock Master; codes of TB_M_SYSTEM (XDOCK_PART_STATUS 0 Candidate, 1 Inactive, 2 Active; XDOCK_SYNC_STATUS 0 No Sync, 1 Waiting, 2 Success, 3 Failed)."
   }
  ],
  "doc_type": "batch",
@@ -896,7 +903,7 @@
     ],
     [
      "Body 4. Action",
-     "SUCCESS: no action. FAILED: click [Re-send last Sync] on Crossdock Master Setting; contact the RPA PIC when it fails again"
+     "SUCCESS: no action. FAILED: click [Re-send last Sync] on the Export Customer Cross Dock Master tab of Cross Dock Part Master (XD01); contact the RPA PIC when it fails again"
     ],
     [
      "Body 5. Links",
@@ -1025,7 +1032,7 @@
      "varchar(1)",
      "",
      "N",
-     "Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban)"
+     "Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban)"
     ],
     [
      "OPERATOR_ID",

@@ -15,7 +15,7 @@ AP POLE and GTOPAS pictures: screens given by the user (a red mark comes from th
 
 ### 1. NSP: D/S clicks [Sync (n)]
 
-Export Crossdock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 with SYNC_DT = time of the click and starts the parent flow with that SYNC_DT. This is the only manual step; everything below is the robot.
+Cross Dock Part Master (XD01), tab Export Customer Cross Dock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 with SYNC_DT = time of the click and starts the parent flow with that SYNC_DT. This is the only manual step; everything below is the robot.
 
 ![NSP: D/S clicks [Sync (n)]](img/r01_nsp_sync.png)
 

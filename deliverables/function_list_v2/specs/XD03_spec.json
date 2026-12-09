@@ -1038,7 +1038,7 @@
      {
       "source_field": "-",
       "dest_field": "TB_M_PART_CANDIDATE_DESTORDER_TYPE",
-      "description": "Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team)"
+      "description": "Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team)"
      }
     ]
    },
@@ -2148,7 +2148,7 @@
    "name": "TB_M_PART_CANDIDATE",
    "kind": "transaction",
    "proposed": false,
-   "description": "Kanban Crossdock Master: one record per part and calculation period (19-Nov; before: one record per part).",
+   "description": "Cross Dock Kanban Part Master: one record per part and calculation period (19-Nov; before: one record per part).",
    "columns": [
     [
      "PART_NO",
@@ -2204,21 +2204,21 @@
      "varchar(1)",
      "",
      "N",
-     "Status code: C = Candidate, A = Active, I = Inactive. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate"
+     "Status code (TB_M_SYSTEM XDOCK_PART_STATUS, DR XD01): 0 = Candidate, 1 = Inactive, 2 = Active. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate"
     ],
     [
      "SYNC_STATUS",
      "varchar(1)",
      "",
      "Y",
-     "In the final ERD. Not written by the staging design: the Sync Status of the screen comes from the staging tables (to confirm with the team)"
+     "Code of TB_M_SYSTEM XDOCK_SYNC_STATUS (DR XD01): 0 = No Sync, 1 = Waiting, 2 = Success, 3 = Failed. A save writes 0; [Sync] writes 1. 2 / 3 need a result from the RPA, which today sends only an e-mail (to confirm with the team)"
     ],
     [
      "SYNC_DT",
      "date",
      "",
      "Y",
-     "In the final ERD. Not written by the staging design: Last Sent comes from SYNC_DT of the staging tables (to confirm with the team)"
+     "Time of the [Sync] click that took the part (DR XD01: Last Sync = MAX(SYNC_DT)); NULL after a save"
     ],
     [
      "SYNC_MESSAGE",
@@ -2282,7 +2282,7 @@
    "name": "TB_M_PART_CANDIDATE_DEST",
    "kind": "transaction",
    "proposed": false,
-   "description": "Export Crossdock Master: one record per part, calculation period, destination and order type.",
+   "description": "Export Customer Cross Dock Master: one record per part, calculation period, destination and order type.",
    "columns": [
     [
      "PART_NO",
@@ -2514,7 +2514,7 @@
      "varchar(1)",
      "",
      "N",
-     "Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban)"
+     "Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban)"
     ],
     [
      "OPERATOR_ID",
@@ -2852,7 +2852,7 @@
      "varchar(2)",
      "",
      "Y",
-     "Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team)"
+     "Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team)"
     ]
    ],
    "description": "GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_WRITE only when the destination appears or disappears for the part (any order type) and GTOPAS does not have that state yet. Sent by [Sync] (Current period) or the Period Rollover (new Current period). Final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number. One row per PK: a new change of the key writes the row of its PK again (also a sent row: SYNC_STATUS back to 0, the sent values are gone); an unsent row of the key with another ACTION is deleted (one unsent row per key); a change back to the values of the sent row of the PK deletes the unsent row."

@@ -137,7 +137,7 @@ CREATE PROCEDURE SP_STG_WRITE
   @LEVEL        VARCHAR(6),      -- 'KANBAN' or 'EXPORT' (the GTOPAS row is written by the EXPORT branch)
   @PERIOD       VARCHAR(6),      -- YYYYMM
   @PART_NO      VARCHAR(15),     -- NSP format, with '-'
-  @PART_STATUS  VARCHAR(1),      -- A = Active / I = Inactive
+  @PART_STATUS  VARCHAR(1),      -- 2 = Active / 1 = Inactive (XDOCK_PART_STATUS)
   @PCS_CASE     INT = NULL,      -- KANBAN: Shipping Box Qty
   @MAX_CASE_DAY INT = NULL,      -- KANBAN: Max Shipping Box Qty
   @DEST_CODE    VARCHAR(7) = NULL, -- EXPORT

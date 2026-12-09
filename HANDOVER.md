@@ -54,7 +54,7 @@ cd app && npm ci && npm run build                                 # web prototyp
 ```
 
 A spec change is a new script `deliverables/function_list_v2/specs/apply_DDMM*.py`, added at the end of the chain in
-`build_all_v2.sh` (latest: `apply_0712.py`, final ERD). Tools used: Python 3 with openpyxl / Pillow, LibreOffice (`soffice`),
+`build_all_v2.sh` (latest: `apply_0912.py`, other functions follow DR XD01). Tools used: Python 3 with openpyxl / Pillow, LibreOffice (`soffice`),
 poppler (`pdftoppm`), graphviz (`dot`, `neato`), Node with Playwright (checks and dumps), sqlglot (SQL parse check).
 
 ## 3. Decisions in force (staging sync to AP POLE and GTOPAS)

@@ -259,7 +259,7 @@ flowchart TB
 | - | CREATED_DT | Server date-time |
 | - | CHANGED_BY | NULL |
 | - | CHANGED_DT | NULL |
-| - | TB_M_PART_CANDIDATE_DESTORDER_TYPE | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
+| - | TB_M_PART_CANDIDATE_DESTORDER_TYPE | Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 #### 8. Update TB_H_STG_APPOLE_KANBAN – SP_STG_WRITE: the row of the PK (key + ACTION) exists: it is written again, also when it was sent (SYNC_STATUS 1 -> 0, SYNC_DT NULL: the sent values are gone)
 - Source: Upload file (SP_STG_WRITE, SOURCE UPLOAD)
@@ -426,7 +426,7 @@ Sample upload scenarios (master data, accepted files, rejected files): see sheet
 ## 7. Tables
 
 #### TB_M_PART_CANDIDATE (transaction, existing)
-Kanban Crossdock Master: one record per part and calculation period (19-Nov; before: one record per part).
+Cross Dock Kanban Part Master: one record per part and calculation period (19-Nov; before: one record per part).
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
@@ -437,9 +437,9 @@ Kanban Crossdock Master: one record per part and calculation period (19-Nov; bef
 | PCS_CASE | integer(8) |  | N | Pieces per case (> 0) |
 | MAX_CASE_DAY | integer(8) |  | N | Total Case/Day of the part (> 0) |
 | TOTAL_PCS_DAY | integer(8) |  | N | PCS_CASE x MAX_CASE_DAY |
-| PART_STATUS | varchar(1) |  | N | Status code: C = Candidate, A = Active, I = Inactive. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate |
-| SYNC_STATUS | varchar(1) |  | Y | In the final ERD. Not written by the staging design: the Sync Status of the screen comes from the staging tables (to confirm with the team) |
-| SYNC_DT | date |  | Y | In the final ERD. Not written by the staging design: Last Sent comes from SYNC_DT of the staging tables (to confirm with the team) |
+| PART_STATUS | varchar(1) |  | N | Status code (TB_M_SYSTEM XDOCK_PART_STATUS, DR XD01): 0 = Candidate, 1 = Inactive, 2 = Active. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate |
+| SYNC_STATUS | varchar(1) |  | Y | Code of TB_M_SYSTEM XDOCK_SYNC_STATUS (DR XD01): 0 = No Sync, 1 = Waiting, 2 = Success, 3 = Failed. A save writes 0; [Sync] writes 1. 2 / 3 need a result from the RPA, which today sends only an e-mail (to confirm with the team) |
+| SYNC_DT | date |  | Y | Time of the [Sync] click that took the part (DR XD01: Last Sync = MAX(SYNC_DT)); NULL after a save |
 | SYNC_MESSAGE | varchar(500) |  | Y | In the final ERD. Not written: the RPA sends no result back to NSP, the result is an e-mail (to confirm with the team) |
 | LAST_SOURCE | varchar(50) |  | N | CALC / SCREEN / UPLOAD |
 | LAST_UPLOAD_ID | bigint(19) |  | Y | Upload (PROCESS_ID of the upload) that last changed the record |
@@ -477,7 +477,7 @@ AP POLE Kanban rows in the format of the upload file LLM9Q910: one row per part 
 | PART_NO | varchar(15) | Y | N | Part number with "-" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No. |
 | PERIOD | varchar(6) | Y | N | Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
 | ACTION | varchar(10) | Y | N | PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged) |
-| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban) |
+| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban) |
 | OPERATOR_ID | varchar(20) |  | N | Always P6. File / screen column: Operator ID. Default 'P6' |
 | PART_NAME | varchar(50) |  | N | From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name |
 | SHIPPING_BOX_QTY | integer(8) |  | N | Pcs/Case. File / screen column: Shipping Box Qty |
@@ -535,7 +535,7 @@ GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_W
 | CREATED_DT | date |  | N | Time of the insert |
 | CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
 | CHANGED_DT | date |  | Y | Time of that change |
-| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
+| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 ## Sample Input
 

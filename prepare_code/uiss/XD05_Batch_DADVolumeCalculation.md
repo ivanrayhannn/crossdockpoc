@@ -21,20 +21,21 @@
 | 0.9 | FID Rayhan | 26-Nov-26 |  | Staging: no SYNC_RUN_ID, the run is SYNC_DT (one value per [Sync] click / rollover); one unsent row per key (a new change updates it, back to the sent value deletes it); SYNC_STATUS 0 / 1. SQL: prepare_code/sql/crossdock_staging_sync.sql. |
 | 0.10 | FID Rayhan | 26-Nov-26 |  | TB_H_STG_APPOLE_KANBAN / _EXPORT: EFFECTIVE_MONTH_YEAR removed (same value as PERIOD); the views make Effective Month / Year (MM/YYYY of PERIOD) for the upload file. |
 | 0.11 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with "-", NSP_PART_NO without "-", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql. |
+| 0.12 | FID Rayhan | 09-Dec-26 |  | Follows the DR UISS of XD01 (7-Dec) as the web implements it: tab names Cross Dock Kanban Part Master / Export Customer Cross Dock Master; codes of TB_M_SYSTEM (XDOCK_PART_STATUS 0 Candidate, 1 Inactive, 2 Active; XDOCK_SYNC_STATUS 0 No Sync, 1 Waiting, 2 Success, 3 Failed). One button [Calc DAD] on the Cross Dock Kanban Part Master tab runs process 1 then process 2, enabled in every mode ([Run calculation (Mapping)] and the enable-after-3-retries rule removed); Last Calc = MAX(CALC_DT). |
 
 ## 1. General
 
 ### Objective
 
 - Process 1: To calculate the average MAD of every crossdock part over the range of months set in the system master and to set the part status in TB_M_PART_CANDIDATE: Active when the average MAD is equal to or above Min MAD, Inactive when it is below.
-- Process 2: To create the new calculation period of Export Crossdock Master and split the Max Case/Day of every Active part over its destinations in proportion to the actual demand (MAD) of each destination (buyer code + PD code) over the range of months set in the system master.
+- Process 2: To create the new calculation period of Export Customer Cross Dock Master and split the Max Case/Day of every Active part over its destinations in proportion to the actual demand (MAD) of each destination (buyer code + PD code) over the range of months set in the system master.
 - Each process is all-or-nothing and is retried automatically up to 3 times; after that it can be started manually from the Cross Dock Part Master screen (XD01).
 
 ### Operation flow
 
 ```mermaid
 flowchart TB
-  a>"Trigger: new data in TB_R_ACTUAL_DEMAND_SUMMARY / retry / XD01 [Run calculation]"]
+  a>"Trigger: new data in TB_R_ACTUAL_DEMAND_SUMMARY / retry / XD01 [Calc DAD]"]
   b["Process 1: average MAD vs Min MAD -> Active / Inactive"]
   c["Process 2: result MAD per destination -> Case/Day of the new period"]
   d["Save, Log"]
@@ -85,8 +86,8 @@ flowchart TB
 |---|---|
 | Trigger | The scheduler checks TB_R_ACTUAL_DEMAND_SUMMARY (NSP): XD05 starts when the table has rows with CREATE_DT later than DATA_DT of the last successful XD05 run (new data from XD04). No new data: XD05 is not started (decided 6-Nov). One run = process 1, then process 2. Check frequency set in the system master. |
 | Auto retry | A failed process is retried automatically up to 3 times; process 2 starts only after process 1 has succeeded. |
-| Manual trigger | [Run calculation (Kanban Crossdock Master)] on XD01 runs process 1 and then process 2; [Run calculation (Mapping)] on XD01 runs process 2 only. Each button is enabled only when its process and the 3 retries have failed. |
-| Last success date | One date per process in the Log; process 1 shown on the Kanban Crossdock Master tab, process 2 on the Export Crossdock Master tab. |
+| Manual trigger | [Calc DAD] on the Cross Dock Kanban Part Master tab of XD01 runs process 1 and then process 2. One button, enabled in every screen mode (DR XD01); the Export Customer Cross Dock Master tab has no calculation button. |
+| Last Calc | Last Calc on the Cross Dock Kanban Part Master tab = MAX(CALC_DT) of TB_M_PART_CANDIDATE (DR XD01 Item Desc). The Log keeps the END_DT of each process. |
 | Order | Runs after XD04 has brought new data (scheduled run, retry or manual run outside NSP). When XD04 still fails, there is no new data and XD05 is not started (decided 6-Nov). |
 
 ## 2. Function flow
@@ -152,7 +153,7 @@ flowchart TB
   b_p10 --> b_log
 ```
 
-1. Process 1 (part status) starts when the trigger finds new data in TB_R_ACTUAL_DEMAND_SUMMARY (NSP) (CREATED_DT later than DATA_DT of the last successful run), from an automatic retry, or [Run calculation (Kanban Crossdock Master)] on XD01.
+1. Process 1 (part status) starts when the trigger finds new data in TB_R_ACTUAL_DEMAND_SUMMARY (NSP) (CREATED_DT later than DATA_DT of the last successful run), from an automatic retry, or [Calc DAD] on XD01.
 2. Get the range of months N from the system master.
   - MONTH_TO = month before the run month; MONTH_FROM = N months back. Example: run in Oct 2026, N = 6 -> 202604 to 202609.
 3. Select every part of TB_M_PART_CANDIDATE (Candidate, Active and Inactive).
@@ -169,8 +170,8 @@ flowchart TB
 7. Check whether any error occurred during steps 2 to 6.
 8. No error: commit process 1, record SUCCESS of process 1 in the Log (END_DT = last success date). Continue with step 10 (process 2).
 9. Error: roll back process 1, record FAILED in the Log; process 2 is not started.
-  - The scheduler retries automatically up to 3 times. After the 3rd failed retry, [Run calculation (Kanban Crossdock Master)] is enabled on XD01. Exit.
-10. Process 2 (destination mapping) starts after process 1 has succeeded, from an automatic retry of process 2, or [Run calculation (Mapping)] on XD01 (process 2 only). It uses the part status just set by process 1.
+  - The scheduler retries automatically up to 3 times. After the 3rd failed retry, the user runs it again with [Calc DAD] on XD01. Exit.
+10. Process 2 (destination mapping) starts after process 1 has succeeded, from an automatic retry of process 2, or after process 1 started by [Calc DAD] on XD01 (no button for process 2 only). It uses the part status just set by process 1.
 11. Get the range of months N from the system master; the new period = run month.
   - Example: run in Oct 2026, N = 6 -> months 202604 to 202609, new period 202610.
 12. Select every part of TB_M_PART_CANDIDATE with PART_STATUS = Active.
@@ -190,7 +191,7 @@ flowchart TB
 17. Check whether any error occurred during steps 11 to 16.
 18. No error: commit, record SUCCESS in the Log (END_DT = last success date). The new period becomes the ongoing period; the previous period becomes past (read only). Exit.
 19. Error: roll back process 2, record FAILED of process 2 in the Log.
-  - The scheduler retries process 2 automatically up to 3 times. After the 3rd failed retry, [Run calculation (Mapping)] is enabled on XD01. Process 1 stays committed. Exit.
+  - The scheduler retries process 2 automatically up to 3 times. After the 3rd failed retry, the user runs both processes again with [Calc DAD] on XD01. Process 1 stays committed. Exit.
 
 ## 3. Data edit mapping
 
@@ -413,7 +414,7 @@ flowchart TB
 | - | CREATED_DT | Server date-time |
 | - | CHANGED_BY | NULL |
 | - | CHANGED_DT | NULL |
-| - | TB_M_PART_CANDIDATE_DESTORDER_TYPE | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
+| - | TB_M_PART_CANDIDATE_DESTORDER_TYPE | Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 #### 13. Update TB_H_STG_APPOLE_KANBAN – SP_STG_WRITE: the row of the PK (key + ACTION) exists: it is written again, also when it was sent (SYNC_STATUS 1 -> 0, SYNC_DT NULL: the sent values are gone)
 - Source: XD05 process 1 / 2 (SP_STG_WRITE, SOURCE BATCH)
@@ -533,8 +534,8 @@ One batch with two processes run in sequence: process 1 sets the part status fro
 ### 4.4 Process 1 - Retry and Manual Trigger
 
 - A failed run is retried automatically up to 3 times by the scheduler (RUN_TYPE = RETRY, RETRY_NO 1-3 in the Log).
-- After the 3rd failed retry, [Run calculation] is enabled on the Kanban Crossdock Master tab of XD01 (RUN_TYPE = MANUAL).
-- The last success date (END_DT of the latest SUCCESS record in the Log) is shown on the Kanban Crossdock Master tab of XD01.
+- After the 3rd failed retry, the user clicks [Calc DAD] on the Cross Dock Kanban Part Master tab of XD01 (RUN_TYPE = MANUAL). The button is enabled in every mode.
+- Last Calc on the Cross Dock Kanban Part Master tab of XD01 shows MAX(CALC_DT) of TB_M_PART_CANDIDATE.
 
 ### 4.5 Process 2 - Destinations and Result MAD
 
@@ -564,16 +565,16 @@ One batch with two processes run in sequence: process 1 sets the part status fro
 ### 4.8 Process 2 - Retry and Manual Trigger
 
 - The batch has its own scheduler (system master). A failed run is retried automatically up to 3 times (RUN_TYPE = RETRY, RETRY_NO 1-3 in the Log).
-- After the 3rd failed retry, [Run calculation] is enabled on the Export Crossdock Master tab of XD01 (RUN_TYPE = MANUAL).
-- The last success date (END_DT of the latest SUCCESS record in the Log) is shown on the Export Crossdock Master tab of XD01.
+- After the 3rd failed retry, the user clicks [Calc DAD] on XD01: process 1 then process 2 (RUN_TYPE = MANUAL).
+- The Export Customer Cross Dock Master tab shows Last Sync, not a calculation date (DR XD01).
 
 ### 4.9 Next Period and Period Rollover (19-Nov)
 
 - Schedule: day D of every month (system master, before the end of the month). The new period = the month after the run month (e.g. run 27-Nov -> period 202612 = Next).
-- Process 1: TB_R_PART_DAD_RESULT for the Next period, and one Kanban Crossdock Master row per part for the Next period: PART_STATUS from the result, Pcs/Case and Max Case/Day copied from the Current period. The Current period is not changed.
-- Process 2: Export Crossdock Master rows of the Next period for the Active parts (Order Type '**'). The Next period is view only on the screen.
+- Process 1: TB_R_PART_DAD_RESULT for the Next period, and one Cross Dock Kanban Part Master row per part for the Next period: PART_STATUS from the result, Pcs/Case and Max Case/Day copied from the Current period. The Current period is not changed.
+- Process 2: Export Customer Cross Dock Master rows of the Next period for the Active parts (Order Type '**'). The Next period is view only on the screen.
 - Process 3 (day 1, 00:10): Period Rollover: Next becomes Current, Current becomes Past. The GTOPAS staging rows of the new Current period with SYNC_STATUS 0 get SYNC_STATUS 1 and SYNC_DT = time of the rollover; then the RPA parent flow runs XD06 only (RUN_TYPE ROLLOVER). AP POLE got the period earlier by [Sync] (Effective Month / Year).
-- The manual [Run calculation] of the screen re-runs the Next period.
+- [Calc DAD] of the screen re-runs the Next period.
 
 | When | What |
 |---|---|
@@ -585,7 +586,7 @@ One batch with two processes run in sequence: process 1 sets the part status fro
 
 - GTOPAS WVJA5204 has no period: it always shows the Current month, so the Next period reaches GTOPAS only at the Period Rollover.
 - Rows taken: TB_H_STG_GTOPAS with SYNC_STATUS 0 and PERIOD = the new Current period (no date condition). Update (SP_STG_ROLLOVER): SYNC_STATUS 1, SYNC_DT = rollover time, CHANGED_BY / CHANGED_DT; Log of the run; start the RPA parent flow with RUN_TYPE ROLLOVER.
-- Rows of the old period still Non Sync are not sent any more (every selection has a PERIOD condition).
+- Rows of the old period still 0 - No Sync are not sent any more (every selection has a PERIOD condition).
 
 ### 4.11 Staging rows of XD05
 
@@ -605,7 +606,7 @@ One batch with two processes run in sequence: process 1 sets the part status fro
 | LOG3 | Process 1: Range of months | Range is not set in the system master | Error | Range of months for the DAD volume calculation is not set. | system: Stop. STATUS = FAILED.; user: User contact PIC |
 | LOG4 | Process 1: Part skipped | Part registered for a later period | Info | Part No <PART_NO> skipped: registered for period <PERIOD>. | system: Continue.; user: - |
 | LOG5 | Process 1: Save | Insert / update fails | Error | Cannot save the calculation of Part No <PART_NO>: <ERROR_DETAIL>. | system: Roll back. STATUS = FAILED. Retry.; user: User contact PIC |
-| LOG6 | Process 1: Retry exhausted | Scheduled run and 3 retries failed | Warning | DAD volume calculation failed 3 times. Manual run is enabled on Kanban Crossdock Master. | system: Enable [Run calculation] on Kanban Crossdock Master.; user: Check the cause, then click [Run calculation]. |
+| LOG6 | Process 1: Retry exhausted | Scheduled run and 3 retries failed | Warning | DAD volume calculation failed 3 times. Run it again with [Calc DAD] on Cross Dock Kanban Part Master. | system: None: [Calc DAD] is always enabled.; user: Check the cause, then click [Calc DAD]. |
 | LOG7 | Process 1: Unexpected error | Any other system error | Critical | Unexpected error: <ERROR_DETAIL>. | system: Roll back. STATUS = FAILED. Retry.; user: User contact PIC |
 | LOG8 | Process 2: Batch start | Batch is called | Info | Mapping destination calculation started (<RUN_TYPE>, retry <RETRY_NO>). Period <PERIOD>, range <MONTH_FROM> - <MONTH_TO>. | system: Write the log.; user: - |
 | LOG9 | Process 2: Batch end | Batch finishes | Info | Mapping destination calculation ended. Status <STATUS>, parts <COUNT>, mapping changed <CHANGED>. | system: Write the log.; user: - |
@@ -613,7 +614,7 @@ One batch with two processes run in sequence: process 1 sets the part status fro
 | LOG11 | Process 2: Destination check | Destination code not in TB_M_H0125_DESTINATION | Error | Destination code <DEST_CODE> of Part No <PART_NO> not found in TB_M_H0125_DESTINATION. | system: Roll back. STATUS = FAILED. Retry.; user: Register the destination in TB_M_H0125_DESTINATION, then run again. |
 | LOG12 | Process 2: Destinations limited | More destinations than Max Case/Day | Info | Part No <PART_NO>: <COUNT> destinations, limited to Max Case/Day <MAX>. | system: Continue.; user: - |
 | LOG13 | Process 2: Save | Insert / update fails | Error | Cannot save the mapping of Part No <PART_NO>, period <PERIOD>: <ERROR_DETAIL>. | system: Roll back. STATUS = FAILED. Retry.; user: User contact PIC |
-| LOG14 | Process 2: Retry exhausted | Scheduled run and 3 retries failed | Warning | Mapping destination calculation failed 3 times. Manual run is enabled on Export Crossdock Master. | system: Enable [Run calculation] on Export Crossdock Master.; user: Check the cause, then click [Run calculation]. |
+| LOG14 | Process 2: Retry exhausted | Scheduled run and 3 retries failed | Warning | Mapping destination calculation failed 3 times. Run it again with [Calc DAD] on Cross Dock Kanban Part Master. | system: None: [Calc DAD] is always enabled.; user: Check the cause, then click [Calc DAD]. |
 | LOG15 | Process 2: Unexpected error | Any other system error | Critical | Unexpected error: <ERROR_DETAIL>. | system: Roll back. STATUS = FAILED. Retry.; user: User contact PIC |
 
 ## 6. Appendix
@@ -641,7 +642,7 @@ Result of the DAD Volume Calculation, one record per calculated part and period.
 | CREATED_DT | DATETIME |  | N | Date and time of the calculation |
 
 #### TB_M_PART_CANDIDATE (transaction, existing)
-Kanban Crossdock Master: one record per part and calculation period (19-Nov; before: one record per part).
+Cross Dock Kanban Part Master: one record per part and calculation period (19-Nov; before: one record per part).
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
@@ -652,9 +653,9 @@ Kanban Crossdock Master: one record per part and calculation period (19-Nov; bef
 | PCS_CASE | integer(8) |  | N | Pieces per case (> 0) |
 | MAX_CASE_DAY | integer(8) |  | N | Total Case/Day of the part (> 0); limit of the mapping |
 | TOTAL_PCS_DAY | integer(8) |  | N | PCS_CASE x MAX_CASE_DAY |
-| PART_STATUS | varchar(1) |  | N | Status code: C = Candidate, A = Active, I = Inactive. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate |
-| SYNC_STATUS | varchar(1) |  | Y | In the final ERD. Not written by the staging design: the Sync Status of the screen comes from the staging tables (to confirm with the team) |
-| SYNC_DT | date |  | Y | In the final ERD. Not written by the staging design: Last Sent comes from SYNC_DT of the staging tables (to confirm with the team) |
+| PART_STATUS | varchar(1) |  | N | Status code (TB_M_SYSTEM XDOCK_PART_STATUS, DR XD01): 0 = Candidate, 1 = Inactive, 2 = Active. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate |
+| SYNC_STATUS | varchar(1) |  | Y | Code of TB_M_SYSTEM XDOCK_SYNC_STATUS (DR XD01): 0 = No Sync, 1 = Waiting, 2 = Success, 3 = Failed. A save writes 0; [Sync] writes 1. 2 / 3 need a result from the RPA, which today sends only an e-mail (to confirm with the team) |
+| SYNC_DT | date |  | Y | Time of the [Sync] click that took the part (DR XD01: Last Sync = MAX(SYNC_DT)); NULL after a save |
 | SYNC_MESSAGE | varchar(500) |  | Y | In the final ERD. Not written: the RPA sends no result back to NSP, the result is an e-mail (to confirm with the team) |
 | LAST_SOURCE | varchar(50) |  | N | CALC / SCREEN / UPLOAD |
 | LAST_UPLOAD_ID | bigint(19) |  | Y | Upload (PROCESS_ID of the upload) that last changed the record |
@@ -720,7 +721,7 @@ AP POLE Kanban rows in the format of the upload file LLM9Q910: one row per part 
 | PART_NO | varchar(15) | Y | N | Part number with "-" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No. |
 | PERIOD | varchar(6) | Y | N | Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
 | ACTION | varchar(10) | Y | N | PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged) |
-| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban) |
+| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban) |
 | OPERATOR_ID | varchar(20) |  | N | Always P6. File / screen column: Operator ID. Default 'P6' |
 | PART_NAME | varchar(50) |  | N | From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name |
 | SHIPPING_BOX_QTY | integer(8) |  | N | Pcs/Case. File / screen column: Shipping Box Qty |
@@ -778,10 +779,10 @@ GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_W
 | CREATED_DT | date |  | N | Time of the insert |
 | CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
 | CHANGED_DT | date |  | Y | Time of that change |
-| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
+| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 #### TB_M_PART_CANDIDATE_DEST (transaction, existing)
-Export Crossdock Master: one record per part, calculation period, destination and order type.
+Export Customer Cross Dock Master: one record per part, calculation period, destination and order type.
 
 | Column | Type | PK | Null | Description |
 |---|---|---|---|---|
@@ -851,7 +852,7 @@ Destination Master (existing NSP table, read only). Only the listed columns are 
 | N7 | PART-D | Candidate | 300 | 202609 |  | Registered for the next period after day D: not calculated in this run, no result record. |
 | N8 | PART-E | Inactive | 300 | 202609 |  | Status was set to Inactive manually last week: the batch may overwrite it with the calculated status. |
 | E1 | (all) |  |  |  |  | Database error while updating one part: whole run rolled back, Log FAILED, auto retry (max 3). |
-| E2 | (all) |  |  |  |  | Scheduled run and 3 retries failed: [Run calculation] enabled in Kanban Crossdock Master; last success date unchanged. |
+| E2 | (all) |  |  |  |  | Scheduled run and 3 retries failed: The user runs [Calc DAD] again; Last Calc unchanged. |
 
 ### Process 2 - A. Part 52119BZV60 (Active, Max Case/Day 16)
 
@@ -875,10 +876,10 @@ Destination Master (existing NSP table, read only). Only the listed columns are 
 
 | No | Scenario | Expected result |
 |---|---|---|
-| N1 | Part 52119BZV60 (section A) | Period 202610 created: 9722D10 = 8, 9811110 = 5, 9618201 = 2, 9715310 = 1. Export staging ADD per destination (AP POLE Non Sync); GTOPAS rows only for the destinations that are new for the part; history MAPPING/BATCH per changed destination. |
-| N2 | Active part without demand in the range | No destination row for 202610; the part is listed on Export Crossdock Master with Total Case/Day 0 (to be assigned by D/S). |
+| N1 | Part 52119BZV60 (section A) | Period 202610 created: 9722D10 = 8, 9811110 = 5, 9618201 = 2, 9715310 = 1. Export staging ADD per destination (AP POLE: Sync Status 0 - No Sync); GTOPAS rows only for the destinations that are new for the part; history MAPPING/BATCH per changed destination. |
+| N2 | Active part without demand in the range | No destination row for 202610; the part is listed on Export Customer Cross Dock Master with Total Case/Day 0 (to be assigned by D/S). |
 | N3 | Candidate or Inactive part | Not calculated (Active parts only). |
 | N4 | Result equal to the mapping of the previous period | Rows inserted for the new period; Sync Status not changed; no history record. |
 | N5 | Manual re-run in the same month | Rows of period 202610 deleted and calculated again (replace). |
 | E1 | Destination code 9715310 not in TB_M_H0125_DESTINATION | Error: whole run rolled back (no new period), Log FAILED, auto retry (max 3). |
-| E2 | Scheduled run and 3 retries failed | [Run calculation] enabled on Export Crossdock Master; last success date unchanged. |
+| E2 | Scheduled run and 3 retries failed | The user runs [Calc DAD] again; Last Calc unchanged. |

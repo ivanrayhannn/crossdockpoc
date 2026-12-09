@@ -29,7 +29,7 @@ XD07 = {
              ('Output', 'Files uploaded on AP POLE in the order 1 EXPORT_PRE, 2 KANBAN, 3 EXPORT_POST; e-mail SUCCESS / FAILED')],
     'blocks': [
         ('step', 'NSP: D/S clicks [Sync (n)]',
-         'Export Crossdock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 with SYNC_DT = time of the click and starts the parent flow with that SYNC_DT. '
+         'Cross Dock Part Master (XD01), tab Export Customer Cross Dock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 with SYNC_DT = time of the click and starts the parent flow with that SYNC_DT. '
          'This is the only manual step; everything below is the robot.', 'r01_nsp_sync.png'),
         ('step', 'Get data: file 1 EXPORT_PRE',
          'The robot reads the Export rows of the run for file 1: parts whose Max Case/Day goes down (OPERATION_TYPE 1). '

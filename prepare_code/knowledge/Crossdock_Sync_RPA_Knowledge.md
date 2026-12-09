@@ -1,6 +1,6 @@
 # Crossdock Master sync to GTOPAS and AP POLE: knowledge file
 
-_Generated 07-Dec-2026 by prepare_code/build_knowledge.py from the UISS, the RPA step documents and the staging SQL of the Crossdock project (NSP). Example data are dummy parts DUMMY-00x and dummy destinations. Pictures are not included._
+_Generated 09-Dec-2026 by prepare_code/build_knowledge.py from the UISS, the RPA step documents and the staging SQL of the Crossdock project (NSP). Example data are dummy parts DUMMY-00x and dummy destinations. Pictures are not included._
 
 ## Contents
 
@@ -15,11 +15,11 @@ _Generated 07-Dec-2026 by prepare_code/build_knowledge.py from the UISS, the RPA
 
 ## 1. Summary of the rules
 
-- NSP screens and uploads (XD01 Kanban / Export Crossdock Master, XD02, XD03) and the batch XD05 update the master, then call **SP_STG_WRITE**, which writes the change to a staging table in the format of the target: TB_H_STG_APPOLE_KANBAN (AP POLE file LLM9Q910), TB_H_STG_APPOLE_EXPORT (AP POLE file LLM9Q880), TB_H_STG_GTOPAS (GTOPAS screen WVJA5204).
+- NSP screens and uploads (XD01 Cross Dock Part Master: tabs Cross Dock Kanban Part Master and Export Customer Cross Dock Master, XD02, XD03) and the batch XD05 update the master, then call **SP_STG_WRITE**, which writes the change to a staging table in the format of the target: TB_H_STG_APPOLE_KANBAN (AP POLE file LLM9Q910), TB_H_STG_APPOLE_EXPORT (AP POLE file LLM9Q880), TB_H_STG_GTOPAS (GTOPAS screen WVJA5204).
 - Tables follow the final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number (no STG_ID). PKs: Kanban PART_NO + PERIOD + ACTION; Export PERIOD + PART_NO + DEST_CODE + BUYER_PD + ORDER_TYPE + ACTION; GTOPAS PERIOD + P_NO + DESTINATION_CODE + ACTION. Export PART_NO has the "-", NSP_PART_NO (the Part No. of the file) has none; MAX_SHIPPING_BOX_PCS is the Max Shipping Box (RCS) of the file.
 - **SYNC_STATUS** is 0 (to send) or 1 (sent). One row per PK: a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0, SYNC_DT NULL: the sent values are gone). An unsent row of the key with another ACTION is deleted, so a key has at most one row with 0 (example: Case/Day 5 -> 4 -> 6 before [Sync] leaves one row with 6). A change back to the values of the sent row deletes the unsent row (nothing to send).
 - Kanban OPERATION_TYPE (set at the save, against the Max of the row before the save): 1 Max down, 2 Max up, 3 Max same, 4 never sent, 5 only the destinations changed (header row, ACTION KEEP, not uploaded). The header 5 is deleted when no Export row of the part waits.
-- **[Sync]** (D/S, Export Crossdock Master) calls **SP_STG_SYNC**: rows 0 -> 1 with **SYNC_DT** = time of the click, the same value for the whole run (AP POLE: Current and Next period; GTOPAS: Current only). NSP passes SYNC_DT to the RPA parent flow. There is no run ID column.
+- **[Sync]** (D/S, tab Export Customer Cross Dock Master of XD01) calls **SP_STG_SYNC**: rows 0 -> 1 with **SYNC_DT** = time of the click, the same value for the whole run (AP POLE: Current and Next period; GTOPAS: Current only). NSP passes SYNC_DT to the RPA parent flow. There is no run ID column.
 - RPA parent flow CDX_SYNC_PARENT: GTOPAS rows in the run -> scenario 1, XD06 first, XD07 only when XD06 succeeded; no GTOPAS row -> scenario 2, XD07 only. Period Rollover (day 1, 00:10, **SP_STG_ROLLOVER**): GTOPAS rows of the new Current period, XD06 only.
 - Robots use a read-only DB user and read the views `WHERE SYNC_DT = :sync_dt` (rows with SYNC_STATUS 1). Nothing is written back to NSP; the result is an e-mail. [Re-send last Sync] runs MAX(SYNC_DT) again (a row written again after its run is no longer in that run).
 - XD07 uploads up to three files in this order: 1 EXPORT_PRE (Export rows of parts whose Max goes down), 2 KANBAN (OPERATION_TYPE 1 to 4), 3 EXPORT_POST (other Export rows). Inside a file, per part, ROW_ORDER comes from ACTION: DELETE, then EDIT, then ADD, then DEST_CODE. Two EDIT rows of one part (one down, one up) follow DEST_CODE, so AP POLE can reject the file (known result of the final ERD). A file without rows is not made.
@@ -39,7 +39,7 @@ AP POLE Kanban rows in the format of the upload file LLM9Q910: one row per part 
 | PART_NO | varchar(15) | Y | N | Part number with "-" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No. |
 | PERIOD | varchar(6) | Y | N | Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
 | ACTION | varchar(10) | Y | N | PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged) |
-| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban) |
+| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban) |
 | OPERATOR_ID | varchar(20) |  | N | Always P6. File / screen column: Operator ID. Default 'P6' |
 | PART_NAME | varchar(50) |  | N | From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name |
 | SHIPPING_BOX_QTY | integer(8) |  | N | Pcs/Case. File / screen column: Shipping Box Qty |
@@ -101,7 +101,7 @@ GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_W
 | CREATED_DT | date |  | N | Time of the insert |
 | CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
 | CHANGED_DT | date |  | Y | Time of that change |
-| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
+| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 ## 3. RPA steps XD06 (GTOPAS)
 
@@ -201,7 +201,7 @@ AP POLE and GTOPAS pictures: screens given by the user (a red mark comes from th
 
 ##### 1. NSP: D/S clicks [Sync (n)]
 
-Export Crossdock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 with SYNC_DT = time of the click and starts the parent flow with that SYNC_DT. This is the only manual step; everything below is the robot.
+Cross Dock Part Master (XD01), tab Export Customer Cross Dock Master, ongoing period. [Sync] sets the staging rows 0 -> 1 with SYNC_DT = time of the click and starts the parent flow with that SYNC_DT. This is the only manual step; everything below is the robot.
 
 _[Screen: NSP: D/S clicks [Sync (n)]; picture r01_nsp_sync.png not included]_
 
@@ -353,6 +353,7 @@ The robot gives STATUS back to the parent flow; the parent flow sends one e-mail
 | 1.2 | FID Rayhan | 26-Nov-26 |  | Staging: no SYNC_RUN_ID, the run is SYNC_DT (one value per [Sync] click / rollover); one unsent row per key (a new change updates it, back to the sent value deletes it); SYNC_STATUS 0 / 1. SQL: prepare_code/sql/crossdock_staging_sync.sql. |
 | 1.3 | FID Rayhan | 26-Nov-26 |  | The robots read views only: new view V_GTOPAS_CROSSDOCK (TB_H_STG_GTOPAS rows with SYNC_STATUS 1) for XD06 and the parent flow; view definitions added to the Tables. |
 | 1.4 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with "-", NSP_PART_NO without "-", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql. Views: ROW_ORDER from ACTION (DELETE 1, EDIT 2, ADD 3, then DEST_CODE); no STG_ID column. |
+| 1.5 | FID Rayhan | 09-Dec-26 |  | Follows the DR UISS of XD01 (7-Dec) as the web implements it: tab names Cross Dock Kanban Part Master / Export Customer Cross Dock Master; codes of TB_M_SYSTEM (XDOCK_PART_STATUS 0 Candidate, 1 Inactive, 2 Active; XDOCK_SYNC_STATUS 0 No Sync, 1 Waiting, 2 Success, 3 Failed). |
 
 #### 1. General
 
@@ -523,7 +524,7 @@ flowchart TB
 | Body 1. Run | SYNC_DT, RUN_TYPE, scenario, targets run, started / ended, [Sync] by <user> at <date-time>, period(s) sent |
 | Body 2. Summary | Parts processed; registered / kept / deleted rows per P/No. + Destination Code |
 | Body 3. Error (FAILED) | Step, part, destination and message of the error (LOG4 / LOG5); parts not processed |
-| Body 4. Action | SUCCESS: no action. FAILED: click [Re-send last Sync] on Crossdock Master Setting; contact the RPA PIC when it fails again |
+| Body 4. Action | SUCCESS: no action. FAILED: click [Re-send last Sync] on the Export Customer Cross Dock Master tab of Cross Dock Part Master (XD01); contact the RPA PIC when it fails again |
 | Body 5. Links | Folder of the RPA work file (SharePoint / OneDrive, TBC); link to the run in Power Automate (for the RPA PIC) |
 | Attachment | The downloaded Excel with the work sheet GTOPAS Compare (action, result and message per row). Above the mail size limit: link only |
 | Language | English |
@@ -566,7 +567,7 @@ GTOPAS WVJA5204 rows: a part + destination to add or delete, written by SP_STG_W
 | CREATED_DT | date |  | N | Time of the insert |
 | CHANGED_BY | varchar(20) |  | Y | User of the last save that wrote the row again, of [Sync], or XD05BATCH (Period Rollover) |
 | CHANGED_DT | date |  | Y | Time of that change |
-| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Crossdock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
+| TB_M_PART_CANDIDATE_DESTORDER_TYPE | varchar(2) |  | Y | Order Type of the Export Customer Cross Dock Master row that wrote the row. Added by the ERD tool (Visual Paradigm) as the foreign key of TB_M_PART_CANDIDATE_DEST; in the final ERD as it is (to confirm with the team) |
 
 ###### V_GTOPAS_CROSSDOCK (view, proposed)
 View (Rows of the GTOPAS screen Crossdock Master (WVJA5204) of XD06). GTOPAS rows of a run. FROM TB_H_STG_GTOPAS g WHERE g.SYNC_STATUS = '1'. The robot filters WHERE SYNC_DT = :sync_dt ORDER BY P_NO, DESTINATION_CODE; the parent flow counts the same rows (scenario 1 when > 0).
@@ -614,6 +615,7 @@ View (Rows of the GTOPAS screen Crossdock Master (WVJA5204) of XD06). GTOPAS row
 | 1.4 | FID Rayhan | 26-Nov-26 |  | Upload files after the template LLM9Q910: Effective Month and Effective Year in two columns (the robot splits EFFECTIVE_MONTH_YEAR of the view); Kanban Max Allowance Qty left empty (AP POLE calculates it); data from row 4 of the templates. |
 | 1.5 | FID Rayhan | 26-Nov-26 |  | The robots read views only: new view V_GTOPAS_CROSSDOCK (TB_H_STG_GTOPAS rows with SYNC_STATUS 1) for XD06 and the parent flow; view definitions added to the Tables. |
 | 1.6 | FID Rayhan | 07-Dec-26 |  | Final ERD (2-Dec) as the reference: tables, column types and PK as in the ERD. Staging PK = business key + ACTION, no STG_ID (and no UPLOAD_ID): a new change of a key writes the row of its PK again, also a sent row (SYNC_STATUS back to 0); one unsent row per key; Export PART_NO with "-", NSP_PART_NO without "-", MAX_SHIPPING_BOX_PCS. SQL: prepare_code/sql/crossdock_staging_sync.sql. Views: ROW_ORDER from ACTION (DELETE 1, EDIT 2, ADD 3, then DEST_CODE); no STG_ID column. |
+| 1.7 | FID Rayhan | 09-Dec-26 |  | Follows the DR UISS of XD01 (7-Dec) as the web implements it: tab names Cross Dock Kanban Part Master / Export Customer Cross Dock Master; codes of TB_M_SYSTEM (XDOCK_PART_STATUS 0 Candidate, 1 Inactive, 2 Active; XDOCK_SYNC_STATUS 0 No Sync, 1 Waiting, 2 Success, 3 Failed). |
 
 #### 1. General
 
@@ -816,7 +818,7 @@ flowchart TB
 | Body 1. Run | SYNC_DT, RUN_TYPE, scenario, targets run, started / ended, [Sync] by <user> at <date-time>, period(s) sent |
 | Body 2. Summary | Parts processed; part added / edited / deleted, Buyer-PD added / edited / deleted |
 | Body 3. Error (FAILED) | Step, part, destination and message of the error (LOG4 / LOG5); parts not processed |
-| Body 4. Action | SUCCESS: no action. FAILED: click [Re-send last Sync] on Crossdock Master Setting; contact the RPA PIC when it fails again |
+| Body 4. Action | SUCCESS: no action. FAILED: click [Re-send last Sync] on the Export Customer Cross Dock Master tab of Cross Dock Part Master (XD01); contact the RPA PIC when it fails again |
 | Body 5. Links | Folder of the RPA work file (SharePoint / OneDrive, TBC); link to the run in Power Automate (for the RPA PIC) |
 | Attachment | The upload files of the run with the AP POLE result per file. Above the mail size limit: link only |
 | Language | English |
@@ -846,7 +848,7 @@ AP POLE Kanban rows in the format of the upload file LLM9Q910: one row per part 
 | PART_NO | varchar(15) | Y | N | Part number with "-" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No. |
 | PERIOD | varchar(6) | Y | N | Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored) |
 | ACTION | varchar(10) | Y | N | PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged) |
-| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban) |
+| PART_STATUS | varchar(1) |  | N | Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban) |
 | OPERATOR_ID | varchar(20) |  | N | Always P6. File / screen column: Operator ID. Default 'P6' |
 | PART_NAME | varchar(50) |  | N | From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name |
 | SHIPPING_BOX_QTY | integer(8) |  | N | Pcs/Case. File / screen column: Shipping Box Qty |
@@ -1065,7 +1067,7 @@ CREATE PROCEDURE SP_STG_WRITE
   @LEVEL        VARCHAR(6),      -- 'KANBAN' or 'EXPORT' (the GTOPAS row is written by the EXPORT branch)
   @PERIOD       VARCHAR(6),      -- YYYYMM
   @PART_NO      VARCHAR(15),     -- NSP format, with '-'
-  @PART_STATUS  VARCHAR(1),      -- A = Active / I = Inactive
+  @PART_STATUS  VARCHAR(1),      -- 2 = Active / 1 = Inactive (XDOCK_PART_STATUS)
   @PCS_CASE     INT = NULL,      -- KANBAN: Shipping Box Qty
   @MAX_CASE_DAY INT = NULL,      -- KANBAN: Max Shipping Box Qty
   @DEST_CODE    VARCHAR(7) = NULL, -- EXPORT

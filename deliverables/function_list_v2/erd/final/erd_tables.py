@@ -50,7 +50,7 @@ DESC = {
         'PART_NO': ('N', 'Part number with "-" (NSP format); PK; FK (PART_NO, PERIOD) -> TB_M_PART_CANDIDATE. File / screen column: Part No.'),
         'PERIOD': ('N', 'Calculation period YYYYMM; PK; FK. File column Effective Month / Year = MM/YYYY of PERIOD, made by the view (not stored)'),
         'ACTION': ('N', 'PK. ADD (no row sent for the period yet) / EDIT (a row of the period was sent) / KEEP (header written by an Export save, Kanban unchanged)'),
-        'PART_STATUS': ('N', 'Status code of the part in the period when the row is written: A = Active, I = Inactive (an Inactive part stays in the AP POLE Kanban)'),
+        'PART_STATUS': ('N', 'Status code of the part in the period when the row is written (TB_M_SYSTEM XDOCK_PART_STATUS): 2 = Active, 1 = Inactive (an Inactive part stays in the AP POLE Kanban)'),
         'OPERATOR_ID': ('N', "Always P6. File / screen column: Operator ID. Default 'P6'"),
         'PART_NAME': ('N', 'From TB_M_PART_CANDIDATE at the save. File / screen column: Part Name'),
         'SHIPPING_BOX_QTY': ('N', 'Pcs/Case. File / screen column: Shipping Box Qty'),
@@ -82,14 +82,14 @@ DESC = {
         'DOMESTIC_OVERSEAS': ('N', "Always 2. Screen column: Domestic/Overseas"),
         'TOPAS_ORDER_TYPE': ('N', "Always 3 (3 or *: open point). Screen column: TOPAS Order Type"),
         'ORDER_TRANSPORTATION_CODE': ('N', 'Always 2. Screen column: Order Transportation Code'),
-        'TB_M_PART_CANDIDATE_DESTORDER_TYPE': ('Y', 'Order Type of the Export Crossdock Master row that wrote the row. ' + TOOL.format('TB_M_PART_CANDIDATE_DEST')),
+        'TB_M_PART_CANDIDATE_DESTORDER_TYPE': ('Y', 'Order Type of the Export Customer Cross Dock Master row that wrote the row. ' + TOOL.format('TB_M_PART_CANDIDATE_DEST')),
     },
     'TB_M_PART_CANDIDATE': {
-        'PART_STATUS': ('N', 'Status code: C = Candidate, A = Active, I = Inactive. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing '
+        'PART_STATUS': ('N', 'Status code (TB_M_SYSTEM XDOCK_PART_STATUS, DR XD01): 0 = Candidate, 1 = Inactive, 2 = Active. Candidate -> Active: XD05 (new period) or Procurement on the screen (ongoing '
                              'period). Active <-> Inactive: XD05 or Procurement (screen, upload). No part goes back to Candidate'),
         'LAST_UPLOAD_ID': ('Y', 'Upload (PROCESS_ID of the upload) that last changed the record'),
-        'SYNC_STATUS': ('Y', 'In the final ERD. Not written by the staging design: the Sync Status of the screen comes from the staging tables (to confirm with the team)'),
-        'SYNC_DT': ('Y', 'In the final ERD. Not written by the staging design: Last Sent comes from SYNC_DT of the staging tables (to confirm with the team)'),
+        'SYNC_STATUS': ('Y', 'Code of TB_M_SYSTEM XDOCK_SYNC_STATUS (DR XD01): 0 = No Sync, 1 = Waiting, 2 = Success, 3 = Failed. A save writes 0; [Sync] writes 1. 2 / 3 need a result from the RPA, which today sends only an e-mail (to confirm with the team)'),
+        'SYNC_DT': ('Y', 'Time of the [Sync] click that took the part (DR XD01: Last Sync = MAX(SYNC_DT)); NULL after a save'),
         'SYNC_MESSAGE': ('Y', 'In the final ERD. Not written: the RPA sends no result back to NSP, the result is an e-mail (to confirm with the team)'),
         'CALC_DT': ('Y', 'Date of the last calculation (XD05) of the part + period'),
     },

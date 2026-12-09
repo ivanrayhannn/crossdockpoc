@@ -46,7 +46,7 @@ parts = [
     '7. SQL: tables, stored procedures, views, queries',
     '8. Column mapping: staging tables to the AP POLE files and the GTOPAS screen', '',
     '## 1. Summary of the rules', '',
-    '- NSP screens and uploads (XD01 Kanban / Export Crossdock Master, XD02, XD03) and the batch XD05 update the master, then call '
+    '- NSP screens and uploads (XD01 Cross Dock Part Master: tabs Cross Dock Kanban Part Master and Export Customer Cross Dock Master, XD02, XD03) and the batch XD05 update the master, then call '
     '**SP_STG_WRITE**, which writes the change to a staging table in the format of the target: TB_H_STG_APPOLE_KANBAN (AP POLE file '
     'LLM9Q910), TB_H_STG_APPOLE_EXPORT (AP POLE file LLM9Q880), TB_H_STG_GTOPAS (GTOPAS screen WVJA5204).',
     '- Tables follow the final ERD (2-Dec, decision 7-Dec): PK = business key + ACTION, no running number (no STG_ID). PKs: Kanban PART_NO + '
@@ -58,7 +58,7 @@ parts = [
     'deletes the unsent row (nothing to send).',
     '- Kanban OPERATION_TYPE (set at the save, against the Max of the row before the save): 1 Max down, 2 Max up, 3 Max same, 4 never sent, 5 only the '
     'destinations changed (header row, ACTION KEEP, not uploaded). The header 5 is deleted when no Export row of the part waits.',
-    '- **[Sync]** (D/S, Export Crossdock Master) calls **SP_STG_SYNC**: rows 0 -> 1 with **SYNC_DT** = time of the click, the same value '
+    '- **[Sync]** (D/S, tab Export Customer Cross Dock Master of XD01) calls **SP_STG_SYNC**: rows 0 -> 1 with **SYNC_DT** = time of the click, the same value '
     'for the whole run (AP POLE: Current and Next period; GTOPAS: Current only). NSP passes SYNC_DT to the RPA parent flow. There is no run ID column.',
     '- RPA parent flow CDX_SYNC_PARENT: GTOPAS rows in the run -> scenario 1, XD06 first, XD07 only when XD06 succeeded; no GTOPAS row -> '
     'scenario 2, XD07 only. Period Rollover (day 1, 00:10, **SP_STG_ROLLOVER**): GTOPAS rows of the new Current period, XD06 only.',
