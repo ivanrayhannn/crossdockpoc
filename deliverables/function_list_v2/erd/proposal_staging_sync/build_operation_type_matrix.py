@@ -14,46 +14,46 @@ OUT = Path(__file__).resolve().parent / 'Operation_Type_Matrix.xlsx'
 COLS = ['1\nMax lower', '2\nMax higher', '3\nMax same', '4\nFirst send', '5\nDestinations only', 'No row']
 FILES = ['1 EXPORT_PRE, then 2 KANBAN', '2 KANBAN, then 3 EXPORT_POST', '2 KANBAN, then 3 EXPORT_POST',
          '2 KANBAN, then 3 EXPORT_POST', '3 EXPORT_POST only', 'No file']
-# (group, change in NSP, example data, column index 0..5). Example parts and destinations are dummy data.
+# (group, change in NSP, example, column index 0..5). One part number in every example; YYYYMM only when two periods are compared.
 ROWS = [
     ('Candidate', 'Part added or edited while Candidate',
-     'DUMMY-007 added for 202612: Pcs/Case 6, Max 20, status Candidate', 5),
+     'Status : Candidate\nPcs/Case : 8\nMax : 20', 5),
     ('Candidate to Active', 'Part becomes Active, never sent to AP POLE',
-     'DUMMY-007: Candidate to Active, Max 20', 3),
+     'Status : Candidate -> Active\nMax : 20', 3),
     ('Candidate to Active', 'Part becomes Active, Max lower than the last Max sent',
-     'DUMMY-003: Max 20 sent in 202610. Active in 202612 with Max 15', 0),
+     '202601\nMax : 20 (sent)\n202602\nStatus : Candidate -> Active\nMax : 15', 0),
     ('Candidate to Active', 'Part becomes Active, Max higher than the last Max sent',
-     'DUMMY-003: Max 20 sent in 202610. Active in 202612 with Max 25', 1),
+     '202601\nMax : 20 (sent)\n202602\nStatus : Candidate -> Active\nMax : 25', 1),
     ('Candidate to Active', 'Part becomes Active, Max same as the last Max sent',
-     'DUMMY-003: Max 20 sent in 202610. Active in 202612 with Max 20', 2),
-    ('Active part', 'Max Case/Day lowered',
-     'DUMMY-002: Max 20 to 15. 9811110: 12 to 9. 9655510: 8 to 6', 0),
-    ('Active part', 'Max Case/Day raised',
-     'DUMMY-002: Max 20 to 24. 9715310 added with Case/Day 4', 1),
+     '202601\nMax : 20 (sent)\n202602\nStatus : Candidate -> Active\nMax : 20', 2),
+    ('Active part', 'Max lowered',
+     'Max : 20 -> 15\n9722D10 : 10 -> 8\n9811110 : 10 -> 7', 0),
+    ('Active part', 'Max raised',
+     'Max : 20 -> 24\n9722D10 : 10 -> 12\n9811110 : 10 -> 12', 1),
     ('Active part', 'Pcs/Case changed, Max unchanged',
-     'DUMMY-002: Pcs/Case 12 to 10. Max stays 20', 2),
+     '202601\nPcs/Case : 8\n202602\nPcs/Case : 4\nMax : 20 in both periods', 2),
     ('Destinations', 'Destination added, Max unchanged',
-     'DUMMY-004: 9715310: 12 to 9. 9811110 added with Case/Day 3. Max stays 20', 4),
+     'Max : 20\n9722D10 : 10 -> 8\n9655510 : new, 2', 4),
     ('Destinations', 'Destination removed, Max unchanged',
-     'DUMMY-004: 9600110 removed (sent as 0). Max stays 20', 4),
-    ('Destinations', 'Case/Day moved between destinations, Max unchanged',
-     'DUMMY-002: 9811110: 12 to 10. 9655510: 8 to 10. Max stays 20', 4),
+     'Max : 20\n9811110 : 10 -> 0 (removed)', 4),
+    ('Destinations', 'Allocation for Destination moved, Max unchanged',
+     'Max : 20\n9722D10 : 8 -> 10\n9811110 : 10 -> 8', 4),
     ('Status', 'Active to Inactive',
-     'DUMMY-004: Active to Inactive. 9715310 and 9600110 sent as 0', 4),
+     'Status : Active -> Inactive\n9722D10 : 10 -> 0\n9811110 : 10 -> 0', 4),
     ('Status', 'Inactive to Active, Pcs/Case and Max unchanged',
-     'DUMMY-004: Inactive to Active. Pcs/Case 6, Max 20 as before. 9715310 mapped again', 4),
+     'Status : Inactive -> Active\nPcs/Case : 8, Max : 20 (no change)\n9722D10 : 0 -> 10', 4),
     ('Status', 'Inactive to Active, Max lowered',
-     'DUMMY-004: Inactive to Active. Max 20 to 16', 0),
+     'Status : Inactive -> Active\nMax : 20 -> 16', 0),
     ('Status', 'Inactive to Active, Max raised',
-     'DUMMY-004: Inactive to Active. Max 20 to 24', 1),
+     'Status : Inactive -> Active\nMax : 20 -> 24', 1),
     ('Status', 'Inactive to Active, Pcs/Case changed, Max unchanged',
-     'DUMMY-004: Inactive to Active. Pcs/Case 6 to 8. Max stays 20', 2),
+     'Status : Inactive -> Active\nPcs/Case : 8 -> 4\nMax : 20', 2),
     ('No change', 'Min MAD changed, or saved with nothing changed',
-     'DUMMY-002: Min MAD 100 to 120', 5),
+     'Min MAD : 100 -> 120', 5),
 ]
 ORDER = [
     ('1', 'Part is Candidate, only Min MAD changed, or nothing changed', 'No row'),
-    ('2', 'Pcs/Case and Max are the same as before. Only destinations or status changed', '5'),
+    ('2', 'Pcs/Case and Max are the same as before. Only Allocation for Destination or status changed', '5'),
     ('3', 'AP POLE has never received a Max for this part', '4'),
     ('4', 'New Max is lower than the Max before the save', '1'),
     ('5', 'New Max is higher than the Max before the save', '2'),
@@ -61,13 +61,14 @@ ORDER = [
 ]
 NOTES = [
     'Max before the save: the Max on the sent row of the period. If there is none, the unsent row. If there is none, the last Max sent for the part.',
-    'Max and destinations changed in the same save: the type follows the Max (1 or 2). The Export rows go to the file of that type.',
-    'The part already has an unsent Kanban row with type 1 to 4: a later destination change keeps that type.',
+    'Max and Allocation for Destination changed in the same save: the type follows the Max (1 or 2). The Export rows go to the file of that type.',
+    'The part already has an unsent Kanban row with type 1 to 4: a later Allocation for Destination change keeps that type.',
     'Type 5 is a header row (ACTION KEEP). It is never uploaded. It is deleted when the part has no Export row left to send.',
-    'In an Export file, the rows of one part go DELETE, EDIT, ADD, then by DEST_CODE. If one destination goes down and another goes up, both are EDIT and AP POLE can reject the file.',
+    'In an Export file, the rows of one part go DELETE, EDIT, ADD, then by DEST_CODE. If one Allocation for Destination goes down and another goes up, both are EDIT and AP POLE can reject the file.',
     'GTOPAS has no OPERATION_TYPE. It gets ADD or DELETE only when a destination is added or removed.',
     'XD07 makes no file when it has no rows for it.',
-    'Example parts and destination codes are dummy data.',
+    'Every example is one part number. YYYYMM is written only when two periods are compared. Destination codes are examples.',
+    'Terms: Max = Max Case/Day, Allocation for Destination = Case/Day of a destination, Pcs/Case as on XD01.',
 ]
 
 thin = Side(style='thin', color='808080')
@@ -86,8 +87,6 @@ ws.title = 'Matrix'
 ws.sheet_view.showGridLines = False
 ws['B1'] = 'Kanban OPERATION_TYPE per change in NSP'
 ws['B1'].font = F(bold=True, size=13)
-ws['B2'] = 'Each change gets one OPERATION_TYPE. SP_STG_WRITE sets it on TB_H_STG_APPOLE_KANBAN when the user saves.'
-ws['B2'].font = F(italic=True, color='595959')
 r0 = 4
 for c, t in enumerate(['No', 'Group', 'Change in NSP', 'Example'] + COLS, start=1):
     cell = ws.cell(r0, c + 1, t)
@@ -106,7 +105,7 @@ for i, (g, ch, ex, k) in enumerate(ROWS, start=1):
         cell.font, cell.alignment, cell.border = F(bold=True, color='375623'), CTR, BOX
         if j == k:
             cell.fill = HIT
-    ws.row_dimensions[r].height = 30
+    ws.row_dimensions[r].height = max(30, 14 * (ex.count('\n') + 1) + 4)
 rf = r0 + len(ROWS) + 1
 ws.cell(rf, 2, '').border = BOX
 c = ws.cell(rf, 3, 'Files XD07 uploads')
@@ -118,7 +117,7 @@ for j, t in enumerate(FILES):
     cell = ws.cell(rf, 6 + j, t)
     cell.font, cell.fill, cell.alignment, cell.border = F(size=9), FILEF, CTR, BOX
 ws.row_dimensions[rf].height = 44
-for col, w in zip('ABCDEFGHIJK', [2, 5, 19, 40, 60, 13, 13, 13, 13, 15, 10]):
+for col, w in zip('ABCDEFGHIJK', [2, 5, 19, 44, 34, 13, 13, 13, 13, 15, 10]):
     ws.column_dimensions[col].width = w
 ws.freeze_panes = 'F5'
 
