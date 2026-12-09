@@ -11,6 +11,7 @@ decisions, Indonesian) and `prepare_code/README.md` first.
 | UISS (Excel) XD01–XD15 | `deliverables/function_list_v2/uiss/` (built from `specs/*_spec.json`) |
 | DR UISS edited by the user (7-Dec): XD01 screen, XD02 / XD03 upload; the web prototype follows these | `deliverables/dr_uiss/` |
 | UISS as Markdown, tables, messages | `prepare_code/uiss/`, `prepare_code/tables.md`, `prepare_code/messages.md` |
+| XD01–XD03 Markdown from the DR UISS (+ web implemented / differences); spec-based versions before the DR | `prepare_code/uiss/XD01..03*.md` (`prepare_code/build_md_dr.py`, notes in `prepare_code/dr_web_notes/`), `prepare_code/uiss/before_dr/` |
 | One knowledge file (sync, staging, RPA, SQL) | `prepare_code/knowledge/Crossdock_Sync_RPA_Knowledge.md` |
 | DB Structure, ERD (built) | `deliverables/function_list_v2/erd/Crossdock_DB_Structure.xlsx`, `Crossdock_ERD.xlsx` |
 | Final ERD (2-Dec, Visual Paradigm PDF) | `deliverables/function_list_v2/erd/final/` (PDF, text, `erd_final.json`, ERD / LDM diagram script) |

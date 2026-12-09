@@ -6,6 +6,8 @@ Markdown copy of every UISS of function list v2 (XD01–XD15), for developers an
 python3 prepare_code/build_md.py   # also run by deliverables/function_list_v2/build_all_v2.sh
 ```
 
+XD01, XD02 and XD03 come from the DR UISS of the user (`deliverables/dr_uiss/`, 7-Dec) through `prepare_code/build_md_dr.py` (run by build_md.py). Each ends with what the web prototype implements and where it differs from the DR (hand-written in `prepare_code/dr_web_notes/`). Their spec-based versions are kept in `uiss/before_dr/`.
+
 ## Functions
 
 | ID | Function | Type | File |

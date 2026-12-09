@@ -18,6 +18,10 @@ sys.path.insert(0, SPECS)
 from v2lib import FUNCS  # noqa: E402  (id -> (name, type, uiss file))
 
 OUT = os.path.join(HERE, 'uiss')
+# functions whose UISS is the DR of the user (deliverables/dr_uiss): their md comes from build_md_dr.py; the spec-based md
+# is kept in uiss/before_dr/ for the staging rules it details
+DR_IDS = {'XD01', 'XD02', 'XD03'}
+BEFORE_DR = os.path.join(OUT, 'before_dr')
 REMOVED = {'XD12': 'Cancel Crossdock Customer Order Batch – removed 23-Oct (status 2 handled by XD08, qty in an ASN moved by XD11).',
            'XD14': 'DAD Volume Calculation Result Screen (Buffer) – not used (decision 19-Oct).'}
 
@@ -255,15 +259,20 @@ def convert(fid):
         out += ['## 7. Tables', ''] + table_defs(s.get('tables'))
     out += sample(s.get('sample_sheet'))
     fname = f'{fid}_{xlsx.split("_UISS_")[1].replace(".xlsx", "")}.md'
+    folder = OUT
+    if fid in DR_IDS:
+        folder = BEFORE_DR
+        out[2] = ('> Spec-based UISS before the DR of the user (7-Dec), kept for reference: the staging write rules (SP_STG_WRITE) are '
+                  f'detailed here. The current document is `prepare_code/uiss/{fname}` (from the DR). ' + out[2][2:])
     text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out)).rstrip() + '\n'
-    with open(os.path.join(OUT, fname), 'w', encoding='utf-8') as fh:
+    with open(os.path.join(folder, fname), 'w', encoding='utf-8') as fh:
         fh.write(text)
     return fid, fname, name, ftype, s
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
-    for old in glob.glob(os.path.join(OUT, '*.md')):
+    os.makedirs(BEFORE_DR, exist_ok=True)
+    for old in glob.glob(os.path.join(OUT, '*.md')) + glob.glob(os.path.join(BEFORE_DR, '*.md')):
         os.remove(old)
     with ProcessPoolExecutor() as ex:
         res = sorted(ex.map(convert, sorted(FUNCS)))
@@ -283,8 +292,11 @@ def main():
     open(os.path.join(HERE, 'tables.md'), 'w', encoding='utf-8').write('\n'.join(out).rstrip() + '\n')
     # messages
     out = ['# Messages (XD01–XD15)', '']
-    for fid, _, name, _, s in res:
+    for fid, fn, name, _, s in res:
         out += [f'## {fid} – {name}', '']
+        if fid in DR_IDS:
+            out += [f'Messages of the DR UISS: sheets Display Message / Logging Message in [uiss/{fn}](uiss/{fn}).', '']
+            continue
         if s.get('display_messages'):
             out += ['### Display', '', messages(s['display_messages']), '']
         out += ['### Logging', '', messages(s.get('logging_messages'), logging=s['doc_type'] == 'screen'), '']
@@ -297,6 +309,9 @@ def main():
            'Markdown copy of every UISS of function list v2 (XD01–XD15), for developers and coding agents. '
            'Generated from the UISS specs; regenerate after any spec change:', '',
            '```bash', 'python3 prepare_code/build_md.py   # also run by deliverables/function_list_v2/build_all_v2.sh', '```', '',
+           'XD01, XD02 and XD03 come from the DR UISS of the user (`deliverables/dr_uiss/`, 7-Dec) through `prepare_code/build_md_dr.py` '
+           '(run by build_md.py). Each ends with what the web prototype implements and where it differs from the DR '
+           '(hand-written in `prepare_code/dr_web_notes/`). Their spec-based versions are kept in `uiss/before_dr/`.', '',
            '## Functions', '', table(['ID', 'Function', 'Type', 'File'], rows), '',
            '## Shared references', '',
            '- [tables.md](tables.md): all tables (new and existing) with columns, merged per table name.',
@@ -325,6 +340,8 @@ def main():
     open(os.path.join(HERE, 'README.md'), 'w', encoding='utf-8').write('\n'.join(out))
     for fid, fn, *_ in res:
         print('written', fn)
+    import build_md_dr  # noqa: E402  (XD01-XD03 from the DR UISS, written over the spec-based files)
+    build_md_dr.main()
 
 
 if __name__ == '__main__':
