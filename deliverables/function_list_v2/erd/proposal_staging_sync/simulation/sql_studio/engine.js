@@ -56,18 +56,25 @@ function spKanban(act, per, p, by, src) {
   calls.push(line);
   header(per, p, by, src);
 }
-// header rule (code 5): a part + period with an unsent Export row always has one unsent Kanban row; PK (PART_NO, PERIOD, 'KEEP')
+// header rule (code 5): a part + period with an unsent Export row always has one unsent Kanban row. The header takes the
+// ACTION of the Kanban rule (EDIT when a Kanban row of the period was sent, else ADD): ACTION is only ADD / EDIT / DELETE.
 function header(per, p, by, src) {
   const pe = E.filter((r) => r.per === per && r.p === p && r.st === 0).length;
   const pk = K.find((r) => r.per === per && r.p === p && r.st === 0);
   if (pe && !pk) {
     const m = M[per][p];
-    const row = K.find((r) => r.per === per && r.p === p && r.act === 'KEEP');
-    const txt = upsert(K, 'K', null, row, { act: 'KEEP', ps: m.st, pcs: m.pcs, max: m.max, op: 5, src, by }, { per, p });
-    calls.push(`  header: no unsent Kanban row of ${p} ${per} → ${txt} as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)`);
+    const sent = lastSent(K, kKey, p, per);
+    const a = sent && sent.per === per ? 'EDIT' : 'ADD';
+    const row = K.find((r) => r.per === per && r.p === p && r.act === a);
+    const txt = upsert(K, 'K', null, row, { act: a, ps: m.st, pcs: m.pcs, max: m.max, op: 5, src, by }, { per, p });
+    calls.push(`  header: no unsent Kanban row of ${p} ${per} → ${txt}, ACTION ${a}, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)`);
   } else if (!pe && pk && pk.op === 5) {
-    delRow(K, 'K', pk, 'header without Export row');
-    calls.push(`  header: no unsent Export row of ${p} ${per} any more → header K${pk.id} deleted`);
+    if (pk.act === 'ADD') {
+      delRow(K, 'K', pk, 'header without Export row');
+      calls.push(`  header: no unsent Export row of ${p} ${per} any more → header K${pk.id} deleted`);
+    } else {
+      calls.push(`  header: no unsent Export row of ${p} ${per} any more → header K${pk.id} (EDIT) stays: it holds the Kanban values AP POLE has; the next [Sync] takes it, nothing uploaded`);
+    }
   }
 }
 function spExport(act, per, p, d, ot, cd, by, src) {

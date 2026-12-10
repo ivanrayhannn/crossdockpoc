@@ -142,18 +142,18 @@
    "log": [
     "NSP check (RSARI): DUMMY-001 202612 total Case/Day 16 ≤ Max 20 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-001', JAPAN **, 6)\n  → E6 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for JAPAN",
-    "  header: no unsent Kanban row of DUMMY-001 202612 → K4 inserted, SYNC_STATUS 0 as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
+    "  header: no unsent Kanban row of DUMMY-001 202612 → K4 inserted, SYNC_STATUS 0, ACTION EDIT, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-001', KOREA **, 10)\n  → E7 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for KOREA",
     "NSP check (DANGGRAINI): DUMMY-001 202612 total Case/Day 16 ≤ Max 16 → save allowed",
-    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-001', Pcs 12, Max 16)\n  → K5 inserted, SYNC_STATUS 0: ACTION EDIT, OPERATION_TYPE 1 (against Max 20)"
+    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-001', Pcs 12, Max 16)\n  → K4 (same PK) written again: ACTION EDIT, OPERATION_TYPE 1 (against Max 16)"
    ],
    "sync": [
     "SP_STG_SYNC(SYNC_DT '2026-12-10 11:00:00', Current 202612, Next 202701, RSARI)\n  → AP POLE rows with SYNC_STATUS 0 of 202612 and 202701 → 1 with SYNC_DT = time of the click; GTOPAS rows of 202612 → 1; LAST_SYNC_DATE_APPOLE\n  → start the parent flow CDX_SYNC_PARENT (SYNC_DT 2026-12-10 11:00:00, RUN_TYPE SYNC)",
     "Parent flow: SELECT COUNT(*) FROM V_GTOPAS_CROSSDOCK WHERE SYNC_DT = '2026-12-10 11:00:00' → 0 → scenario 2: XD07 at once",
     "XD07 AP POLE: read the views for the run",
     "View, file of the Export rows per part (Kanban row with the same SYNC_DT, part and period):",
-    "  DUMMY-001 202612: header K5, OPERATION_TYPE 1 → EXPORT_PRE (before KANBAN)",
-    "  KANBAN file (OPERATION_TYPE 1 to 4): K5",
+    "  DUMMY-001 202612: header K4, OPERATION_TYPE 1 → EXPORT_PRE (before KANBAN)",
+    "  KANBAN file (OPERATION_TYPE 1 to 4): K4",
     "XD07: EXPORT_PRE (2) → KANBAN (1) → FAILED. E-mail FAILED (one per run)"
    ],
    "f": {
@@ -215,7 +215,7 @@
     "kan": [
      {
       "r": {
-       "id": 5,
+       "id": 4,
        "per": "202612",
        "p": "DUMMY-001",
        "act": "EDIT",
@@ -224,12 +224,14 @@
        "max": 16,
        "op": 1,
        "src": "SCREEN",
-       "by": "DANGGRAINI",
+       "by": "RSARI",
        "st": 1,
-       "dt": "10-Dec 09:30",
+       "dt": "10-Dec 09:00",
        "run": "20261210110000",
        "sdt": "10-Dec 11:00",
-       "seq": 2
+       "seq": 2,
+       "chb": "DANGGRAINI",
+       "chd": "10-Dec 09:30"
       },
       "chk": {
        "t": 16,
@@ -305,7 +307,7 @@
      "k",
      {
       "r": {
-       "id": 5,
+       "id": 4,
        "per": "202612",
        "p": "DUMMY-001",
        "act": "EDIT",
@@ -314,12 +316,14 @@
        "max": 16,
        "op": 1,
        "src": "SCREEN",
-       "by": "DANGGRAINI",
+       "by": "RSARI",
        "st": 1,
-       "dt": "10-Dec 09:30",
+       "dt": "10-Dec 09:00",
        "run": "20261210110000",
        "sdt": "10-Dec 11:00",
-       "seq": 2
+       "seq": 2,
+       "chb": "DANGGRAINI",
+       "chd": "10-Dec 09:30"
       },
       "chk": {
        "t": 16,
@@ -338,7 +342,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 5,
+         "id": 4,
          "per": "202612",
          "p": "DUMMY-001",
          "act": "EDIT",
@@ -347,12 +351,14 @@
          "max": 16,
          "op": 1,
          "src": "SCREEN",
-         "by": "DANGGRAINI",
+         "by": "RSARI",
          "st": 1,
-         "dt": "10-Dec 09:30",
+         "dt": "10-Dec 09:00",
          "run": "20261210110000",
          "sdt": "10-Dec 11:00",
-         "seq": 2
+         "seq": 2,
+         "chb": "DANGGRAINI",
+         "chd": "10-Dec 09:30"
         },
         "chk": {
          "t": 16,
@@ -446,7 +452,7 @@
    "gsent": [],
    "K": [
     {
-     "id": 5,
+     "id": 4,
      "per": "202612",
      "p": "DUMMY-001",
      "act": "EDIT",
@@ -455,12 +461,14 @@
      "max": 16,
      "op": 1,
      "src": "SCREEN",
-     "by": "DANGGRAINI",
+     "by": "RSARI",
      "st": 1,
-     "dt": "10-Dec 09:30",
+     "dt": "10-Dec 09:00",
      "run": "20261210110000",
      "sdt": "10-Dec 11:00",
-     "seq": 2
+     "seq": 2,
+     "chb": "DANGGRAINI",
+     "chd": "10-Dec 09:30"
     }
    ],
    "E": [
@@ -498,30 +506,7 @@
     }
    ],
    "G": [],
-   "deleted": [
-    {
-     "tag": "K4",
-     "tbl": "K",
-     "row": {
-      "id": 4,
-      "per": "202612",
-      "p": "DUMMY-001",
-      "act": "KEEP",
-      "ps": "Active",
-      "pcs": 12,
-      "max": 20,
-      "op": 5,
-      "src": "SCREEN",
-      "by": "RSARI",
-      "st": 0,
-      "dt": "10-Dec 09:00",
-      "run": null,
-      "sdt": null,
-      "seq": null
-     },
-     "why": "replaced by the row of ACTION EDIT"
-    }
-   ]
+   "deleted": []
   },
   {
    "s": {
@@ -1848,7 +1833,7 @@
       "Export Crossdock Master: DUMMY-002 USA 6 → 4, THAILAND new 2"
      ]
     ],
-    "why": "OPERATION_TYPE 5: SP_STG_WRITE writes a header row (ACTION KEEP) with the current Kanban values. The header is not uploaded: only EXPORT_POST, USA (EDIT, ROW_ORDER 2) before THAILAND (ADD, 3). THAILAND is a new destination: GTOPAS ADD, scenario 1.",
+    "why": "OPERATION_TYPE 5: SP_STG_WRITE writes a header row with the current Kanban values: ACTION EDIT (the Kanban of the period was sent before; ACTION is only ADD / EDIT / DELETE), OPERATION_TYPE 5. The header is not uploaded: only EXPORT_POST, USA (EDIT, ROW_ORDER 2) before THAILAND (ADD, 3). THAILAND is a new destination: GTOPAS ADD, scenario 1.",
     "wrong": [
      "upFirst"
     ]
@@ -1970,7 +1955,7 @@
    "log": [
     "NSP check (RSARI): DUMMY-002 202612 total Case/Day 16 ≤ Max 16 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', USA **, 4)\n  → E6 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for USA",
-    "  header: no unsent Kanban row of DUMMY-002 202612 → K4 inserted, SYNC_STATUS 0 as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
+    "  header: no unsent Kanban row of DUMMY-002 202612 → K4 inserted, SYNC_STATUS 0, ACTION EDIT, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', THAILAND **, 2)\n  → E7 inserted, SYNC_STATUS 0: ACTION ADD; GTOPAS G6 inserted, SYNC_STATUS 0 (ADD)"
    ],
    "sync": [
@@ -2211,7 +2196,7 @@
      "id": 4,
      "per": "202612",
      "p": "DUMMY-002",
-     "act": "KEEP",
+     "act": "EDIT",
      "ps": "Active",
      "pcs": 10,
      "max": 16,
@@ -2415,7 +2400,7 @@
    "log": [
     "NSP check (RSARI): DUMMY-001 202612 total Case/Day 20 ≤ Max 20 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-001', JAPAN **, 0)\n  → E6 inserted, SYNC_STATUS 0: ACTION DELETE; GTOPAS: no change for JAPAN",
-    "  header: no unsent Kanban row of DUMMY-001 202612 → K4 inserted, SYNC_STATUS 0 as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
+    "  header: no unsent Kanban row of DUMMY-001 202612 → K4 inserted, SYNC_STATUS 0, ACTION EDIT, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-001', JAPAN C, 12)\n  → E7 inserted, SYNC_STATUS 0: ACTION ADD; GTOPAS: no change for JAPAN"
    ],
    "sync": [
@@ -2638,7 +2623,7 @@
      "id": 4,
      "per": "202612",
      "p": "DUMMY-001",
-     "act": "KEEP",
+     "act": "EDIT",
      "ps": "Active",
      "pcs": 12,
      "max": 20,
@@ -2822,7 +2807,7 @@
    "log": [
     "DUMMY-003 Active → Inactive: the mapping of 202612 is removed (TB_M_PART_CANDIDATE_DEST)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-003', THAILAND **, 0)\n  → E6 inserted, SYNC_STATUS 0: ACTION DELETE; GTOPAS G6 inserted, SYNC_STATUS 0 (DELETE)",
-    "  header: no unsent Kanban row of DUMMY-003 202612 → K4 inserted, SYNC_STATUS 0 as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)"
+    "  header: no unsent Kanban row of DUMMY-003 202612 → K4 inserted, SYNC_STATUS 0, ACTION EDIT, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)"
    ],
    "sync": [
     "SP_STG_SYNC(SYNC_DT '2026-12-10 11:00:00', Current 202612, Next 202701, RSARI)\n  → AP POLE rows with SYNC_STATUS 0 of 202612 and 202701 → 1 with SYNC_DT = time of the click; GTOPAS rows of 202612 → 1; LAST_SYNC_DATE_APPOLE\n  → start the parent flow CDX_SYNC_PARENT (SYNC_DT 2026-12-10 11:00:00, RUN_TYPE SYNC)",
@@ -2936,7 +2921,7 @@
      "id": 4,
      "per": "202612",
      "p": "DUMMY-003",
-     "act": "KEEP",
+     "act": "EDIT",
      "ps": "Inactive",
      "pcs": 8,
      "max": 10,
@@ -3127,7 +3112,7 @@
    "log": [
     "NSP check (RSARI): DUMMY-002 202612 total Case/Day 12 ≤ Max 16 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', TAIWAN **, 8)\n  → E6 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for TAIWAN",
-    "  header: no unsent Kanban row of DUMMY-002 202612 → K4 inserted, SYNC_STATUS 0 as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
+    "  header: no unsent Kanban row of DUMMY-002 202612 → K4 inserted, SYNC_STATUS 0, ACTION EDIT, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', USA **, 4)\n  → E7 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for USA",
     "NSP check (RSARI): DUMMY-002 202612 total Case/Day 15 ≤ Max 16 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', TAIWAN **, 10)\n  → back to the value sent: unsent E6 deleted (nothing to send); GTOPAS: no change for TAIWAN",
@@ -3231,7 +3216,7 @@
      "id": 4,
      "per": "202612",
      "p": "DUMMY-002",
-     "act": "KEEP",
+     "act": "EDIT",
      "ps": "Active",
      "pcs": 10,
      "max": 16,
@@ -3464,19 +3449,19 @@
    "log": [
     "NSP check (RSARI): DUMMY-001 202612 total Case/Day 16 ≤ Max 20 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-001', JAPAN **, 6)\n  → E6 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for JAPAN",
-    "  header: no unsent Kanban row of DUMMY-001 202612 → K4 inserted, SYNC_STATUS 0 as OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
+    "  header: no unsent Kanban row of DUMMY-001 202612 → K4 inserted, SYNC_STATUS 0, ACTION EDIT, OPERATION_TYPE 5 (Kanban unchanged, not uploaded)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-001', KOREA **, 10)\n  → E7 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for KOREA",
     "NSP check (DANGGRAINI): DUMMY-001 202612 total Case/Day 16 ≤ Max 16 → save allowed",
-    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-001', Pcs 12, Max 16)\n  → K5 inserted, SYNC_STATUS 0: ACTION EDIT, OPERATION_TYPE 1 (against Max 20)",
+    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-001', Pcs 12, Max 16)\n  → K4 (same PK) written again: ACTION EDIT, OPERATION_TYPE 1 (against Max 16)",
     "NSP check (DANGGRAINI): DUMMY-002 202612 total Case/Day 16 ≤ Max 24 → save allowed",
-    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-002', Pcs 10, Max 24)\n  → K6 inserted, SYNC_STATUS 0: ACTION EDIT, OPERATION_TYPE 2 (against Max 16)",
+    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-002', Pcs 10, Max 24)\n  → K5 inserted, SYNC_STATUS 0: ACTION EDIT, OPERATION_TYPE 2 (against Max 16)",
     "NSP check (RSARI): DUMMY-002 202612 total Case/Day 24 ≤ Max 24 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', TAIWAN **, 14)\n  → E8 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for TAIWAN",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-002', USA **, 10)\n  → E9 inserted, SYNC_STATUS 0: ACTION EDIT; GTOPAS: no change for USA",
     "NSP check (DANGGRAINI): DUMMY-003 202612 total Case/Day 10 ≤ Max 10 → save allowed",
-    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-003', Pcs 10, Max 10)\n  → K7 inserted, SYNC_STATUS 0: ACTION EDIT, OPERATION_TYPE 3 (against Max 10)",
+    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-003', Pcs 10, Max 10)\n  → K6 inserted, SYNC_STATUS 0: ACTION EDIT, OPERATION_TYPE 3 (against Max 10)",
     "NSP check (DANGGRAINI): DUMMY-004 202612 total Case/Day 0 ≤ Max 20 → save allowed",
-    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-004', Pcs 6, Max 20)\n  → K8 inserted, SYNC_STATUS 0: ACTION ADD, OPERATION_TYPE 4 (never sent)",
+    "SP_STG_WRITE('KANBAN', '202612', 'DUMMY-004', Pcs 6, Max 20)\n  → K7 inserted, SYNC_STATUS 0: ACTION ADD, OPERATION_TYPE 4 (never sent)",
     "NSP check (RSARI): DUMMY-004 202612 total Case/Day 20 ≤ Max 20 → save allowed",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-004', KOREA **, 12)\n  → E10 inserted, SYNC_STATUS 0: ACTION ADD; GTOPAS G6 inserted, SYNC_STATUS 0 (ADD)",
     "SP_STG_WRITE('EXPORT', '202612', 'DUMMY-004', USA **, 8)\n  → E11 inserted, SYNC_STATUS 0: ACTION ADD; GTOPAS G7 inserted, SYNC_STATUS 0 (ADD)"
@@ -3487,10 +3472,10 @@
     "XD06 GTOPAS: 2 row(s), 2 OK",
     "XD07 AP POLE: read the views for the run",
     "View, file of the Export rows per part (Kanban row with the same SYNC_DT, part and period):",
-    "  DUMMY-001 202612: header K5, OPERATION_TYPE 1 → EXPORT_PRE (before KANBAN)",
-    "  DUMMY-002 202612: header K6, OPERATION_TYPE 2 → EXPORT_POST (after KANBAN)",
-    "  DUMMY-004 202612: header K8, OPERATION_TYPE 4 → EXPORT_POST (after KANBAN)",
-    "  KANBAN file (OPERATION_TYPE 1 to 4): K5, K6, K7, K8",
+    "  DUMMY-001 202612: header K4, OPERATION_TYPE 1 → EXPORT_PRE (before KANBAN)",
+    "  DUMMY-002 202612: header K5, OPERATION_TYPE 2 → EXPORT_POST (after KANBAN)",
+    "  DUMMY-004 202612: header K7, OPERATION_TYPE 4 → EXPORT_POST (after KANBAN)",
+    "  KANBAN file (OPERATION_TYPE 1 to 4): K4, K5, K6, K7",
     "XD07: EXPORT_PRE (2) → KANBAN (4) → EXPORT_POST (4) → FAILED. E-mail FAILED (one per run)"
    ],
    "f": {
@@ -3552,7 +3537,7 @@
     "kan": [
      {
       "r": {
-       "id": 5,
+       "id": 4,
        "per": "202612",
        "p": "DUMMY-001",
        "act": "EDIT",
@@ -3561,12 +3546,14 @@
        "max": 16,
        "op": 1,
        "src": "SCREEN",
-       "by": "DANGGRAINI",
+       "by": "RSARI",
        "st": 1,
-       "dt": "10-Dec 09:30",
+       "dt": "10-Dec 09:00",
        "run": "20261210110000",
        "sdt": "10-Dec 11:00",
-       "seq": 2
+       "seq": 2,
+       "chb": "DANGGRAINI",
+       "chd": "10-Dec 09:30"
       },
       "chk": {
        "t": 16,
@@ -3576,7 +3563,7 @@
      },
      {
       "r": {
-       "id": 6,
+       "id": 5,
        "per": "202612",
        "p": "DUMMY-002",
        "act": "EDIT",
@@ -3600,7 +3587,7 @@
      },
      {
       "r": {
-       "id": 7,
+       "id": 6,
        "per": "202612",
        "p": "DUMMY-003",
        "act": "EDIT",
@@ -3624,7 +3611,7 @@
      },
      {
       "r": {
-       "id": 8,
+       "id": 7,
        "per": "202612",
        "p": "DUMMY-004",
        "act": "ADD",
@@ -3819,7 +3806,7 @@
      "k",
      {
       "r": {
-       "id": 5,
+       "id": 4,
        "per": "202612",
        "p": "DUMMY-001",
        "act": "EDIT",
@@ -3828,12 +3815,14 @@
        "max": 16,
        "op": 1,
        "src": "SCREEN",
-       "by": "DANGGRAINI",
+       "by": "RSARI",
        "st": 1,
-       "dt": "10-Dec 09:30",
+       "dt": "10-Dec 09:00",
        "run": "20261210110000",
        "sdt": "10-Dec 11:00",
-       "seq": 2
+       "seq": 2,
+       "chb": "DANGGRAINI",
+       "chd": "10-Dec 09:30"
       },
       "chk": {
        "t": 16,
@@ -3847,7 +3836,7 @@
      "k",
      {
       "r": {
-       "id": 6,
+       "id": 5,
        "per": "202612",
        "p": "DUMMY-002",
        "act": "EDIT",
@@ -3875,7 +3864,7 @@
      "k",
      {
       "r": {
-       "id": 7,
+       "id": 6,
        "per": "202612",
        "p": "DUMMY-003",
        "act": "EDIT",
@@ -3903,7 +3892,7 @@
      "k",
      {
       "r": {
-       "id": 8,
+       "id": 7,
        "per": "202612",
        "p": "DUMMY-004",
        "act": "ADD",
@@ -4056,7 +4045,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 5,
+         "id": 4,
          "per": "202612",
          "p": "DUMMY-001",
          "act": "EDIT",
@@ -4065,12 +4054,14 @@
          "max": 16,
          "op": 1,
          "src": "SCREEN",
-         "by": "DANGGRAINI",
+         "by": "RSARI",
          "st": 1,
-         "dt": "10-Dec 09:30",
+         "dt": "10-Dec 09:00",
          "run": "20261210110000",
          "sdt": "10-Dec 11:00",
-         "seq": 2
+         "seq": 2,
+         "chb": "DANGGRAINI",
+         "chd": "10-Dec 09:30"
         },
         "chk": {
          "t": 16,
@@ -4088,7 +4079,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 6,
+         "id": 5,
          "per": "202612",
          "p": "DUMMY-002",
          "act": "EDIT",
@@ -4116,7 +4107,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 7,
+         "id": 6,
          "per": "202612",
          "p": "DUMMY-003",
          "act": "EDIT",
@@ -4144,7 +4135,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 8,
+         "id": 7,
          "per": "202612",
          "p": "DUMMY-004",
          "act": "ADD",
@@ -4541,7 +4532,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 5,
+         "id": 4,
          "per": "202612",
          "p": "DUMMY-001",
          "act": "EDIT",
@@ -4550,12 +4541,14 @@
          "max": 16,
          "op": 1,
          "src": "SCREEN",
-         "by": "DANGGRAINI",
+         "by": "RSARI",
          "st": 1,
-         "dt": "10-Dec 09:30",
+         "dt": "10-Dec 09:00",
          "run": "20261210110000",
          "sdt": "10-Dec 11:00",
-         "seq": 2
+         "seq": 2,
+         "chb": "DANGGRAINI",
+         "chd": "10-Dec 09:30"
         },
         "chk": {
          "t": 16,
@@ -4569,7 +4562,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 6,
+         "id": 5,
          "per": "202612",
          "p": "DUMMY-002",
          "act": "EDIT",
@@ -4597,7 +4590,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 7,
+         "id": 6,
          "per": "202612",
          "p": "DUMMY-003",
          "act": "EDIT",
@@ -4625,7 +4618,7 @@
        "kind": "k",
        "x": {
         "r": {
-         "id": 8,
+         "id": 7,
          "per": "202612",
          "p": "DUMMY-004",
          "act": "ADD",
@@ -4703,7 +4696,7 @@
    ],
    "K": [
     {
-     "id": 5,
+     "id": 4,
      "per": "202612",
      "p": "DUMMY-001",
      "act": "EDIT",
@@ -4712,15 +4705,17 @@
      "max": 16,
      "op": 1,
      "src": "SCREEN",
-     "by": "DANGGRAINI",
+     "by": "RSARI",
      "st": 1,
-     "dt": "10-Dec 09:30",
+     "dt": "10-Dec 09:00",
      "run": "20261210110000",
      "sdt": "10-Dec 11:00",
-     "seq": 2
+     "seq": 2,
+     "chb": "DANGGRAINI",
+     "chd": "10-Dec 09:30"
     },
     {
-     "id": 6,
+     "id": 5,
      "per": "202612",
      "p": "DUMMY-002",
      "act": "EDIT",
@@ -4737,7 +4732,7 @@
      "seq": 2
     },
     {
-     "id": 7,
+     "id": 6,
      "per": "202612",
      "p": "DUMMY-003",
      "act": "EDIT",
@@ -4754,7 +4749,7 @@
      "seq": 2
     },
     {
-     "id": 8,
+     "id": 7,
      "per": "202612",
      "p": "DUMMY-004",
      "act": "ADD",
@@ -4901,30 +4896,7 @@
      "seq": 2
     }
    ],
-   "deleted": [
-    {
-     "tag": "K4",
-     "tbl": "K",
-     "row": {
-      "id": 4,
-      "per": "202612",
-      "p": "DUMMY-001",
-      "act": "KEEP",
-      "ps": "Active",
-      "pcs": 12,
-      "max": 20,
-      "op": 5,
-      "src": "SCREEN",
-      "by": "RSARI",
-      "st": 0,
-      "dt": "10-Dec 09:00",
-      "run": null,
-      "sdt": null,
-      "seq": null
-     },
-     "why": "replaced by the row of ACTION EDIT"
-    }
-   ]
+   "deleted": []
   }
  ],
  "dest": {

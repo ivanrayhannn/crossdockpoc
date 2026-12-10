@@ -53,7 +53,7 @@ const SCEN = [
   { id: 'dest-only', ot: [5], title: 'Only the destinations change', short: 'Destinations only',
     story: 'D/S changes DUMMY-002 only: USA 6 → 4 and adds THAILAND 2 (total 16 = Max). Pcs/Case and Max do not change.',
     acts: [['10-Dec 09:00', DS, 'Export Crossdock Master: DUMMY-002 USA 6 → 4, THAILAND new 2', () => saveMapping(PER, 'DUMMY-002', { 'TAIWAN|**': 10, 'USA|**': 4, 'THAILAND|**': 2 }, DS)]],
-    why: 'OPERATION_TYPE 5: SP_STG_WRITE writes a header row (ACTION KEEP) with the current Kanban values. The header is not uploaded: only EXPORT_POST, USA (EDIT, ROW_ORDER 2) before THAILAND (ADD, 3). THAILAND is a new destination: GTOPAS ADD, scenario 1.',
+    why: 'OPERATION_TYPE 5: SP_STG_WRITE writes a header row with the current Kanban values: ACTION EDIT (the Kanban of the period was sent before; ACTION is only ADD / EDIT / DELETE), OPERATION_TYPE 5. The header is not uploaded: only EXPORT_POST, USA (EDIT, ROW_ORDER 2) before THAILAND (ADD, 3). THAILAND is a new destination: GTOPAS ADD, scenario 1.',
     wrong: ['upFirst'] },
   { id: 'order-type', ot: [5], title: 'Order Type changes', short: 'Order Type',
     story: 'D/S changes DUMMY-001 JAPAN from order type ** to C, same 12.',

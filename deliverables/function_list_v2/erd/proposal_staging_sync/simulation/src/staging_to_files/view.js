@@ -4,7 +4,7 @@ const LEG = [
   [2, 'Max up', 'KANBAN → EXPORT_POST', 'The new Max goes first, then the destinations use it.'],
   [3, 'Max same', 'KANBAN → EXPORT_POST', 'Only Pcs/Case changed, or a new period with the same Max.'],
   [4, 'Never sent', 'KANBAN → EXPORT_POST', 'AP POLE needs the part before any destination.'],
-  [5, 'Destinations only', 'EXPORT_POST only', 'Header row ACTION KEEP with the current Kanban values; not in the KANBAN file.'],
+  [5, 'Destinations only', 'EXPORT_POST only', 'Header row ACTION EDIT (OPERATION_TYPE 5) with the current Kanban values; not in the KANBAN file.'],
 ];
 const FILES = [['pre', 1, 'EXPORT_PRE', 'LLM9Q880'], ['kan', 2, 'KANBAN', 'LLM9Q910'], ['post', 3, 'EXPORT_POST', 'LLM9Q880']];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -49,7 +49,7 @@ function viewRows(x) {
     rows.map(([n, v]) => { const h = hdr(v.r.p);
       return `<tr><td>${v.r.p}</td><td>${DEST[v.r.d]}</td><td>${v.r.act}</td><td><span class="fb f${n}">${n}</span></td><td>${v.ro}</td><td>${bpd(v.r.d)}</td><td>${v.r.ot}</td><td class="n">${v.r.cd}</td><td class="t">Kanban row ${h.act} of the part: OPERATION_TYPE ${h.op} → file ${n}; ACTION ${v.r.act} → ROW_ORDER ${v.ro} (DELETE 1, EDIT 2, ADD 3)</td></tr>`; }), 'No row');
   const kv = tbl([['PART_NO'], ['ACTION', H], ['OPERATION_TYPE', H], ['In file 2?', H]],
-    x.K.map((r) => `<tr><td>${r.p}</td><td>${r.act}</td><td><span class="ot">${r.op}</span></td><td class="t">${r.op === 5 ? 'No: header only (ACTION KEEP), Kanban unchanged' : 'Yes'}</td></tr>`), 'No row');
+    x.K.map((r) => `<tr><td>${r.p}</td><td>${r.act}</td><td><span class="ot">${r.op}</span></td><td class="t">${r.op === 5 ? 'No: header only (ACTION EDIT, OPERATION_TYPE 5), Kanban unchanged' : 'Yes'}</td></tr>`), 'No row');
   return `<p class="note">Final ERD: the value sent before is not kept, so the view orders the Export rows of a part by ACTION (DELETE, then EDIT, then ADD) and then by DEST_CODE. A destination going down and another going up are both EDIT: their order follows DEST_CODE, not the direction.</p>`
     + `<div class="stack"><div class="stack"><h4>V_APPOLE_UPLOAD_EXPORT</h4><code>WHERE SYNC_DT = '${sdtOf(RUN)}'</code>${e}</div><div class="stack"><h4>V_APPOLE_UPLOAD_KANBAN</h4><code>WHERE SYNC_DT = '${sdtOf(RUN)}'</code>${kv}</div></div>`;
 }

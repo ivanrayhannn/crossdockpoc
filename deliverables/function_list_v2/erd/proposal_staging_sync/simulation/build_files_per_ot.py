@@ -32,7 +32,7 @@ SHEETS = {
     'new-part': ('OT4 Part baru', 'DUMMY-004 dari Candidate jadi Active (belum pernah dikirim), lalu dimapping KOREA 12, USA 8.',
                  'AP POLE belum kenal part ini, jadi KANBAN dulu, baru EXPORT_POST. Ada destinasi baru: GTOPAS ADD, skenario 1 (XD06 dulu).'),
     'dest-only': ('OT5 Destinasi', 'Cuma destinasi DUMMY-002 yang berubah: USA 6 → 4, THAILAND baru 2. Pcs/Case dan Max tetap.',
-                  'SP_STG_WRITE tulis header ACTION KEEP (5) dengan nilai Kanban sekarang. Header tidak diupload: cuma EXPORT_POST, USA (turun) sebelum THAILAND (baru).'),
+                  'SP_STG_WRITE tulis header Kanban ACTION EDIT (OPERATION_TYPE 5) dengan nilai Kanban sekarang (ACTION cuma ADD / EDIT / DELETE). Header tidak diupload: cuma EXPORT_POST, USA (turun) sebelum THAILAND (baru).'),
     'order-type': ('OT5 Order Type', 'Order Type DUMMY-001 JAPAN diganti ** → C, nilai tetap 12.',
                    'Order Type bagian dari key AP POLE: DELETE (0) JAPAN ** dulu, baru ADD JAPAN C, di file yang sama. GTOPAS tidak berubah (key part + destinasi).'),
     'inactive': ('OT5 Inactive', 'DUMMY-003 jadi Inactive, mapping THAILAND dihapus.',
@@ -121,7 +121,7 @@ lg.table(['Kode', 'Artinya', 'Urutan upload part itu'], [
     [2, 'Max naik', 'KANBAN → EXPORT_POST'],
     [3, 'Max sama (cuma Pcs/Case berubah, atau period baru dengan Max sama)', 'KANBAN → EXPORT_POST'],
     [4, 'Part belum pernah dikirim', 'KANBAN → EXPORT_POST'],
-    [5, 'Kanban nggak berubah, cuma destinasi (header ACTION KEEP, nggak diupload)', 'EXPORT_POST aja']])
+    [5, 'Kanban nggak berubah, cuma destinasi (header ACTION EDIT, OPERATION_TYPE 5, nggak diupload)', 'EXPORT_POST aja']])
 lg.h('Sheet skenario')
 srows = []
 for x in D['res']:
