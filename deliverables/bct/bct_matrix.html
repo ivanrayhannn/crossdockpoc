@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BCT scenario matrix</title>
+<meta name="claude:search" content="An explainer of a BCT (business continuity test) scenario matrix for a crossdock order system. Each row is one end-to-end business scenario, marked against data variations and the screens, batches and interfaces it passes through. Click a scenario to light up its path; a coverage strip shows which variations no scenario tests yet. Similar to a test coverage matrix or traceability matrix.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0e1012,#eef1f3);--mute:light-dark(#4a535b,#a7b0b8);
+--line:light-dark(#b6bec5,#3a4249);--red:#e8251a;
+--dv:light-dark(#f7c7ac,#7a4a32);--op:light-dark(#c1f0c8,#2f6a3a);--ex:light-dark(#caedfb,#285a6e);--hd:light-dark(#e3e7ea,#2b3137);
+--hit:light-dark(#0e1012,#ffffff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+.lead{font-size:17px;color:var(--mute);margin-top:14px}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:18px;margin-top:20px;font-size:15px}
+nav a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+/* matrix */
+.mx{margin-top:24px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;font-size:13px}
+th,td{border:1px solid var(--line);padding:4px 6px;text-align:center;vertical-align:middle}
+th{font-weight:600;background:var(--hd)}
+th.dv{background:var(--dv)}th.op{background:var(--op)}th.ex{background:var(--ex)}
+th.v{writing-mode:vertical-rl;transform:rotate(180deg);height:132px;white-space:nowrap;font-weight:500;padding:6px 2px}
+td.sc{text-align:left;min-width:240px;max-width:320px}
+td.m{width:26px;padding:0}
+td.m.o::after{content:"O";font-weight:600}
+td.dvc.o{background:var(--dv)}td.opc.o{background:var(--op)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{outline:0}
+tbody tr.sel td{border-top:2px solid var(--hit);border-bottom:2px solid var(--hit)}
+tbody tr:focus-visible td{outline:2px solid var(--red);outline-offset:-2px}
+th.lit{outline:3px solid var(--hit);outline-offset:-3px}
+td.ng{color:var(--red);font-weight:700}
+tr.cov td{font-weight:700;background:var(--hd)}
+tr.cov td.zero{background:var(--red);color:#fff}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+/* path */
+.path{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;min-height:44px}
+.chip{padding:8px 12px;border-radius:4px;font-size:14px;font-weight:500}
+.chip.dv{background:var(--dv)}.chip.op{background:var(--op)}
+.arrow{color:var(--mute)}
+.exp{margin-top:10px;font-size:15px}
+/* anatomy */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:2px;background:var(--line);border:1px solid var(--line);margin-top:8px}
+.cell{background:var(--bg);padding:18px}
+.cell .sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:8px;border:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin-top:8px}
+.step{border-top:4px solid var(--ink);padding-top:12px}
+.step b{font-family:"Inter Tight",Inter,sans-serif;font-size:20px;display:block;margin-bottom:4px}
+ul{margin:0;padding-left:20px}li{margin-bottom:6px}
+.ref{background:var(--panel)}
+dl{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:8px 18px;margin:0}
+dt{font-weight:600}dd{margin:0}
+@media(max-width:600px){dl{grid-template-columns:1fr}dd{margin-bottom:8px}}
+@media(prefers-reduced-motion:no-preference){td.m,th{transition:background .15s}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>BCT scenario matrix</h1>
+<p class="lead">BCT (Business Continuity Test) checks a whole business flow end to end. Each row is one scenario. The "O" marks show which data conditions it uses and which screens, batches and interfaces it passes through. Click a scenario to see its path.</p>
+<nav class="scroll"><a href="#matrix">Matrix</a><a href="#anatomy">Column groups</a><a href="#flow">How to fill</a><a href="#reference">Reference file</a><a href="#template">Crossdock template</a></nav>
+
+<div class="mx scroll" id="matrix"><table id="tbl"></table></div>
+<p class="note">Example rows from the Crossdock NSP template. A red count in the coverage row means no scenario tests that column yet.</p>
+<div class="path" id="path" aria-live="polite"></div>
+<p class="exp" id="exp"></p>
+</div></header>
+
+<section class="band" id="anatomy"><div class="wrap">
+<h2>Four column groups, read left to right</h2>
+<div class="grid">
+<div class="cell"><h3><span class="sw" style="background:var(--hd)"></span>Scenario</h3><p>No, Scenario, PIC, Test Data, and the Expected Result: <b>OK</b> when the flow should go through, <b>NG</b> when the system should stop it with a message. Detail Result says what the tester should see.</p></div>
+<div class="cell"><h3><span class="sw" style="background:var(--dv)"></span>Data Variation</h3><p>The data conditions under test, grouped. In the reference file: Order Date, Receiving Date, Supplier, Case No, Cancel Status, Case Label, File Upload. Each group splits into values such as "more than 180 days" and "less than 180 days".</p></div>
+<div class="cell"><h3><span class="sw" style="background:var(--op)"></span>Operation Variation</h3><p>The functions the scenario passes through: screens, reports, batches, uploads. One scenario usually crosses several, for example inquiry, download TXT and Kanban report.</p></div>
+<div class="cell"><h3><span class="sw" style="background:var(--ex)"></span>Execution</h3><p>Filled while testing: Execution Status (Done), Actual Result ("Match expectation") and Detail Actual Result. The template adds Test Date, Evidence and Remark / Defect No.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="flow"><div class="wrap">
+<h2>Design first, run second, read the gaps last</h2>
+<div class="steps">
+<div class="step"><b>Design</b>Write scenarios as business actions. Set Expected Result. Mark the data and the functions with "O". Point each row to a data set in Data Test.</div>
+<div class="step"><b>Prepare data</b>Fill sheet Data Test, one block per set (the reference uses PART_NO and PCC_CD per PCC group A to E).</div>
+<div class="step"><b>Execute</b>Run the flow. Set Execution Status, Actual Result and its detail, Test Date and Evidence (screenshot or file name).</div>
+<div class="step"><b>Review</b>Read the coverage row. A 0 under a column means a data condition or function that no scenario touches. Add a scenario or record why it is out of scope.</div>
+</div>
+</div></section>
+
+<section class="band ref" id="reference"><div class="wrap">
+<h2>What the reference file holds</h2>
+<dl>
+<dt>Sheet1</dt><dd>"PCC and Caselabel - Scenario Matrix": 25 scenarios, PIC per row, header in rows 3 to 5, data from row 6, pane frozen at the Operation Variation. Every scenario ended Done and "Match expectation".</dd>
+<dt>Data Test</dt><dd>Test parts grouped by PCC code (A to E), one block of PART_NO and PCC_CD per group; group A also has SUPPLIER_CD.</dd>
+<dt>Sheet2 (hidden)</dt><dd>A scenario list from another module (forecast interface and upload). Not linked to Sheet1.</dd>
+<dt>Pattern</dt><dd>One scenario covers one or two data values and two to four functions. NG scenarios test validations, for example a date range over 180 days.</dd>
+</dl>
+</div></section>
+
+<section class="band" id="template"><div class="wrap">
+<h2>The Crossdock template keeps the same layout</h2>
+<ul>
+<li><b>BCT_Scenario_Template.xlsx</b>: 11 example scenarios, Data Test sets A to D with DUMMY parts.</li>
+<li><b>BCT_Scenario_Template_Blank.xlsx</b>: same columns, 60 empty rows.</li>
+<li>Data Variation: Part Status, Max Shipping Box, Destination, Send to AP POLE, Upload File. Operation Variation: XD01 to XD15.</li>
+<li>Drop-down lists for "O", OK / NG, Execution Status and Actual Result. Total, Done, Match and Not match counted at the top.</li>
+<li>Added to the reference layout: Test Data, Test Date, Evidence, Remark / Defect No and the coverage row.</li>
+<li>Columns and examples are set in <code>deliverables/bct/build_bct_template.py</code>.</li>
+</ul>
+</div></section>
+
+<script>
+{
+const DV=[['Part Status',['Candidate','Active','Inactive']],['Max Shipping Box',['Lower','Higher','Same']],['Destination',['Added','Removed','Moved']],['Send to AP POLE',['First send','Next send']],['Upload File',['Valid','Invalid']]];
+const OP=['XD01','XD02','XD03','XD04','XD05','XD06','XD07','XD08','XD09','XD10','XD11','XD13','XD15'];
+const OPN={XD01:'Part Master Screen',XD02:'Part Master Upload',XD03:'Destination Mapping Upload',XD04:'Actual Demand Synch',XD05:'DAD Volume Calculation',XD06:'IF to GTOPAS',XD07:'RPA to AP POLE',XD08:'Order Control Info',XD09:'Mapping Order and PO',XD10:'ASN Creation',XD11:'Change Order Number',XD13:'Destination Master Synch',XD15:'ASN Inquiry'};
+const S=[
+['Upload new part as Candidate, then search it in Part Master screen','OK','Part shown with status Candidate. No staging row is written.',['Candidate','Valid'],['XD02','XD01']],
+['Upload Part Master file with wrong format','NG','Batch stops and shows the error message. No data is changed.',['Invalid'],['XD02']],
+['Activate part and send it to AP POLE and GTOPAS for the first time','OK','AP POLE Kanban ADD and Export ADD. GTOPAS ADD per destination.',['Active','First send'],['XD01','XD06','XD07']],
+['Lower Max Shipping Box of an Active part, then Sync','OK','File EXPORT_PRE is uploaded before KANBAN (OPERATION_TYPE 1).',['Active','Lower','Next send'],['XD01','XD07']],
+['Raise Max Shipping Box of an Active part, then Sync','OK','File KANBAN is uploaded before EXPORT_POST (OPERATION_TYPE 2).',['Active','Higher','Next send'],['XD01','XD07']],
+['Add a destination by mapping upload, Max unchanged, then Sync','OK','Kanban header EDIT (OPERATION_TYPE 5) is not uploaded. EXPORT_POST only. GTOPAS ADD.',['Active','Same','Added','Next send','Valid'],['XD03','XD01','XD06','XD07']],
+['Remove a destination (allocation 0), then Sync','OK','Export row DELETE in EXPORT_POST. GTOPAS DELETE for that destination.',['Active','Same','Removed','Next send'],['XD01','XD06','XD07']],
+['Move allocation between two destinations, Max unchanged','OK','Both Export rows EDIT, the lowered one first. No GTOPAS row.',['Active','Same','Moved','Next send'],['XD01','XD07']],
+['Change part from Active to Inactive, then Sync','OK','All destinations sent as DELETE (0). Kanban stays in AP POLE.',['Inactive','Removed','Next send'],['XD01','XD06','XD07']],
+['Calculate DAD after Actual Demand synch','OK','DAD volume per part and destination is calculated. Last Calc is updated.',['Active'],['XD04','XD05','XD01']],
+['Create ASN Crossdock from Order Control data, then check it in Inquiry','OK','ASN is created and shown in ASN Crossdock Inquiry.',['Active'],['XD08','XD09','XD10','XD15']]];
+const vals=DV.flatMap(([g,v])=>v);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tbl=document.getElementById('tbl');
+let h='<thead><tr><th rowspan="3">No</th><th rowspan="3">Scenario</th><th rowspan="3">Expected</th>'
++`<th class="dv" colspan="${vals.length}">Data Variation</th><th class="op" colspan="${OP.length}" rowspan="2">Operation Variation</th><th class="ex" rowspan="3">Execution Status</th><th class="ex" rowspan="3">Actual Result</th></tr><tr>`
++DV.map(([g,v])=>`<th class="dv" colspan="${v.length}">${esc(g)}</th>`).join('')+'</tr><tr>'
++vals.map((v,i)=>`<th class="dv v" data-c="d${i}">${esc(v)}</th>`).join('')
++OP.map((o,i)=>`<th class="op v" data-c="o${i}">${o} ${esc(OPN[o])}</th>`).join('')+'</tr></thead><tbody>';
+h+=S.map((s,r)=>`<tr tabindex="0" data-r="${r}"><td>${r+1}</td><td class="sc">${esc(s[0])}</td><td class="${s[1]==='NG'?'ng':''}">${s[1]}</td>`
++vals.map((v,i)=>`<td class="m dvc${s[3].includes(v)?' o':''}" data-c="d${i}"></td>`).join('')
++OP.map((o,i)=>`<td class="m opc${s[4].includes(o)?' o':''}" data-c="o${i}"></td>`).join('')
++'<td>Not Yet</td><td></td></tr>').join('');
+const cnt=c=>S.filter(s=>(c[0]==='d'?s[3].includes(vals[+c.slice(1)]):s[4].includes(OP[+c.slice(1)]))).length;
+h+='<tr class="cov"><td></td><td class="sc">Coverage</td><td></td>'
++vals.map((v,i)=>{const n=cnt('d'+i);return `<td class="${n?'':'zero'}">${n}</td>`}).join('')
++OP.map((o,i)=>{const n=cnt('o'+i);return `<td class="${n?'':'zero'}">${n}</td>`}).join('')+'<td></td><td></td></tr></tbody>';
+tbl.innerHTML=h;
+const path=document.getElementById('path'),exp=document.getElementById('exp');
+function pick(r){
+  tbl.querySelectorAll('tr.sel').forEach(e=>e.classList.remove('sel'));
+  tbl.querySelectorAll('th.lit').forEach(e=>e.classList.remove('lit'));
+  const tr=tbl.querySelector(`tr[data-r="${r}"]`);tr.classList.add('sel');
+  tr.querySelectorAll('td.o').forEach(td=>tbl.querySelector(`th[data-c="${td.dataset.c}"]`).classList.add('lit'));
+  const s=S[r];
+  path.innerHTML=s[3].map(v=>`<span class="chip dv">${esc(v)}</span>`).join('')+'<span class="arrow">then</span>'
+    +s[4].map(o=>`<span class="chip op">${o} ${esc(OPN[o])}</span>`).join('<span class="arrow">→</span>');
+  exp.textContent=`Expected ${s[1]}: ${s[2]}`;
+}
+tbl.addEventListener('click',e=>{const tr=e.target.closest('tr[data-r]');if(tr)pick(+tr.dataset.r)});
+tbl.addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-r]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+tr.dataset.r)}});
+pick(5);
+}
+</script>
+</body>
+</html>
