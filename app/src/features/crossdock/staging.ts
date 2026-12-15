@@ -175,9 +175,13 @@ export interface TakeResult {
 /**
  * The rows of a run (XD07 Data_Map A 1-4, XD06 Data_Map A 1-2), SYNC_STATUS 0 -> 1 (Uploading) and SYNC_DT = time of the
  * click / job (ID of the run), CHANGED_BY = user of [Sync] / job user:
- * - SYNC ([Sync]): Kanban SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current, OPERATION_TYPE 1, 2, 3, 5; Export rows of those headers
- *   (SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current); GTOPAS SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current.
- * - SCHEDULE (end-of-month job): the same on PERIOD Next with Kanban OPERATION_TYPE 4; GTOPAS rows of those parts.
+ * - SYNC ([Sync]): Kanban SYNC_STATUS 0, SYNC_DT NULL with PERIOD Current and OPERATION_TYPE 1-5, or PERIOD Next and
+ *   OPERATION_TYPE 4 (new part: AP POLE keeps one row per PERIOD + PART_NO, so a new part of the Next period can go now;
+ *   decision 15-Dec, the DR takes OP 4 only in the end-of-month job); Export rows of those headers (same PERIOD + PART_NO);
+ *   GTOPAS SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current. GTOPAS has no PERIOD (one row per destination), so its Next-period
+ *   rows wait for the end-of-month job.
+ * - SCHEDULE (end-of-month job): Kanban PERIOD Next with OPERATION_TYPE 4 not sent yet, their Export rows, and every waiting
+ *   GTOPAS row of PERIOD Next.
  * - RESEND ([Re-send last Sync]): the rows with status 3 of the last run go back to 1 with the SYNC_DT of that run, so the robots
  *   read them again (XD07 Func_Flow BS227, XD06 BS224-BS225 'D/S re-sends the rows with status 3').
  */
@@ -190,13 +194,14 @@ export function takeRun(stg: StgRow[], type: RunType, curPer: string, nextPer: s
     for (const r of taken) Object.assign(r, { st: 1, chb: by, chd: at });
     return { stg: next, sdt, taken };
   }
-  const per = type === 'SYNC' ? curPer : nextPer;
-  const ops: OperationType[] = type === 'SYNC' ? [1, 2, 3, 5] : [4];
-  const waiting = (r: StgRow) => r.st === 0 && r.sdt === null && r.per === per;
-  const heads = next.filter((r) => r.tbl === 'KANBAN' && waiting(r) && r.op != null && ops.includes(r.op));
-  const hk = new Set(heads.map((r) => r.p));
-  const det = next.filter((r) => r.tbl === 'EXPORT' && waiting(r) && hk.has(r.p));
-  const gt = next.filter((r) => r.tbl === 'GTOPAS' && waiting(r) && (type === 'SYNC' || hk.has(r.p)));
+  const waiting = (r: StgRow) => r.st === 0 && r.sdt === null;
+  const isHead = (r: StgRow) => r.op != null && (type === 'SYNC'
+    ? (r.per === curPer && r.op >= 1 && r.op <= 5) || (r.per === nextPer && r.op === 4)
+    : r.per === nextPer && r.op === 4);
+  const heads = next.filter((r) => r.tbl === 'KANBAN' && waiting(r) && isHead(r));
+  const hk = new Set(heads.map((r) => `${r.per}|${r.p}`));
+  const det = next.filter((r) => r.tbl === 'EXPORT' && waiting(r) && hk.has(`${r.per}|${r.p}`));
+  const gt = next.filter((r) => r.tbl === 'GTOPAS' && waiting(r) && r.per === (type === 'SYNC' ? curPer : nextPer));
   const taken = [...heads, ...det, ...gt];
   for (const r of taken) Object.assign(r, { st: 1, sdt: at, chb: by, chd: at });
   return { stg: next, sdt: taken.length ? at : null, taken };

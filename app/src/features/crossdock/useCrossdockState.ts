@@ -342,7 +342,7 @@ export function useCrossdockState() {
     const by = type === 'SCHEDULE' ? EOM_JOB_USER : EDITOR;
     const t = takeRun(stg, type, CUR_PER, nextPeriod(CUR_PER), by, at);
     if (!t.sdt) {
-      if (type === 'SCHEDULE') info(`No waiting row of period ${nextPeriod(CUR_PER)} with OPERATION_TYPE 4.`);
+      if (type === 'SCHEDULE') info(`No waiting row of period ${nextPeriod(CUR_PER)} (new part OPERATION_TYPE 4 or GTOPAS).`);
       return;
     }
     const sdt = t.sdt;
@@ -377,9 +377,9 @@ export function useCrossdockState() {
   const syncParts = useCallback(() => startRun('SYNC'), [startRun]);
   /** [Re-send last Sync]: RUN_TYPE RESEND on the rows with status 3 of the last run. */
   const resendLast = useCallback(() => startRun('RESEND'), [startRun]);
-  /** End-of-month job (time TBD), simulated by a button: RUN_TYPE SCHEDULE on the Next-period rows with OPERATION_TYPE 4. */
+  /** End-of-month job (time TBD), simulated by a button: RUN_TYPE SCHEDULE on the Next-period rows: OPERATION_TYPE 4 not sent by [Sync] and GTOPAS. */
   const runEomJob = useCallback(() => startRun('SCHEDULE'), [startRun]);
-  /** Rows the buttons would take: [Sync] (Current, OP 1, 2, 3, 5 + GTOPAS Current), [Re-send] (status 3), job (Next, OP 4). */
+  /** Rows the buttons would take: [Sync] (Current OP 1-5, Next OP 4, GTOPAS Current), [Re-send] (status 3), job (Next OP 4, GTOPAS Next). */
   const syncCounts = useMemo(() => ({
     sync: takeRun(stg, 'SYNC', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
     resend: takeRun(stg, 'RESEND', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
