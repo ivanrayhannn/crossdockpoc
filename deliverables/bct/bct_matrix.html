@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BCT scenario matrix</title>
-<meta name="claude:search" content="An explainer of a BCT (business continuity test) scenario matrix for a crossdock order system. Each row is one end-to-end business scenario, marked against data variations and the screens, batches and interfaces it passes through. Click a scenario to light up its path; a coverage strip shows which variations no scenario tests yet. Similar to a test coverage matrix or traceability matrix.">
+<meta name="claude:search" content="An explainer of a BCT (business continuity test) scenario matrix for a crossdock order system. Each row is one end-to-end business scenario, Normal or Abnormal, marked against data variations and the screens, batches and interfaces it passes through. Click a scenario to light up its path; a coverage strip shows which variations no scenario tests yet. Similar to a test coverage matrix or traceability matrix.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -43,6 +43,9 @@ tbody tr:hover td{outline:0}
 tbody tr.sel td{border-top:2px solid var(--hit);border-bottom:2px solid var(--hit)}
 tbody tr:focus-visible td{outline:2px solid var(--red);outline-offset:-2px}
 th.lit{outline:3px solid var(--hit);outline-offset:-3px}
+td.ty{font-size:12px}td.ab{color:var(--red);font-weight:600}
+.flt{display:flex;gap:8px;margin-top:22px;flex-wrap:wrap}.flt button{min-height:44px;padding:0 16px;font:inherit;font-weight:600;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}.flt button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.flt button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.mx{margin-top:12px}
 td.ng{color:var(--red);font-weight:700}
 tr.cov td{font-weight:700;background:var(--hd)}
 tr.cov td.zero{background:var(--red);color:#fff}
@@ -71,11 +74,12 @@ dt{font-weight:600}dd{margin:0}
 <body>
 <header class="band top"><div class="wrap">
 <h1>BCT scenario matrix</h1>
-<p class="lead">BCT (Business Continuity Test) checks a whole business flow end to end. Each row is one scenario. The "O" marks show which data conditions it uses and which screens, batches and interfaces it passes through. Click a scenario to see its path.</p>
-<nav class="scroll"><a href="#matrix">Matrix</a><a href="#anatomy">Column groups</a><a href="#flow">How to fill</a><a href="#reference">Reference file</a><a href="#template">Crossdock template</a></nav>
+<p class="lead">BCT (Business Continuity Test) checks a whole business flow end to end. Each row is one scenario. The "O" marks show which data conditions it uses and which screens, batches and interfaces it passes through. Normal scenarios follow the expected business flow; Abnormal ones test errors, failed interfaces and unusual timing. Click a scenario to see its path.</p>
+<nav class="scroll"><a href="#matrix">Matrix</a><a href="#anatomy">Column groups</a><a href="#abnormal">Abnormal</a><a href="#flow">How to fill</a><a href="#reference">Reference file</a><a href="#template">Crossdock template</a></nav>
 
+<div class="flt" role="group" aria-label="Filter scenarios"><button type="button" data-f="" aria-pressed="true">All</button><button type="button" data-f="Normal" aria-pressed="false">Normal</button><button type="button" data-f="Abnormal" aria-pressed="false">Abnormal</button></div>
 <div class="mx scroll" id="matrix"><table id="tbl"></table></div>
-<p class="note">Example rows from the Crossdock NSP template. A red count in the coverage row means no scenario tests that column yet.</p>
+<p class="note">The 22 scenarios of the Crossdock NSP template (10 Normal, 12 Abnormal). A red count in the coverage row means no scenario tests that column yet.</p>
 <div class="path" id="path" aria-live="polite"></div>
 <p class="exp" id="exp"></p>
 </div></header>
@@ -83,10 +87,20 @@ dt{font-weight:600}dd{margin:0}
 <section class="band" id="anatomy"><div class="wrap">
 <h2>Four column groups, read left to right</h2>
 <div class="grid">
-<div class="cell"><h3><span class="sw" style="background:var(--hd)"></span>Scenario</h3><p>No, Scenario, PIC, Test Data, and the Expected Result: <b>OK</b> when the flow should go through, <b>NG</b> when the system should stop it with a message. Detail Result says what the tester should see.</p></div>
+<div class="cell"><h3><span class="sw" style="background:var(--hd)"></span>Scenario</h3><p>No, Scenario, Type (Normal / Abnormal), PIC, Test Data, and the Expected Result: <b>OK</b> when the flow should go through, <b>NG</b> when the system should stop it with a message. Detail Result says what the tester should see.</p></div>
 <div class="cell"><h3><span class="sw" style="background:var(--dv)"></span>Data Variation</h3><p>The data conditions under test, grouped. In the reference file: Order Date, Receiving Date, Supplier, Case No, Cancel Status, Case Label, File Upload. Each group splits into values such as "more than 180 days" and "less than 180 days".</p></div>
 <div class="cell"><h3><span class="sw" style="background:var(--op)"></span>Operation Variation</h3><p>The functions the scenario passes through: screens, reports, batches, uploads. One scenario usually crosses several, for example inquiry, download TXT and Kanban report.</p></div>
 <div class="cell"><h3><span class="sw" style="background:var(--ex)"></span>Execution</h3><p>Filled while testing: Execution Status (Done), Actual Result ("Match expectation") and Detail Actual Result. The template adds Test Date, Evidence and Remark / Defect No.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="abnormal"><div class="wrap">
+<h2>Abnormal scenarios break the flow on purpose</h2>
+<p>An Abnormal row expects NG when the system must stop the action, and OK when it must absorb the unusual case without a wrong upload.</p>
+<div class="grid">
+<div class="cell"><h3>Invalid input, expect NG</h3><p>Wrong template, text in a number field, a part or destination that is not registered. The upload is rejected with a message and nothing is saved.</p></div>
+<div class="cell"><h3>Interface failure, expect NG</h3><p>GTOPAS fails: XD07 does not start and the e-mail says FAILED. AP POLE rejects a file: the e-mail names the file and row. Bot not started: e-mail, then [Re-send last Sync].</p></div>
+<div class="cell"><h3>Unusual timing, expect OK</h3><p>Edit twice before Sync sends only the last value. Changing back to the sent value, or adding then removing a destination, leaves nothing to send. An edit after Sync waits for the next Sync.</p></div>
 </div>
 </div></section>
 
@@ -113,46 +127,35 @@ dt{font-weight:600}dd{margin:0}
 <section class="band" id="template"><div class="wrap">
 <h2>The Crossdock template keeps the same layout</h2>
 <ul>
-<li><b>BCT_Scenario_Template.xlsx</b>: 11 example scenarios, Data Test sets A to D with DUMMY parts.</li>
+<li><b>BCT_Scenario_Template.xlsx</b>: 10 Normal and 12 Abnormal scenarios, Data Test sets A to E with DUMMY parts and invalid files.</li>
 <li><b>BCT_Scenario_Template_Blank.xlsx</b>: same columns, 60 empty rows.</li>
-<li>Data Variation: Part Status, Max Shipping Box, Destination, Send to AP POLE, Upload File. Operation Variation: XD01 to XD15.</li>
+<li>Data Variation: Part Status, Max Shipping Box, Destination, Send to AP POLE, Upload File, Interface Result, Change Timing. Operation Variation: XD01 to XD15.</li><li>Column Type (Normal / Abnormal), counted at the top.</li>
 <li>Drop-down lists for "O", OK / NG, Execution Status and Actual Result. Total, Done, Match and Not match counted at the top.</li>
 <li>Added to the reference layout: Test Data, Test Date, Evidence, Remark / Defect No and the coverage row.</li>
-<li>Columns and examples are set in <code>deliverables/bct/build_bct_template.py</code>.</li>
+<li>Built by the skill <code>bct-generator</code> from <code>deliverables/bct/crossdock_bct_spec.json</code>.</li>
 </ul>
 </div></section>
 
 <script>
 {
-const DV=[['Part Status',['Candidate','Active','Inactive']],['Max Shipping Box',['Lower','Higher','Same']],['Destination',['Added','Removed','Moved']],['Send to AP POLE',['First send','Next send']],['Upload File',['Valid','Invalid']]];
-const OP=['XD01','XD02','XD03','XD04','XD05','XD06','XD07','XD08','XD09','XD10','XD11','XD13','XD15'];
-const OPN={XD01:'Part Master Screen',XD02:'Part Master Upload',XD03:'Destination Mapping Upload',XD04:'Actual Demand Synch',XD05:'DAD Volume Calculation',XD06:'IF to GTOPAS',XD07:'RPA to AP POLE',XD08:'Order Control Info',XD09:'Mapping Order and PO',XD10:'ASN Creation',XD11:'Change Order Number',XD13:'Destination Master Synch',XD15:'ASN Inquiry'};
-const S=[
-['Upload new part as Candidate, then search it in Part Master screen','OK','Part shown with status Candidate. No staging row is written.',['Candidate','Valid'],['XD02','XD01']],
-['Upload Part Master file with wrong format','NG','Batch stops and shows the error message. No data is changed.',['Invalid'],['XD02']],
-['Activate part and send it to AP POLE and GTOPAS for the first time','OK','AP POLE Kanban ADD and Export ADD. GTOPAS ADD per destination.',['Active','First send'],['XD01','XD06','XD07']],
-['Lower Max Shipping Box of an Active part, then Sync','OK','File EXPORT_PRE is uploaded before KANBAN (OPERATION_TYPE 1).',['Active','Lower','Next send'],['XD01','XD07']],
-['Raise Max Shipping Box of an Active part, then Sync','OK','File KANBAN is uploaded before EXPORT_POST (OPERATION_TYPE 2).',['Active','Higher','Next send'],['XD01','XD07']],
-['Add a destination by mapping upload, Max unchanged, then Sync','OK','Kanban header EDIT (OPERATION_TYPE 5) is not uploaded. EXPORT_POST only. GTOPAS ADD.',['Active','Same','Added','Next send','Valid'],['XD03','XD01','XD06','XD07']],
-['Remove a destination (allocation 0), then Sync','OK','Export row DELETE in EXPORT_POST. GTOPAS DELETE for that destination.',['Active','Same','Removed','Next send'],['XD01','XD06','XD07']],
-['Move allocation between two destinations, Max unchanged','OK','Both Export rows EDIT, the lowered one first. No GTOPAS row.',['Active','Same','Moved','Next send'],['XD01','XD07']],
-['Change part from Active to Inactive, then Sync','OK','All destinations sent as DELETE (0). Kanban stays in AP POLE.',['Inactive','Removed','Next send'],['XD01','XD06','XD07']],
-['Calculate DAD after Actual Demand synch','OK','DAD volume per part and destination is calculated. Last Calc is updated.',['Active'],['XD04','XD05','XD01']],
-['Create ASN Crossdock from Order Control data, then check it in Inquiry','OK','ASN is created and shown in ASN Crossdock Inquiry.',['Active'],['XD08','XD09','XD10','XD15']]];
+const DV=[["Part Status", ["Candidate", "Active", "Inactive"]], ["Max Shipping Box", ["Lower", "Higher", "Same"]], ["Destination", ["Added", "Removed", "Moved"]], ["Send to AP POLE", ["First send", "Next send"]], ["Upload File", ["Valid", "Invalid"]], ["Interface Result", ["Success", "GTOPAS failed", "AP POLE failed", "Bot not started"]], ["Change Timing", ["Edit twice before Sync", "Back to sent value", "Edit after Sync"]]];
+const OP=["XD01", "XD02", "XD03", "XD04", "XD05", "XD06", "XD07", "XD08", "XD09", "XD10", "XD11", "XD13", "XD15"];
+const OPN={"XD01": "Part Master", "XD02": "Part Master Upload", "XD03": "Part and Destination Mapping Upload", "XD04": "Actual Demand Summary Synch to NSP", "XD05": "DAD Volume Calculation", "XD06": "IF Master to GTOPAS", "XD07": "RPA Master to AP POLE", "XD08": "Order Control Information to NSP", "XD09": "Mapping Customer Order and PO", "XD10": "ASN Creation", "XD11": "Change Order Number", "XD13": "Destination Master Synch into NSP", "XD15": "ASN Inquiry (Buffer)"};
+const S=[["Upload new part as Candidate, then search it in Part Master screen", "Normal", "OK", "Part shown with status Candidate. No staging row is written.", ["Candidate", "Valid"], ["XD02", "XD01"]], ["Activate part and send it to AP POLE and GTOPAS for the first time", "Normal", "OK", "GTOPAS ADD per destination first (XD06), then AP POLE Kanban ADD and Export ADD (XD07). E-mail SUCCESS.", ["Active", "First send", "Success"], ["XD01", "XD06", "XD07"]], ["Lower Max Shipping Box of an Active part, then Sync", "Normal", "OK", "File EXPORT_PRE is uploaded before KANBAN (OPERATION_TYPE 1).", ["Active", "Lower", "Next send", "Success"], ["XD01", "XD07"]], ["Raise Max Shipping Box of an Active part, then Sync", "Normal", "OK", "File KANBAN is uploaded before EXPORT_POST (OPERATION_TYPE 2).", ["Active", "Higher", "Next send", "Success"], ["XD01", "XD07"]], ["Add a destination by mapping upload, Max unchanged, then Sync", "Normal", "OK", "Kanban header EDIT (OPERATION_TYPE 5) is not uploaded. EXPORT_POST only. GTOPAS ADD.", ["Active", "Same", "Added", "Next send", "Valid", "Success"], ["XD03", "XD01", "XD06", "XD07"]], ["Remove a destination (allocation 0), then Sync", "Normal", "OK", "Export row DELETE in EXPORT_POST. GTOPAS DELETE for that destination.", ["Active", "Same", "Removed", "Next send", "Success"], ["XD01", "XD06", "XD07"]], ["Move allocation between two destinations, Max unchanged", "Normal", "OK", "Both Export rows EDIT, the lowered one first. No GTOPAS row.", ["Active", "Same", "Moved", "Next send", "Success"], ["XD01", "XD07"]], ["Change part from Active to Inactive, then Sync", "Normal", "OK", "All destinations sent as DELETE (0). Kanban stays in AP POLE. GTOPAS DELETE.", ["Inactive", "Removed", "Next send", "Success"], ["XD01", "XD06", "XD07"]], ["Calculate DAD after Actual Demand synch", "Normal", "OK", "DAD volume per part and destination is calculated. Last Calc is updated.", ["Active"], ["XD04", "XD05", "XD01"]], ["Create ASN Crossdock from Order Control data, then check it in Inquiry", "Normal", "OK", "ASN is created and shown in ASN Crossdock Inquiry.", ["Active"], ["XD08", "XD09", "XD10", "XD15"]], ["Upload Part Master file with wrong format", "Abnormal", "NG", "Batch stops and shows the error message. No data is changed.", ["Invalid"], ["XD02"]], ["Upload Part Master file with a non numeric Max Shipping Box", "Abnormal", "NG", "Row is rejected with the validation message. Other parts of the file are not saved.", ["Invalid"], ["XD02"]], ["Upload mapping with a destination not in Destination Master", "Abnormal", "NG", "Upload is rejected with the error message. No staging row is written.", ["Invalid"], ["XD13", "XD03"]], ["Upload mapping for a part not in Part Master", "Abnormal", "NG", "Upload is rejected with the error message. No staging row is written.", ["Invalid"], ["XD03"]], ["GTOPAS fails while adding a destination, then Re-send last Sync", "Abnormal", "NG", "XD07 does not start. E-mail FAILED lists the failed GTOPAS row. After [Re-send last Sync], rows already in GTOPAS count as OK and AP POLE is uploaded.", ["Active", "Added", "Next send", "GTOPAS failed"], ["XD01", "XD06", "XD07"]], ["AP POLE rejects the uploaded file, then Re-send last Sync", "Abnormal", "NG", "E-mail FAILED with the file and row of the error. [Re-send last Sync] uploads the same run (MAX SYNC_DT) again.", ["Active", "Lower", "Next send", "AP POLE failed"], ["XD01", "XD07"]], ["RPA bot is not started after Sync", "Abnormal", "NG", "E-mail says the bot did not start. Staging rows stay sent (SYNC_STATUS 1); D/S clicks [Re-send last Sync].", ["Active", "Next send", "Bot not started"], ["XD01", "XD07"]], ["Edit Max Shipping Box twice before Sync (5 -> 4 -> 6)", "Abnormal", "OK", "One unsent row per key with the last value 6. Only that value is uploaded.", ["Active", "Next send", "Edit twice before Sync"], ["XD01", "XD07"]], ["Change a value and change it back to the sent value before Sync", "Abnormal", "OK", "The unsent row is deleted. Nothing to send for this part.", ["Active", "Same", "Back to sent value"], ["XD01"]], ["Add a destination and remove it again before Sync", "Abnormal", "OK", "Export row and the ADD header are deleted. No file and no GTOPAS row for this part.", ["Active", "Added", "Removed", "Back to sent value"], ["XD03", "XD01"]], ["Edit the part again after Sync, then Re-send last Sync", "Abnormal", "OK", "The edited row leaves the last run and waits for the next [Sync]. Re-send uploads only the rows still in that run.", ["Active", "Next send", "Edit after Sync"], ["XD01", "XD07"]], ["Change a Candidate part, then Sync", "Abnormal", "OK", "Candidate is never sent. No staging row and no file for this part.", ["Candidate"], ["XD01"]]];
 const vals=DV.flatMap(([g,v])=>v);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tbl=document.getElementById('tbl');
-let h='<thead><tr><th rowspan="3">No</th><th rowspan="3">Scenario</th><th rowspan="3">Expected</th>'
+let h='<thead><tr><th rowspan="3">No</th><th rowspan="3">Scenario</th><th rowspan="3">Type</th><th rowspan="3">Expected</th>'
 +`<th class="dv" colspan="${vals.length}">Data Variation</th><th class="op" colspan="${OP.length}" rowspan="2">Operation Variation</th><th class="ex" rowspan="3">Execution Status</th><th class="ex" rowspan="3">Actual Result</th></tr><tr>`
 +DV.map(([g,v])=>`<th class="dv" colspan="${v.length}">${esc(g)}</th>`).join('')+'</tr><tr>'
 +vals.map((v,i)=>`<th class="dv v" data-c="d${i}">${esc(v)}</th>`).join('')
 +OP.map((o,i)=>`<th class="op v" data-c="o${i}">${o} ${esc(OPN[o])}</th>`).join('')+'</tr></thead><tbody>';
-h+=S.map((s,r)=>`<tr tabindex="0" data-r="${r}"><td>${r+1}</td><td class="sc">${esc(s[0])}</td><td class="${s[1]==='NG'?'ng':''}">${s[1]}</td>`
-+vals.map((v,i)=>`<td class="m dvc${s[3].includes(v)?' o':''}" data-c="d${i}"></td>`).join('')
-+OP.map((o,i)=>`<td class="m opc${s[4].includes(o)?' o':''}" data-c="o${i}"></td>`).join('')
+h+=S.map((s,r)=>`<tr tabindex="0" data-r="${r}"><td>${r+1}</td><td class="sc">${esc(s[0])}</td><td class="ty ${s[1]==='Abnormal'?'ab':''}">${s[1]}</td><td class="${s[2]==='NG'?'ng':''}">${s[2]}</td>`
++vals.map((v,i)=>`<td class="m dvc${s[4].includes(v)?' o':''}" data-c="d${i}"></td>`).join('')
++OP.map((o,i)=>`<td class="m opc${s[5].includes(o)?' o':''}" data-c="o${i}"></td>`).join('')
 +'<td>Not Yet</td><td></td></tr>').join('');
-const cnt=c=>S.filter(s=>(c[0]==='d'?s[3].includes(vals[+c.slice(1)]):s[4].includes(OP[+c.slice(1)]))).length;
-h+='<tr class="cov"><td></td><td class="sc">Coverage</td><td></td>'
+const cnt=c=>S.filter(s=>(c[0]==='d'?s[4].includes(vals[+c.slice(1)]):s[5].includes(OP[+c.slice(1)]))).length;
+h+='<tr class="cov"><td></td><td class="sc">Coverage</td><td></td><td></td>'
 +vals.map((v,i)=>{const n=cnt('d'+i);return `<td class="${n?'':'zero'}">${n}</td>`}).join('')
 +OP.map((o,i)=>{const n=cnt('o'+i);return `<td class="${n?'':'zero'}">${n}</td>`}).join('')+'<td></td><td></td></tr></tbody>';
 tbl.innerHTML=h;
@@ -163,13 +166,14 @@ function pick(r){
   const tr=tbl.querySelector(`tr[data-r="${r}"]`);tr.classList.add('sel');
   tr.querySelectorAll('td.o').forEach(td=>tbl.querySelector(`th[data-c="${td.dataset.c}"]`).classList.add('lit'));
   const s=S[r];
-  path.innerHTML=s[3].map(v=>`<span class="chip dv">${esc(v)}</span>`).join('')+'<span class="arrow">then</span>'
-    +s[4].map(o=>`<span class="chip op">${o} ${esc(OPN[o])}</span>`).join('<span class="arrow">→</span>');
-  exp.textContent=`Expected ${s[1]}: ${s[2]}`;
+  path.innerHTML=s[4].map(v=>`<span class="chip dv">${esc(v)}</span>`).join('')+'<span class="arrow">then</span>'
+    +s[5].map(o=>`<span class="chip op">${o} ${esc(OPN[o])}</span>`).join('<span class="arrow">→</span>');
+  exp.textContent=`${s[1]} scenario, expected ${s[2]}: ${s[3]}`;
 }
+document.querySelector('.flt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('.flt button').forEach(x=>x.setAttribute('aria-pressed',x===b));tbl.querySelectorAll('tr[data-r]').forEach(tr=>{tr.hidden=b.dataset.f&&S[+tr.dataset.r][1]!==b.dataset.f})});
 tbl.addEventListener('click',e=>{const tr=e.target.closest('tr[data-r]');if(tr)pick(+tr.dataset.r)});
 tbl.addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-r]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+tr.dataset.r)}});
-pick(5);
+pick(S.findIndex(s=>s[1]==='Abnormal'&&s[2]==='NG'&&s[5].includes('XD06')));
 }
 </script>
 </body>
