@@ -54,7 +54,8 @@ export function operationTypeOf(prev: Part | undefined, cur: Part): OperationTyp
  * 4    per part, every ORDER_TYPE_GROUP: share of GROUPING_BUYER_CD + GROUPING_PD_CD; the TB_M_PART_CANDIDATE_DEST rows of PERIOD
  *      SystemMonth of the part are deleted and the N+1 rows inserted: PERCENTAGE = share * 100, CASE_DAY = PERCENTAGE *
  *      MAX_CASE_DAY / 100, PCS_DAY = CASE_DAY * PCS_CASE, ORDER_TYPE '**' (no rounding in the DR).
- *      Staging (direct inserts): KANBAN N+1 per part, EXPORT N+1 and GTOPAS (PERIOD SystemMonth) per destination.
+ *      Staging (direct inserts): KANBAN N+1 per part and EXPORT N+1 per destination. No GTOPAS row (decision 15-Dec: GTOPAS
+ *      has no PERIOD, the end-of-month job writes it at the month change from the N vs N+1 destinations, gtopasRollover).
  */
 export function runXd05(parts: Part[], ads: ActualDemandRow[], per: string, batchId: string, at: string, stamp: string, user: string): Xd05Output {
   const log = batchLog('XD05', batchId, stamp);
@@ -143,7 +144,7 @@ export function runXd05(parts: Part[], ads: ActualDemandRow[], per: string, batc
     if (i1 >= 0) nextParts[i1] = row;
     else nextParts.push(row);
 
-    // staging (Data_Map AZ104-AZ126 Kanban, AZ135-AZ149 Export, GTOPAS)
+    // staging (Data_Map AZ104-AZ126 Kanban, AZ135-AZ149 Export; GTOPAS AZ162-AZ179 left out, see gtopasRollover)
     const base = { p: a.p, src: 'BATCH' as const, by: user, dt: at };
     stg.push({
       ...base, tbl: 'KANBAN', per: next, act: existed ? 'edit' : 'ADD', ps: row.st, opId: 'P6', pcs: pc, max: mc, allow: num(a.totalPcsDay),
@@ -155,7 +156,6 @@ export function runXd05(parts: Part[], ads: ActualDemandRow[], per: string, batc
         ...base, tbl: 'EXPORT', per: next, act: 'ADD', nsp: partNoDash(a.p), dest: g?.buyer ?? d.destCode, buyerPd: g?.pd ?? '', ot: '**', cd: Number(d.caseDay),
         runId: batchId, st: 0, sdt: at,
       });
-      stg.push({ ...base, tbl: 'GTOPAS', per, act: 'ADD', nsp: partNoDash(a.p), dest: d.destCode, st: 0, sdt: null });
     }
   }
   log.info('4.a', 'Succesfully Calculation data by destination');

@@ -7,7 +7,7 @@ import { runCalcBatch, type CalcPartResult } from './calcBatch';
 import { addHistRows, editHistRows, histOf as histRowsOf, upsertHist } from './history';
 import { downloadMappingTemplate, downloadMappingXlsx, selectMappingRows } from './mappingExport';
 import { downloadPartsXlsx, downloadPartTemplate, selectParts } from './partList';
-import { addRows, appendRows, exportRows, kanbanRows, runIdOf, runRobots, seedStaging, takeRun, type RunType, type StgRow, type SyncOutcome } from './staging';
+import { addRows, appendRows, exportRows, gtopasRollover, kanbanRows, runIdOf, runRobots, seedStaging, takeRun, type RunType, type StgRow, type SyncOutcome } from './staging';
 import { runMappingUpload, runPartUpload, XD02_FN, XD03_FN } from './uploadBatch';
 
 const DEFAULT_Q: PartQuery = { partNos: [], name: '', per: CUR_PER, partStatus: [] };
@@ -172,7 +172,7 @@ export function useCrossdockState() {
     setHist((h) => upsertHist(h, prev ? editHistRows(prev, next, meta) : addHistRows(next, meta)));
     // Staging of the save: KANBAN ADD / EDIT (Active part); Active -> Inactive: EXPORT DELETE (0) and GTOPAS DELETE per destination.
     const rows = kanbanRows(prev, next, EDITOR, at);
-    if (rows.length) setStg((s) => addRows(s, rows));
+    if (rows.length) setStg((s) => addRows(s, rows, CUR_PER));
     setParts((ps) => (prev ? ps.map((p) => (sameKey(p, next) ? next : p)) : [...ps, next]));
     setModal(null);
     setForm(null);
@@ -304,7 +304,7 @@ export function useCrossdockState() {
     const dests = isEdit ? part.dests.map((d) => (same(d) ? saved : d)) : [...part.dests, saved];
     // One EXPORT change for the row (+ GTOPAS ADD when the destination is new); the part's CHANGED_* stay untouched.
     const rows = exportRows(part, part.dests, dests, EDITOR, at);
-    if (rows.length) setStg((s) => addRows(s, rows));
+    if (rows.length) setStg((s) => addRows(s, rows, CUR_PER));
     setParts((ps) => ps.map((p) => (sameKey(p, key) ? { ...p, dests } : p)));
     setExpand((e) => ({ ...e, [keyOf(key)]: true }));
     setModal(null);
@@ -322,7 +322,7 @@ export function useCrossdockState() {
       const dests = part.dests.filter((d) => !(d.destCode === destCode && d.orderType === orderType));
       if (dests.length === part.dests.length) return;
       const rows = exportRows(part, part.dests, dests, EDITOR, nowStamp());
-      if (rows.length) setStg((s) => addRows(s, rows));
+      if (rows.length) setStg((s) => addRows(s, rows, CUR_PER));
       setParts((ps) => ps.map((p) => (sameKey(p, key) ? { ...p, dests } : p)));
       info(`${key.p}, ${destCode}, ${orderType} and ${key.per} delete successfully.`);
     },
@@ -340,7 +340,9 @@ export function useCrossdockState() {
     const now = new Date();
     const at = logStamp(now);
     const by = type === 'SCHEDULE' ? EOM_JOB_USER : EDITOR;
-    const t = takeRun(stg, type, CUR_PER, nextPeriod(CUR_PER), by, at);
+    // end-of-month job: GTOPAS of the Next period from the Current vs Next destinations, written just before the take
+    const base = type === 'SCHEDULE' ? addRows(stg, gtopasRollover(parts, stg, CUR_PER, nextPeriod(CUR_PER), by, at), nextPeriod(CUR_PER)) : stg;
+    const t = takeRun(base, type, CUR_PER, nextPeriod(CUR_PER), by, at);
     if (!t.sdt) {
       if (type === 'SCHEDULE') info(`No waiting row of period ${nextPeriod(CUR_PER)} (new part OPERATION_TYPE 4 or GTOPAS).`);
       return;
@@ -372,19 +374,19 @@ export function useCrossdockState() {
     const head = (l: (typeof r.logs)[number]): LogLine => ({ type: 'Info', no: '', text: `${l.functionId} ${l.processId} - RUN_TYPE ${type}, SYNC_DT ${sdt}` });
     setUpload({ record, lines: r.logs.flatMap((l) => [head(l), ...l.lines]) });
     setModal('upload');
-  }, [stg, syncOutcome]);
+  }, [stg, parts, syncOutcome]);
   /** [Sync]: RUN_TYPE SYNC. */
   const syncParts = useCallback(() => startRun('SYNC'), [startRun]);
   /** [Re-send last Sync]: RUN_TYPE RESEND on the rows with status 3 of the last run. */
   const resendLast = useCallback(() => startRun('RESEND'), [startRun]);
   /** End-of-month job (time TBD), simulated by a button: RUN_TYPE SCHEDULE on the Next-period rows: OPERATION_TYPE 4 not sent by [Sync] and GTOPAS. */
   const runEomJob = useCallback(() => startRun('SCHEDULE'), [startRun]);
-  /** Rows the buttons would take: [Sync] (Current OP 1-5, Next OP 4, GTOPAS Current), [Re-send] (status 3), job (Next OP 4, GTOPAS Next). */
+  /** Rows the buttons would take: [Sync] (Current OP 1-5, Next OP 4, GTOPAS Current), [Re-send] (status 3), job (Next OP 4, GTOPAS Current then Next from gtopasRollover). */
   const syncCounts = useMemo(() => ({
     sync: takeRun(stg, 'SYNC', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
     resend: takeRun(stg, 'RESEND', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
-    eom: takeRun(stg, 'SCHEDULE', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
-  }), [stg]);
+    eom: takeRun(addRows(stg, gtopasRollover(parts, stg, CUR_PER, nextPeriod(CUR_PER), '', ''), nextPeriod(CUR_PER)), 'SCHEDULE', CUR_PER, nextPeriod(CUR_PER), '', '').taken.length,
+  }), [stg, parts]);
 
   /* ------------------------------------------------------------ Upload (XD02 / XD03 in the browser) */
 
@@ -414,7 +416,7 @@ export function useCrossdockState() {
       if (run.ok) {
         setParts(run.parts);
         if (run.hist.length) setHist((h) => upsertHist(h, run.hist));
-        if (run.stg.length) setStg((s) => addRows(s, run.stg));
+        if (run.stg.length) setStg((s) => addRows(s, run.stg, CUR_PER));
         // Screen Mode 3: the grid shows the records after the data changed (the Part List follows the uploaded PERIOD)
         if (target === 'part') {
           const nq = { ...q, per: run.period ?? q.per };
