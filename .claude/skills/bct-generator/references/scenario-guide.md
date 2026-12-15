@@ -42,6 +42,7 @@ Go through each item for every function in scope and keep the ones that apply.
 ## Wording
 
 - Scenario: a business action, "Remove a destination (allocation 0), then Sync", not "Click button X".
-- Expected detail: what to check, with the target: file / table / screen / e-mail and its value.
+- Expected detail (matrix): the business outcome in one sentence, e.g. "Part is activated and synced to AP POLE
+  and GTOPAS." The technical checks (table, file, message) belong in the script of the scenario.
 - Mark only the data values the scenario really sets, and every function it passes through.
 - Unknown rule: write what is known and end with "(to confirm)". Do not guess codes or messages.

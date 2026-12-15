@@ -1,0 +1,5865 @@
+{
+ "project": "Crossdock NSP",
+ "phase": "ST",
+ "block": "ST",
+ "document": "BCT",
+ "author": "FID) Rayhan",
+ "created": "2026-12-15",
+ "version": "0.1",
+ "file_prefix": "ST_BCT_Script_Crossdock",
+ "scripts": [
+  {
+   "no": "1.1",
+   "preparation": [
+    "Destination master in DB NSP (TB_M_H0125_DESTINATION)",
+    "Part not yet in TB_M_PART_CANDIDATE",
+    "Upload file Part Master, Period 202701"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PART_NO = '52119-0KA10'",
+      "  PERIOD = '202701'"
+     ],
+     "checking": [
+      "- Check the part does not exist"
+     ],
+     "expected": [
+      "- Data not exist"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data file Upload",
+     "procedure": [
+      "- Check data on table",
+      "  XD02_Part_Master_Upload.xlsx",
+      "Condition:",
+      "  PART NO = 52119-0KA10",
+      "  PERIOD = 202701",
+      "  PART STATUS = 0"
+     ],
+     "checking": [
+      "- Check the content of the file"
+     ],
+     "expected": [
+      "- 1 row, Part Status 0 (Candidate)"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Upload] on tab Cross Dock Kanban Part Master",
+      "- Choose file XD02_Part_Master_Upload.xlsx",
+      "- Click [Upload]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the upload"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the upload (XD02)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- 1 \"XD02 is started.\"",
+      "- 7 \"XD02 is ended with success\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PART_NO = '52119-0KA10'",
+      "  PERIOD = '202701'"
+     ],
+     "checking": [
+      "- Check the new row"
+     ],
+     "expected": [
+      "- PART_STATUS = 0 (Candidate)",
+      "- SYNC_STATUS = 0 (No Sync)",
+      "- LAST_SOURCE = UPLOAD"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '52119-0KA10'"
+     ],
+     "checking": [
+      "- Check rows of the part"
+     ],
+     "expected": [
+      "- Data not exist (Candidate is never sent)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202701, Part No 52119-0KA10"
+     ],
+     "checking": [
+      "- Check the part list"
+     ],
+     "expected": [
+      "- Part shown with Part Status Candidate",
+      "- Sync Status No Sync"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "File upload Part Master",
+     "table": "XD02_Part_Master_Upload.xlsx",
+     "columns": [
+      "PART NO",
+      "PERIOD",
+      "MIN MAD",
+      "PCS/CASE",
+      "MAX CASE/DAY",
+      "PART STATUS"
+     ],
+     "rows": [
+      [
+       "52119-0KA10",
+       "202701",
+       100,
+       8,
+       20,
+       "0"
+      ]
+     ]
+    },
+    {
+     "title": "Data in DB NSP, expected after upload",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52119-0KA10",
+       "202701",
+       "COVER FR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "0",
+       "0",
+       "UPLOAD"
+      ]
+     ]
+    }
+   ],
+   "name": "Upload new part as Candidate, then search it in Part Master screen",
+   "type": "Normal"
+  },
+  {
+   "no": "1.2",
+   "preparation": [
+    "Candidate part with destination mapping in DB NSP",
+    "Destination master in DB NSP",
+    "RPA parent flow CDX_SYNC_PARENT ready",
+    "Part not yet in AP POLE and GTOPAS"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '81110-0KA20'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- PART_STATUS = 0 (Candidate)",
+      "- 2 destinations: 9722D10, 9811110"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '81110-0KA20'"
+     ],
+     "checking": [
+      "- Check rows of the part"
+     ],
+     "expected": [
+      "- Data not exist (first send)"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 81110-0KA20",
+      "- Click [Edit]",
+      "- Change Part Status to Active",
+      "- Click [Save]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- \"81110-0KA20 updated successfully.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '81110-0KA20'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: 1 row ADD, OPERATION_TYPE 4",
+      "- Export: 2 rows ADD",
+      "- GTOPAS: 2 rows ADD"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 81110-0KA20",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD06 GTOPAS (CDX_XD06_GTOPAS)",
+     "procedure": [
+      "- RPA parent flow CDX_SYNC_PARENT starts XD06 (scenario 1)",
+      "- Open GTOPAS screen Crossdock Master (WVJA5204)",
+      "  Depot Code 01"
+     ],
+     "checking": [
+      "- Check the rows of the run in GTOPAS"
+     ],
+     "expected": [
+      "- 81110-0KA20 9722D10 added",
+      "- 81110-0KA20 9811110 added",
+      "- Message \"MZD34006FEI: Registration completed.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 2 KANBAN: ADD Shipping Box Qty 8, Max 20",
+      "- File 3 EXPORT_POST: ADD 9722D-10 12, ADD 98111-10 8"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 811100KA20",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Kanban: Shipping Box Qty 8, Max Shipping Box Qty 20",
+      "- Export: 9722D-10 = 12, 98111-10 = 8"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "81110-0KA20",
+       "202612",
+       "HEADLAMP ASSY RH",
+       100,
+       8,
+       20,
+       160,
+       "0",
+       "0",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "81110-0KA20",
+       "9722D10",
+       "202612",
+       "**",
+       12,
+       96,
+       60
+      ],
+      [
+       "81110-0KA20",
+       "9811110",
+       "202612",
+       "**",
+       8,
+       64,
+       40
+      ]
+     ]
+    },
+    {
+     "title": "Destination master in DB NSP",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Save]",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "81110-0KA20",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "HEADLAMP ASSY RH",
+       8,
+       20,
+       "4",
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Save]",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "81110-0KA20",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "811100KA20",
+       "2",
+       12,
+       "SCREEN",
+       "0",
+       ""
+      ],
+      [
+       "202612",
+       "81110-0KA20",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "811100KA20",
+       "2",
+       8,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Save]",
+     "table": "TB_H_STG_GTOPAS",
+     "columns": [
+      "PERIOD",
+      "P_NO",
+      "DESTINATION_CODE",
+      "ACTION",
+      "DEPOT_CODE",
+      "MAKER_CODE",
+      "DOMESTIC_OVERSEAS",
+      "TOPAS_ORDER_TYPE",
+      "ORDER_TRANSPORTATION_CODE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "81110-0KA20",
+       "9722D10",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "SCREEN",
+       "0",
+       ""
+      ],
+      [
+       "202612",
+       "81110-0KA20",
+       "9811110",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Activate part and send it to AP POLE and GTOPAS for the first time",
+   "type": "Normal"
+  },
+  {
+   "no": "1.3",
+   "preparation": [
+    "Active part already sent to AP POLE (sent staging rows)",
+    "Destination mapping 10 + 10, Max 20"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10, 9811110 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the sent rows"
+     ],
+     "expected": [
+      "- Kanban ADD and Export ADD with SYNC_STATUS 1"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Export Customer Cross Dock Master",
+      "- Edit 9722D10 Case/Day 10 -> 8, [Save]",
+      "- Edit 9811110 Case/Day 10 -> 8, [Save]",
+      "- Tab Kanban: edit Max Case/Day 20 -> 16, [Save]"
+     ],
+     "checking": [
+      "- Check the information messages"
+     ],
+     "expected": [
+      "- \"... update successfully\" for each save"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO / P_NO = '52159-0KA30'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: 1 row EDIT, Max 16, OPERATION_TYPE 1",
+      "- Export: 9722D10 EDIT 8, 9811110 EDIT 8",
+      "- GTOPAS: no row"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 1 EXPORT_PRE: EDIT 9722D-10 8, EDIT 98111-10 8",
+      "- File 2 KANBAN: EDIT Max 16",
+      "- No file 3",
+      "- EXPORT_PRE is uploaded before KANBAN"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS",
+      "- Scenario 2: XD07 only (no GTOPAS row)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 521590KA30",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Max Shipping Box Qty 16",
+      "- Export: 9722D-10 = 8, 98111-10 = 8"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ],
+      [
+       "52159-0KA30",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after the saves",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "52159-0KA30",
+       "202612",
+       "EDIT",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       16,
+       "1",
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after the saves",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       8,
+       "SCREEN",
+       "0",
+       ""
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       8,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Lower Max Shipping Box of an Active part, then Sync",
+   "type": "Normal"
+  },
+  {
+   "no": "1.4",
+   "preparation": [
+    "Active part sent with Max 16 and destinations 8 + 8"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 16",
+      "- 9722D10 = 8, 9811110 = 8"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Kanban: edit Max Case/Day 16 -> 20, [Save]",
+      "- Tab Export: edit 9722D10 8 -> 10, [Save]",
+      "- Edit 9811110 8 -> 10, [Save]"
+     ],
+     "checking": [
+      "- Check the information messages"
+     ],
+     "expected": [
+      "- \"... updated successfully\" for each save"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO / P_NO = '52159-0KA30'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: 1 row EDIT, Max 20, OPERATION_TYPE 2",
+      "- Export: 9722D10 EDIT 10, 9811110 EDIT 10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 2 KANBAN: EDIT Max 20",
+      "- File 3 EXPORT_POST: EDIT 9722D-10 10, EDIT 98111-10 10",
+      "- KANBAN is uploaded before EXPORT_POST"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 521590KA30",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Max Shipping Box Qty 20",
+      "- Export: 9722D-10 = 10, 98111-10 = 10"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       16,
+       128,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       8,
+       64,
+       50
+      ],
+      [
+       "52159-0KA30",
+       "9811110",
+       "202612",
+       "**",
+       8,
+       64,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Expected after the saves",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "EDIT",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       20,
+       "2",
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after the saves",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "0",
+       ""
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Raise Max Shipping Box of an Active part, then Sync",
+   "type": "Normal"
+  },
+  {
+   "no": "1.5",
+   "preparation": [
+    "Active part sent to AP POLE and GTOPAS",
+    "THAILAND (9655510) in Destination Master",
+    "Mapping upload file"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data file Upload",
+     "procedure": [
+      "- Check data on table",
+      "  XD03_Destination_Mapping.xlsx",
+      "Condition:",
+      "  PART NO = 48510-0KA40"
+     ],
+     "checking": [
+      "- Check the content of the file"
+     ],
+     "expected": [
+      "- 9722D10 = 8, 9655510 = 2, ORDER_TYPE **"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Upload] on tab Export Customer Cross Dock Master",
+      "- Choose file XD03_Destination_Mapping.xlsx",
+      "- Click [Upload]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the upload"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the upload (XD03)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- 1 \"XD03 is started.\"",
+      "- 7 \"XD03 is ended with success\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Destination mapping in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the mapping"
+     ],
+     "expected": [
+      "- 9722D10 CASE_DAY 8, PCS_DAY 32",
+      "- 9655510 CASE_DAY 2, PCS_DAY 8"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '48510-0KA40'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: header EDIT, OPERATION_TYPE 5 (not uploaded)",
+      "- Export: 9722D10 EDIT 8, 9655510 ADD 2 (SOURCE BATCH)",
+      "- GTOPAS: 9655510 ADD"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 48510-0KA40",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD06 GTOPAS (CDX_XD06_GTOPAS)",
+     "procedure": [
+      "- RPA parent flow CDX_SYNC_PARENT starts XD06 (scenario 1)",
+      "- Open GTOPAS screen Crossdock Master (WVJA5204)",
+      "  Depot Code 01"
+     ],
+     "checking": [
+      "- Check the rows of the run in GTOPAS"
+     ],
+     "expected": [
+      "- 48510-0KA40 9655510 added",
+      "- Message \"MZD34006FEI: Registration completed.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- No file 1 and no file 2 (header type 5 is not uploaded)",
+      "- File 3 EXPORT_POST: EDIT 9722D-10 8, then ADD 96555-10 2"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 485100KA40",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Kanban unchanged (Max 20)",
+      "- Export: 9722D-10 = 8, 96555-10 = 2"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ABSORBER ASSY SHOCK FR",
+       100,
+       4,
+       20,
+       80,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       40,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Destination master in DB NSP",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ],
+      [
+       "9655510",
+       "9655510",
+       "TOYOTA MOTOR THAILAND",
+       "THAILAND",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "File upload Destination Mapping",
+     "table": "XD03_Destination_Mapping.xlsx",
+     "columns": [
+      "PART NO",
+      "DEST CODE",
+      "CASE/DAY",
+      "ORDER_TYPE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9722D10",
+       8,
+       "**"
+      ],
+      [
+       "48510-0KA40",
+       "9655510",
+       2,
+       "**"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after upload",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "48510-0KA40",
+       "202612",
+       "EDIT",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "5",
+       "BATCH",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after upload",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "EDIT",
+       "485100KA40",
+       "2",
+       8,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9655510",
+       "96555-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       2,
+       "BATCH",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after upload",
+     "table": "TB_H_STG_GTOPAS",
+     "columns": [
+      "PERIOD",
+      "P_NO",
+      "DESTINATION_CODE",
+      "ACTION",
+      "DEPOT_CODE",
+      "MAKER_CODE",
+      "DOMESTIC_OVERSEAS",
+      "TOPAS_ORDER_TYPE",
+      "ORDER_TRANSPORTATION_CODE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9655510",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "BATCH",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Add a destination by mapping upload, Max unchanged, then Sync",
+   "type": "Normal"
+  },
+  {
+   "no": "1.6",
+   "preparation": [
+    "Active part sent with 9722D10 = 10 and 9811110 = 10"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10, 9811110 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Export Customer Cross Dock Master",
+      "- Select 9811110, click [Delete]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- \"48510-0KA40, 9811110 and 202612 delete successfully.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '48510-0KA40'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: header EDIT, OPERATION_TYPE 5",
+      "- Export: 9811110 DELETE, MAX_SHIPPING_BOX_PCS 0",
+      "- GTOPAS: 9811110 DELETE"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 48510-0KA40",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD06 GTOPAS (CDX_XD06_GTOPAS)",
+     "procedure": [
+      "- RPA parent flow CDX_SYNC_PARENT starts XD06 (scenario 1)",
+      "- Open GTOPAS screen Crossdock Master (WVJA5204)",
+      "  Depot Code 01"
+     ],
+     "checking": [
+      "- Check the rows of the run in GTOPAS"
+     ],
+     "expected": [
+      "- 48510-0KA40 9811110 deleted (MT = DEL)",
+      "- Message \"MZD34006FEI: Registration completed.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 3 EXPORT_POST: DELETE 98111-10 0"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 485100KA40",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Export: 9722D-10 = 10, 98111-10 removed"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ABSORBER ASSY SHOCK FR",
+       100,
+       4,
+       20,
+       80,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       40,
+       50
+      ],
+      [
+       "48510-0KA40",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       40,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Destination master in DB NSP",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ],
+      [
+       "9655510",
+       "9655510",
+       "TOYOTA MOTOR THAILAND",
+       "THAILAND",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Delete]",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "98111-10",
+       "**",
+       "DELETE",
+       "485100KA40",
+       "2",
+       0,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Delete]",
+     "table": "TB_H_STG_GTOPAS",
+     "columns": [
+      "PERIOD",
+      "P_NO",
+      "DESTINATION_CODE",
+      "ACTION",
+      "DEPOT_CODE",
+      "MAKER_CODE",
+      "DOMESTIC_OVERSEAS",
+      "TOPAS_ORDER_TYPE",
+      "ORDER_TRANSPORTATION_CODE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "DELETE",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Remove a destination (allocation 0), then Sync",
+   "type": "Normal"
+  },
+  {
+   "no": "1.7",
+   "preparation": [
+    "Active part sent with 9722D10 = 8 and 9811110 = 10, Max 20"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 8, 9811110 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Export Customer Cross Dock Master",
+      "- Edit 9811110 10 -> 8, [Save]",
+      "- Edit 9722D10 8 -> 10, [Save]"
+     ],
+     "checking": [
+      "- Check the information messages"
+     ],
+     "expected": [
+      "- \"... update successfully\" for each save"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '48510-0KA40'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: header EDIT, OPERATION_TYPE 5",
+      "- Export: 9722D10 EDIT 10, 9811110 EDIT 8",
+      "- GTOPAS: no row"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 48510-0KA40",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 3 EXPORT_POST: EDIT rows ordered by DEST_CODE",
+      "-   9722D-10 10, then 98111-10 8",
+      "- AP POLE accepts the file (to confirm: the raised row",
+      "  comes first and can pass the Max)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 485100KA40",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Export: 9722D-10 = 10, 98111-10 = 8"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ABSORBER ASSY SHOCK FR",
+       100,
+       4,
+       20,
+       80,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9722D10",
+       "202612",
+       "**",
+       8,
+       32,
+       40
+      ],
+      [
+       "48510-0KA40",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       40,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Destination master in DB NSP",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ],
+      [
+       "9655510",
+       "9655510",
+       "TOYOTA MOTOR THAILAND",
+       "THAILAND",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       8,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after the saves",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       8,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "EDIT",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "0",
+       ""
+      ],
+      [
+       "202612",
+       "48510-0KA40",
+       "9811110",
+       "98111-10",
+       "**",
+       "EDIT",
+       "485100KA40",
+       "2",
+       8,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Move allocation between two destinations, Max unchanged",
+   "type": "Normal"
+  },
+  {
+   "no": "1.8",
+   "preparation": [
+    "Active part sent with 9655510 = 10"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '17801-0KA50'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destination"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 10",
+      "- 9655510 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Edit] on the part",
+      "- Change Part Status to Inactive",
+      "- Click [Save]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- \"17801-0KA50 updated successfully.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '17801-0KA50'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Kanban: header EDIT, PART_STATUS 1, OPERATION_TYPE 5",
+      "- Export: 9655510 DELETE 0",
+      "- GTOPAS: 9655510 DELETE"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 17801-0KA50",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD06 GTOPAS (CDX_XD06_GTOPAS)",
+     "procedure": [
+      "- RPA parent flow CDX_SYNC_PARENT starts XD06 (scenario 1)",
+      "- Open GTOPAS screen Crossdock Master (WVJA5204)",
+      "  Depot Code 01"
+     ],
+     "checking": [
+      "- Check the rows of the run in GTOPAS"
+     ],
+     "expected": [
+      "- 17801-0KA50 9655510 deleted",
+      "- Message \"MZD34006FEI: Registration completed.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 3 EXPORT_POST: DELETE 96555-10 0",
+      "- No KANBAN file: the Kanban stays in AP POLE"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 178010KA50",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Kanban still exists",
+      "- Export 96555-10 removed"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "17801-0KA50",
+       "202612",
+       "ELEMENT SUB-ASSY AIR CLEANER",
+       100,
+       8,
+       10,
+       80,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "17801-0KA50",
+       "9655510",
+       "202612",
+       "**",
+       10,
+       80,
+       100
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "17801-0KA50",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ELEMENT SUB-ASSY AIR CLEANER",
+       8,
+       10,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Save]",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "17801-0KA50",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ELEMENT SUB-ASSY AIR CLEANER",
+       8,
+       10,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "17801-0KA50",
+       "202612",
+       "EDIT",
+       "1",
+       "P6",
+       "ELEMENT SUB-ASSY AIR CLEANER",
+       8,
+       10,
+       "5",
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Save]",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "17801-0KA50",
+       "9655510",
+       "96555-10",
+       "**",
+       "ADD",
+       "178010KA50",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "17801-0KA50",
+       "9655510",
+       "96555-10",
+       "**",
+       "DELETE",
+       "178010KA50",
+       "2",
+       0,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after [Save]",
+     "table": "TB_H_STG_GTOPAS",
+     "columns": [
+      "PERIOD",
+      "P_NO",
+      "DESTINATION_CODE",
+      "ACTION",
+      "DEPOT_CODE",
+      "MAKER_CODE",
+      "DOMESTIC_OVERSEAS",
+      "TOPAS_ORDER_TYPE",
+      "ORDER_TRANSPORTATION_CODE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "17801-0KA50",
+       "9655510",
+       "DELETE",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Change part from Active to Inactive, then Sync",
+   "type": "Normal"
+  },
+  {
+   "no": "1.9",
+   "preparation": [
+    "Actual demand of the part synched from GTOPAS (XD04)",
+    "Active part with Min MAD 100"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Actual demand in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_R_ACTUAL_DEMAND_SUMMARY",
+      "Condition:",
+      "  PART_NO = '04465-0KA60'"
+     ],
+     "checking": [
+      "- Check the demand rows"
+     ],
+     "expected": [
+      "- Data exist for 9722D-10 and 98111-10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PART_NO = '04465-0KA60'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part"
+     ],
+     "expected": [
+      "- Active, MIN_MAD 100"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "DAD Volume Calculation (XD05)",
+     "procedure": [
+      "- Cross Dock Part Master Screen (XD01)",
+      "- Click [Calc DAD] and confirm"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the calculation"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the calculation (XD05)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- Process 1 and process 2 end with success"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Calculation result in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_R_PART_MAD_RESULT",
+      "Condition:",
+      "  PART_NO = '04465-0KA60'",
+      "  PERIOD = '202701'"
+     ],
+     "checking": [
+      "- Check the result row"
+     ],
+     "expected": [
+      "- AVG_MAD >= MIN_MAD 100",
+      "- NEW_STATUS = 2 (Active)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '04465-0KA60'",
+      "  PERIOD = '202701'"
+     ],
+     "checking": [
+      "- Check the part of the new period"
+     ],
+     "expected": [
+      "- CALC_DT = date of the calculation",
+      "- Case/Day per destination of the new period"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Open the screen"
+     ],
+     "checking": [
+      "- Check Last Calc"
+     ],
+     "expected": [
+      "- Last Calc = date and time of the run"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Actual demand in DB NSP",
+     "table": "TB_R_ACTUAL_DEMAND_SUMMARY",
+     "columns": [
+      "GROUPING_BUYER_CD",
+      "GROUPING_PD_CD",
+      "ORDER_TYPE_GROUP",
+      "DEMAND_MONTH_YEAR",
+      "PART_NO",
+      "MAD",
+      "DAD",
+      "N01_QTY",
+      "N02_QTY",
+      "N03_QTY",
+      "N04_QTY",
+      "N05_QTY",
+      "N06_QTY",
+      "NUM_OF_WORKINGDAY_6M"
+     ],
+     "rows": [
+      [
+       "9722D",
+       "10",
+       "1",
+       "202612",
+       "04465-0KA60",
+       130.5,
+       6.2,
+       120,
+       135,
+       128,
+       140,
+       125,
+       135,
+       126
+      ],
+      [
+       "98111",
+       "10",
+       "1",
+       "202612",
+       "04465-0KA60",
+       85.0,
+       4.0,
+       80,
+       90,
+       82,
+       88,
+       84,
+       86,
+       126
+      ]
+     ]
+    },
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "04465-0KA60",
+       "202612",
+       "PAD KIT DISC BRAKE FR",
+       100,
+       6,
+       30,
+       180,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    }
+   ],
+   "name": "Calculate DAD after Actual Demand synch",
+   "type": "Normal"
+  },
+  {
+   "no": "1.10",
+   "preparation": [
+    "Order control data from GTOPAS (TB_R_H0253_ORDER_CONTROL_PRE)",
+    "Supplier 5942 plant 1 with PO of the part"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Order control in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_R_H0253_ORDER_CONTROL_PRE",
+      "Condition:",
+      "  SHIPPING_PART_NO = '04465-0KA60'"
+     ],
+     "checking": [
+      "- Check the order lines"
+     ],
+     "expected": [
+      "- 2 lines: 9722D10 24 pcs, 9811110 12 pcs"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Order Control Information to NSP (XD08)",
+     "procedure": [
+      "- Run the batch (scheduler)"
+     ],
+     "checking": [
+      "- Check TB_R_LOG_D of the run"
+     ],
+     "expected": [
+      "- Batch ends with success"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Mapping Customer Order and PO (XD09)",
+     "procedure": [
+      "- Run the batch (scheduler)"
+     ],
+     "checking": [
+      "- Check TB_R_INSTRUCTION_H and _D"
+     ],
+     "expected": [
+      "- Instruction rows of the part, PO_NO mapped",
+      "- SUBMIT_ASN_STS = N"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "ASN Cross Dock Creation Screen (XD10)",
+     "procedure": [
+      "- Search Supplier 5942-1, Delivery Date",
+      "- Select the part, click [Create ASN]",
+      "- Click [Submit] and confirm"
+     ],
+     "checking": [
+      "- Check the pop up message"
+     ],
+     "expected": [
+      "- Submit success with ASN No",
+      "- TB_R_INSTRUCTION_D: ASN_NO and CASE_NO filled"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "ASN Crossdock Inquiry Screen (XD15)",
+     "procedure": [
+      "- Search by ASN No"
+     ],
+     "checking": [
+      "- Check the ASN and its cases"
+     ],
+     "expected": [
+      "- Data exist in ASN Crossdock Inquiry",
+      "- 6 cases (36 pcs, 6 pcs/case)"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Order control in DB NSP",
+     "table": "TB_R_H0253_ORDER_CONTROL_PRE",
+     "columns": [
+      "CUSTOMER_CD",
+      "CUSTOMER_ORDER_NO",
+      "ORDER_DT",
+      "ORDER_TIME",
+      "DESTINATION_CD",
+      "DETAILED_ITEM_NO",
+      "SHIPPING_PART_NO",
+      "SERIAL_NO",
+      "TOPAS_ORDER_TYPE",
+      "ORIGINAL_SHIPPING_QTY",
+      "ORDER_STATUS_QTY",
+      "ORDER_STATUS",
+      "UPD_STATUS"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "CO141010",
+       "2026-12-14",
+       "080000",
+       "9722D10",
+       "0001",
+       "04465-0KA60",
+       "0000001",
+       "3",
+       24,
+       24,
+       "1",
+       "1"
+      ],
+      [
+       "9811110",
+       "CO141020",
+       "2026-12-14",
+       "080000",
+       "9811110",
+       "0001",
+       "04465-0KA60",
+       "0000002",
+       "3",
+       12,
+       12,
+       "1",
+       "1"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after XD09",
+     "table": "TB_R_INSTRUCTION_H",
+     "columns": [
+      "ORDER_DT",
+      "SHIPPING_PART_NO",
+      "SUPPLIER_CD",
+      "SUPPLIER_PLANT",
+      "ORDER_STATUS_QTY",
+      "SUB_SUPP_CD",
+      "SUB_SUPP_PLANT",
+      "CASE",
+      "DELIVERY_DATE",
+      "SUB_ROUTE_CD",
+      "SUB_ROUTE_SEQ",
+      "SUBMIT_ASN_STS"
+     ],
+     "rows": [
+      [
+       "2026-12-14",
+       "04465-0KA60",
+       "5942",
+       "1",
+       36,
+       "5942",
+       "1",
+       6,
+       "2026-12-16",
+       "SD02",
+       "1",
+       "N"
+      ]
+     ],
+     "note": "Values of the supplier and route are test data (to confirm with the ASN team)."
+    }
+   ],
+   "name": "Create ASN Crossdock from Order Control data, then check it in Inquiry",
+   "type": "Normal"
+  },
+  {
+   "no": "1.11",
+   "preparation": [
+    "Upload file XD02_Part_Master_Upload.xls"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data file Upload",
+     "procedure": [
+      "- Check data on table",
+      "  XD02_Part_Master_Upload.xls"
+     ],
+     "checking": [
+      "- Check the content of the file"
+     ],
+     "expected": [
+      "- File holds the invalid value"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Upload] on tab Cross Dock Kanban Part Master",
+      "- Choose file XD02_Part_Master_Upload.xls",
+      "- Click [Upload]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the upload"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the upload (XD02)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- 3.b \"Error found : Invalid file format. Only .xlsx files are allowed\"",
+      "- 8 \"XD02 is ended with error\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PART_NO = '52119-0KA10'",
+      "  PERIOD = '202701'"
+     ],
+     "checking": [
+      "- Check that nothing is saved"
+     ],
+     "expected": [
+      "- No new or changed row",
+      "- No staging row"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "File upload",
+     "table": "XD02_Part_Master_Upload.xls",
+     "columns": [
+      "PART NO",
+      "PERIOD",
+      "MIN MAD",
+      "PCS/CASE",
+      "MAX CASE/DAY",
+      "PART STATUS"
+     ],
+     "rows": [
+      [
+       "52119-0KA10",
+       "202701",
+       100,
+       8,
+       20,
+       "0"
+      ]
+     ]
+    }
+   ],
+   "name": "Upload Part Master file with wrong format",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.12",
+   "preparation": [
+    "Upload file XD02_Part_Master_Not_Number.xlsx"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data file Upload",
+     "procedure": [
+      "- Check data on table",
+      "  XD02_Part_Master_Not_Number.xlsx"
+     ],
+     "checking": [
+      "- Check the content of the file"
+     ],
+     "expected": [
+      "- File holds the invalid value"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Upload] on tab Cross Dock Kanban Part Master",
+      "- Choose file XD02_Part_Master_Not_Number.xlsx",
+      "- Click [Upload]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the upload"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the upload (XD02)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- 4.a \"Error checking basic validation for Part No 52119-0KA10, MAX CASE/DAY must Int.\"",
+      "- 8 \"XD02 is ended with error\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PART_NO = '52119-0KA10'",
+      "  PERIOD = '202701'"
+     ],
+     "checking": [
+      "- Check that nothing is saved"
+     ],
+     "expected": [
+      "- No new or changed row",
+      "- No staging row"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "File upload",
+     "table": "XD02_Part_Master_Not_Number.xlsx",
+     "columns": [
+      "PART NO",
+      "PERIOD",
+      "MIN MAD",
+      "PCS/CASE",
+      "MAX CASE/DAY",
+      "PART STATUS"
+     ],
+     "rows": [
+      [
+       "52119-0KA10",
+       "202701",
+       100,
+       8,
+       "abc",
+       "0"
+      ]
+     ]
+    }
+   ],
+   "name": "Upload Part Master file with a non numeric Max Shipping Box",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.13",
+   "preparation": [
+    "Upload file XD03_Unknown_Destination.xlsx"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Destination master in DB NSP (XD13)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_H0125_DESTINATION",
+      "Condition:",
+      "  DESTINATION_CD = '9999999'"
+     ],
+     "checking": [
+      "- Check the destination is not registered"
+     ],
+     "expected": [
+      "- Data not exist"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data file Upload",
+     "procedure": [
+      "- Check data on table",
+      "  XD03_Unknown_Destination.xlsx"
+     ],
+     "checking": [
+      "- Check the content of the file"
+     ],
+     "expected": [
+      "- File holds the invalid value"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Upload] on tab Export Customer Cross Dock Master",
+      "- Choose file XD03_Unknown_Destination.xlsx",
+      "- Click [Upload]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the upload"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the upload (XD03)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- 5.b \"Part No 48510-0KA40 not exist in table Destination Master 9999999\"",
+      "- 8 \"XD03 is ended with error\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check that nothing is saved"
+     ],
+     "expected": [
+      "- No new or changed row",
+      "- No staging row"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "File upload",
+     "table": "XD03_Unknown_Destination.xlsx",
+     "columns": [
+      "PART NO",
+      "DEST CODE",
+      "CASE/DAY",
+      "ORDER_TYPE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9999999",
+       2,
+       "**"
+      ]
+     ]
+    }
+   ],
+   "name": "Upload mapping with a destination not in Destination Master",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.14",
+   "preparation": [
+    "Upload file XD03_Unknown_Part.xlsx"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data file Upload",
+     "procedure": [
+      "- Check data on table",
+      "  XD03_Unknown_Part.xlsx"
+     ],
+     "checking": [
+      "- Check the content of the file"
+     ],
+     "expected": [
+      "- File holds the invalid value"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Upload] on tab Export Customer Cross Dock Master",
+      "- Choose file XD03_Unknown_Part.xlsx",
+      "- Click [Upload]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- System shows the process ID of the upload"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Log Monitoring Screen (NSP)",
+     "procedure": [
+      "- Search the process ID of the upload (XD03)",
+      "- Open the log detail"
+     ],
+     "checking": [
+      "- Check the log messages"
+     ],
+     "expected": [
+      "- 5.a \"Part No 99999-0KZ99 not exist in table Part Master Candidate\"",
+      "- 8 \"XD03 is ended with error\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Data in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '99999-0KZ99'"
+     ],
+     "checking": [
+      "- Check that nothing is saved"
+     ],
+     "expected": [
+      "- No new or changed row",
+      "- No staging row"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "File upload",
+     "table": "XD03_Unknown_Part.xlsx",
+     "columns": [
+      "PART NO",
+      "DEST CODE",
+      "CASE/DAY",
+      "ORDER_TYPE"
+     ],
+     "rows": [
+      [
+       "99999-0KZ99",
+       "9722D10",
+       2,
+       "**"
+      ]
+     ]
+    }
+   ],
+   "name": "Upload mapping for a part not in Part Master",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.15",
+   "preparation": [
+    "Active part sent with 9722D10 = 10",
+    "THAILAND (9655510) added on the screen, waiting for Sync",
+    "A GTOPAS failure prepared with the RPA team (to confirm how)"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10, 9655510 = 2 (not sent)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '48510-0KA40'",
+      "  PERIOD = '202612'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows waiting for [Sync]"
+     ],
+     "expected": [
+      "- Export: 9655510 ADD 2",
+      "- GTOPAS: 9655510 ADD"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 48510-0KA40",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD06 GTOPAS (CDX_XD06_GTOPAS)",
+     "procedure": [
+      "- XD06 registers 9655510 on GTOPAS",
+      "- GTOPAS answers with an error message"
+     ],
+     "checking": [
+      "- Check the status of XD06"
+     ],
+     "expected": [
+      "- XD06 STATUS = FAILED, failed row listed",
+      "- XD07 AP POLE is not started"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result FAILED",
+      "- Failed GTOPAS row in the body, AP POLE not run"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Remove the cause of the failure",
+      "- Click [Re-send last Sync]"
+     ],
+     "checking": [
+      "- Check the run that is sent again"
+     ],
+     "expected": [
+      "- Run = MAX(SYNC_DT) = the failed run"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD06 GTOPAS (CDX_XD06_GTOPAS)",
+     "procedure": [
+      "- RPA parent flow CDX_SYNC_PARENT starts XD06 (scenario 1)",
+      "- Open GTOPAS screen Crossdock Master (WVJA5204)",
+      "  Depot Code 01"
+     ],
+     "checking": [
+      "- Check the rows of the run in GTOPAS"
+     ],
+     "expected": [
+      "- 48510-0KA40 9655510 added (a row already in GTOPAS counts as OK)",
+      "- Message \"MZD34006FEI: Registration completed.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 3 EXPORT_POST: ADD 96555-10 2"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ABSORBER ASSY SHOCK FR",
+       100,
+       4,
+       20,
+       80,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       40,
+       50
+      ],
+      [
+       "48510-0KA40",
+       "9655510",
+       "202612",
+       "**",
+       2,
+       8,
+       10
+      ]
+     ]
+    },
+    {
+     "title": "Destination master in DB NSP",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ],
+      [
+       "9655510",
+       "9655510",
+       "TOYOTA MOTOR THAILAND",
+       "THAILAND",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Rows waiting for Sync",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9655510",
+       "96555-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       2,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Rows waiting for Sync",
+     "table": "TB_H_STG_GTOPAS",
+     "columns": [
+      "PERIOD",
+      "P_NO",
+      "DESTINATION_CODE",
+      "ACTION",
+      "DEPOT_CODE",
+      "MAKER_CODE",
+      "DOMESTIC_OVERSEAS",
+      "TOPAS_ORDER_TYPE",
+      "ORDER_TRANSPORTATION_CODE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9655510",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "GTOPAS fails while adding a destination, then Re-send last Sync",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.16",
+   "preparation": [
+    "Active part sent with Max 20, destinations 10 + 10",
+    "An AP POLE rejection prepared (to confirm how)"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10, 9811110 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the sent rows"
+     ],
+     "expected": [
+      "- Kanban ADD and Export ADD with SYNC_STATUS 1"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit 9722D10 and 9811110 10 -> 8",
+      "- Edit Max Case/Day 20 -> 16"
+     ],
+     "checking": [
+      "- Check the information messages"
+     ],
+     "expected": [
+      "- Saves succeed"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- Upload file 1 EXPORT_PRE on AP POLE"
+     ],
+     "checking": [
+      "- Check the AP POLE answer"
+     ],
+     "expected": [
+      "- AP POLE rejects the file",
+      "- XD07 STATUS = FAILED"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result FAILED",
+      "- File name and row of the error in the body"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Remove the cause of the rejection",
+      "- Click [Re-send last Sync]"
+     ],
+     "checking": [
+      "- Check the run that is sent again"
+     ],
+     "expected": [
+      "- Same run (MAX(SYNC_DT)) is uploaded again"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 1 EXPORT_PRE, then file 2 KANBAN"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ],
+      [
+       "52159-0KA30",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    }
+   ],
+   "name": "AP POLE rejects the uploaded file, then Re-send last Sync",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.17",
+   "preparation": [
+    "Active part with a change waiting for Sync",
+    "RPA machine stopped (Power Automate desktop off)"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10, 9811110 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the sent rows"
+     ],
+     "expected": [
+      "- Kanban ADD and Export ADD with SYNC_STATUS 1"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit Max Case/Day 20 -> 22 (destinations unchanged)"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- \"52159-0KA30 updated successfully.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result Bot not started",
+      "- No file is uploaded on AP POLE"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the rows of the run"
+     ],
+     "expected": [
+      "- SYNC_STATUS stays 1 with the same SYNC_DT"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Start the RPA machine",
+      "- Click [Re-send last Sync]"
+     ],
+     "checking": [
+      "- Check the run that is sent again"
+     ],
+     "expected": [
+      "- Same run (MAX(SYNC_DT))"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 2 KANBAN: EDIT Max 22"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ],
+      [
+       "52159-0KA30",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    }
+   ],
+   "name": "RPA bot is not started after Sync",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.18",
+   "preparation": [
+    "Active part sent with 9722D10 = 5, 9811110 = 10, Max 20"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Destination mapping in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the mapping"
+     ],
+     "expected": [
+      "- 9722D10 = 5"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit 9722D10 Case/Day 5 -> 4, [Save]"
+     ],
+     "checking": [
+      "- Check TB_H_STG_APPOLE_EXPORT"
+     ],
+     "expected": [
+      "- 1 row 9722D10 EDIT 4, SYNC_STATUS 0"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit 9722D10 Case/Day 4 -> 6, [Save]"
+     ],
+     "checking": [
+      "- Check TB_H_STG_APPOLE_EXPORT"
+     ],
+     "expected": [
+      "- Still 1 unsent row: 9722D10 EDIT 6",
+      "- No second row for the key"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 3 EXPORT_POST: EDIT 9722D-10 6 only"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "AP POLE screen",
+     "procedure": [
+      "- Search Part No 521590KA30",
+      "  Effective Month 202612"
+     ],
+     "checking": [
+      "- Check Kanban and Export data of the part"
+     ],
+     "expected": [
+      "- Export 9722D-10 = 6"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       5,
+       40,
+       25
+      ],
+      [
+       "52159-0KA30",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Expected before Sync",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       5,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       6,
+       "SCREEN",
+       "0",
+       ""
+      ]
+     ]
+    }
+   ],
+   "name": "Edit Case/Day of a destination twice before Sync (5 -> 4 -> 6)",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.19",
+   "preparation": [
+    "Active part sent with 9722D10 = 10, 9811110 = 10"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10, 9811110 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the sent rows"
+     ],
+     "expected": [
+      "- Kanban ADD and Export ADD with SYNC_STATUS 1"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit 9722D10 Case/Day 10 -> 8, [Save]"
+     ],
+     "checking": [
+      "- Check the staging rows"
+     ],
+     "expected": [
+      "- Export 9722D10 EDIT 8, SYNC_STATUS 0",
+      "- Kanban header EDIT, OPERATION_TYPE 5"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit 9722D10 Case/Day 8 -> 10, [Save]"
+     ],
+     "checking": [
+      "- Check the staging rows"
+     ],
+     "expected": [
+      "- Export EDIT row is deleted (back to the sent value)",
+      "- Kanban header EDIT stays (not uploaded)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- No file is uploaded for the part"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Notification e-mail (Power Automate)",
+     "procedure": [
+      "- Open the RPA notification e-mail of the run"
+     ],
+     "checking": [
+      "- Check subject and body"
+     ],
+     "expected": [
+      "- Result SUCCESS",
+      "- Nothing uploaded for the part"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ],
+      [
+       "52159-0KA30",
+       "9811110",
+       "202612",
+       "**",
+       10,
+       80,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    }
+   ],
+   "name": "Change a value and change it back to the sent value before Sync",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.20",
+   "preparation": [
+    "Active part sent with 9722D10 = 10",
+    "THAILAND (9655510) in Destination Master"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
+      "Condition:",
+      "  PART_NO = '48510-0KA40'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part and its destinations"
+     ],
+     "expected": [
+      "- Active, Max Case/Day 20",
+      "- 9722D10 = 10"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Export: [Add] 9655510 Case/Day 2, [Save]"
+     ],
+     "checking": [
+      "- Check the staging rows"
+     ],
+     "expected": [
+      "- Export 9655510 ADD 2",
+      "- GTOPAS 9655510 ADD",
+      "- Kanban header EDIT, OPERATION_TYPE 5"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Select 9655510, click [Delete]"
+     ],
+     "checking": [
+      "- Check the staging rows"
+     ],
+     "expected": [
+      "- Export and GTOPAS ADD rows are deleted",
+      "- Kanban header EDIT stays (not uploaded)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 48510-0KA40",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA parent flow (CDX_SYNC_PARENT)",
+     "procedure": [
+      "- Check the run"
+     ],
+     "checking": [
+      "- Check XD06 and XD07"
+     ],
+     "expected": [
+      "- No GTOPAS row: XD06 is not started",
+      "- No file is uploaded on AP POLE"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ABSORBER ASSY SHOCK FR",
+       100,
+       4,
+       20,
+       80,
+       "2",
+       "2",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "9722D10",
+       "202612",
+       "**",
+       10,
+       40,
+       50
+      ]
+     ]
+    },
+    {
+     "title": "Destination master in DB NSP",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ],
+      [
+       "9655510",
+       "9655510",
+       "TOYOTA MOTOR THAILAND",
+       "THAILAND",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "48510-0KA40",
+       "202612",
+       "ADD",
+       "2",
+       "P6",
+       "ABSORBER ASSY SHOCK FR",
+       4,
+       20,
+       "4",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows (last Sync)",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "48510-0KA40",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "485100KA40",
+       "2",
+       10,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    }
+   ],
+   "name": "Add a destination and remove it again before Sync",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.21",
+   "preparation": [
+    "Active part with Max 16 and destinations 8 + 8 sent at the last Sync"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "Condition:",
+      "  PART_NO = '52159-0KA30'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the rows of the last run"
+     ],
+     "expected": [
+      "- Kanban EDIT 16 and Export EDIT 8 + 8,",
+      "  SYNC_DT = 2026-12-15 09:00"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit 9722D10 Case/Day 8 -> 7, [Save]"
+     ],
+     "checking": [
+      "- Check TB_H_STG_APPOLE_EXPORT"
+     ],
+     "expected": [
+      "- Row 9722D10 EDIT written again: 7,",
+      "  SYNC_STATUS 0, SYNC_DT empty (left the last run)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Re-send last Sync]"
+     ],
+     "checking": [
+      "- Check the rows of the run"
+     ],
+     "expected": [
+      "- Run 2026-12-15 09:00: Kanban EDIT 16 and 9811110 EDIT 8",
+      "- 9722D10 is not in the run"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 1 EXPORT_PRE: EDIT 98111-10 8",
+      "- File 2 KANBAN: EDIT Max 16"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Search Period 202612, Part No 52159-0KA30",
+      "- Click [Sync] and confirm"
+     ],
+     "checking": [
+      "- Check the Sync Status of the part",
+      "- Check TB_H_STG_* rows of the part"
+     ],
+     "expected": [
+      "- Sync Status = Waiting (1)",
+      "- Staging rows SYNC_STATUS = 1,",
+      "  SYNC_DT = time of the click (run of the RPA)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "RPA XD07 AP POLE (CDX_XD07_APPOLE)",
+     "procedure": [
+      "- XD07 builds the upload files of the run (SYNC_DT)",
+      "- Upload the files on AP POLE in file order"
+     ],
+     "checking": [
+      "- Check the uploaded files and their rows"
+     ],
+     "expected": [
+      "- File 3 EXPORT_POST: EDIT 9722D-10 7"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       100,
+       8,
+       16,
+       128,
+       "2",
+       "1",
+       "SCREEN"
+      ]
+     ]
+    },
+    {
+     "title": "Rows of the last run",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "202612",
+       "EDIT",
+       "2",
+       "P6",
+       "COVER RR BUMPER",
+       8,
+       16,
+       "1",
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Rows of the last run",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       8,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ],
+      [
+       "202612",
+       "52159-0KA30",
+       "9811110",
+       "98111-10",
+       "**",
+       "EDIT",
+       "521590KA30",
+       "2",
+       8,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    }
+   ],
+   "name": "Edit the part again after Sync, then Re-send last Sync",
+   "type": "Abnormal"
+  },
+  {
+   "no": "1.22",
+   "preparation": [
+    "Candidate part in period N"
+   ],
+   "steps": [
+    {
+     "section": "Data Preparation"
+    },
+    {
+     "function": "Data part in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PART_NO = '52119-0KA10'",
+      "  PERIOD = '202612'"
+     ],
+     "checking": [
+      "- Check the part"
+     ],
+     "expected": [
+      "- PART_STATUS = 0 (Candidate)"
+     ],
+     "evidence": true
+    },
+    {
+     "section": "Execution"
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Edit PCS/Case 8 -> 6, [Save]"
+     ],
+     "checking": [
+      "- Check the information message"
+     ],
+     "expected": [
+      "- \"52119-0KA10 updated successfully.\""
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PART_NO / P_NO = '52119-0KA10'"
+     ],
+     "checking": [
+      "- Check rows of the part"
+     ],
+     "expected": [
+      "- Data not exist"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Click [Sync]"
+     ],
+     "checking": [
+      "- Check the part"
+     ],
+     "expected": [
+      "- Part is not taken by Sync (Candidate)",
+      "- Sync Status stays No Sync"
+     ],
+     "evidence": true
+    }
+   ],
+   "data": [
+    {
+     "title": "Data part in DB NSP",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE"
+     ],
+     "rows": [
+      [
+       "52119-0KA10",
+       "202612",
+       "COVER FR BUMPER",
+       100,
+       8,
+       20,
+       160,
+       "0",
+       "0",
+       "SCREEN"
+      ]
+     ]
+    }
+   ],
+   "name": "Change a Candidate part, then Sync",
+   "type": "Abnormal"
+  }
+ ]
+}

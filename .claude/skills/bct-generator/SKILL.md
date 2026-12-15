@@ -1,6 +1,6 @@
 ---
 name: "bct-generator"
-description: Generate a BCT (Business Continuity Test) scenario matrix in Excel, the end-to-end business scenario test list with Normal and Abnormal scenarios, Data Variation and Operation Variation marked with "O", Expected Result OK / NG, execution columns (Execution Status, Actual Result, Test Date, Evidence, Defect) and a Data Test sheet. Use this skill whenever the user wants a BCT, BCT scenario / BCT matrix, end-to-end test scenarios, business scenario test, integration or UAT scenario matrix, "skenario BCT", "skenario abnormal / abnormality", "test matrix seperti NSP Batch 3", or wants to turn a function list, UISS, FSD, flow or meeting notes into a list of end-to-end test scenarios, even if they don't say "BCT".
+description: Generate a BCT (Business Continuity Test) scenario matrix in Excel and one BCT test script document per scenario ("ST_BCT_Script": Revision, Test Script steps with Condition/Procedure, Checking, Expected Result and Evidence, Data Preparation from the ERD tables), the end-to-end business scenario test list with Normal and Abnormal scenarios, Data Variation and Operation Variation marked with "O", Expected Result OK / NG, execution columns (Execution Status, Actual Result, Test Date, Evidence, Defect) and a Data Test sheet. Use this skill whenever the user wants a BCT, BCT scenario / BCT matrix, end-to-end test scenarios, business scenario test, integration or UAT scenario matrix, "skenario BCT", "skenario abnormal / abnormality", "test matrix seperti NSP Batch 3", "script BCT per scenario", "dokumen script test", or wants to turn a function list, UISS, FSD, flow or meeting notes into a list of end-to-end test scenarios, even if they don't say "BCT".
 ---
 
 # BCT Generator
@@ -48,18 +48,28 @@ header, a **Coverage** row under the table (scenarios per column, red when 0), p
    ```
    The build prints the columns no scenario covers. Add a scenario for each, or tell the user why it is out
    of scope.
-6. **Report**: number of Normal / Abnormal scenarios, the gaps, and the expected results marked
+6. **Scripts per scenario** (when asked): read `references/script-schema.md`, write one script per matrix
+   row with the same No. and name: data checks and actions as steps, Data Preparation blocks with the real
+   ERD tables, columns and codes (read the ERD / DB structure of the project first), then
+   ```bash
+   python3 scripts/build_bct_script.py scripts.json OUT_DIR          # one ST_BCT_Script_<no>_-_<name>.xlsx each
+   python3 scripts/build_bct_script.py scripts.json --check
+   ```
+7. **Report**: number of Normal / Abnormal scenarios, the gaps, and the expected results marked
    "(to confirm)".
 
 ## Example
 
 `assets/example_spec.json`: Crossdock NSP (13 functions XD01 to XD15, 10 Normal + 12 Abnormal scenarios,
-Data Test sets A to E). Start from it when the user's system is similar.
+Data Test sets A to E). Start from it when the user's system is similar. The Crossdock scripts are built by
+`deliverables/bct/build_bct_scripts.py` of the crossdockpoc repo (a good model of steps and ERD data).
 
 ## Rules
 
 - One row tests one business path. Do not merge two independent checks into one row; do not split one
   end-to-end flow into screen steps.
+- Expected Result Detail in the matrix is the business outcome in one sentence, for example "Part is
+  activated and synced to AP POLE and GTOPAS." Tables, files, codes and messages go in the script.
 - Expected NG means the system must stop the action (validation, error message, failed interface).
   An Abnormal scenario can still expect OK when the system must absorb the unusual case (edit twice, undo,
   re-send).

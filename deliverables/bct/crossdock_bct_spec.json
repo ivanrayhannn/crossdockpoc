@@ -2,13 +2,61 @@
  "title": "Crossdock NSP - BCT Scenario Matrix",
  "blank_rows": 60,
  "data_variation": [
-  {"group": "Part Status", "values": ["Candidate", "Active", "Inactive"]},
-  {"group": "Max Shipping Box", "values": ["Lower", "Higher", "Same"]},
-  {"group": "Destination", "values": ["Added", "Removed", "Moved"]},
-  {"group": "Send to AP POLE", "values": ["First send", "Next send"]},
-  {"group": "Upload File", "values": ["Valid", "Invalid"]},
-  {"group": "Interface Result", "values": ["Success", "GTOPAS failed", "AP POLE failed", "Bot not started"]},
-  {"group": "Change Timing", "values": ["Edit twice before Sync", "Back to sent value", "Edit after Sync"]}
+  {
+   "group": "Part Status",
+   "values": [
+    "Candidate",
+    "Active",
+    "Inactive"
+   ]
+  },
+  {
+   "group": "Max Shipping Box",
+   "values": [
+    "Lower",
+    "Higher",
+    "Same"
+   ]
+  },
+  {
+   "group": "Destination",
+   "values": [
+    "Added",
+    "Removed",
+    "Moved"
+   ]
+  },
+  {
+   "group": "Send to AP POLE",
+   "values": [
+    "First send",
+    "Next send"
+   ]
+  },
+  {
+   "group": "Upload File",
+   "values": [
+    "Valid",
+    "Invalid"
+   ]
+  },
+  {
+   "group": "Interface Result",
+   "values": [
+    "Success",
+    "GTOPAS failed",
+    "AP POLE failed",
+    "Bot not started"
+   ]
+  },
+  {
+   "group": "Change Timing",
+   "values": [
+    "Edit twice before Sync",
+    "Back to sent value",
+    "Edit after Sync"
+   ]
+  }
  ],
  "operation_variation": [
   "XD01 Cross Dock Part Master Screen",
@@ -26,87 +74,493 @@
   "XD15 ASN Crossdock Inquiry Screen (Buffer)"
  ],
  "data_sets": [
-  {"name": "Set A", "title": "New / Candidate parts", "columns": ["PART_NO", "PART_STATUS", "PCS_CASE", "MAX"],
-   "rows": [["DUMMY-001", "Candidate", 8, 20], ["DUMMY-002", "Candidate", 4, 16]]},
-  {"name": "Set B", "title": "Active parts (Max change)", "columns": ["PART_NO", "PERIOD", "MAX_BEFORE", "MAX_AFTER"],
-   "rows": [["DUMMY-003", "202612", 20, 16], ["DUMMY-004", "202612", 16, 20]]},
-  {"name": "Set C", "title": "Destination mapping", "columns": ["PART_NO", "DEST_CODE", "ALLOC_BEFORE", "ALLOC_AFTER"],
-   "rows": [["DUMMY-005", "9722D10", 10, 8], ["DUMMY-005", "9655510", 0, 2], ["DUMMY-006", "9811110", 10, 0]]},
-  {"name": "Set D", "title": "Demand / ASN", "columns": ["PART_NO", "ORDER_NO", "DEST_CODE", "QTY"],
-   "rows": [["DUMMY-007", "ORD-0001", "9722D10", 40]]},
-  {"name": "Set E", "title": "Invalid upload files", "columns": ["FILE", "PART_NO", "DEST_CODE", "PROBLEM"],
-   "rows": [["XD02_wrong_format.xlsx", "-", "-", "Template columns changed"],
-            ["XD02_not_number.xlsx", "DUMMY-008", "-", "MAX = abc"],
-            ["XD03_unknown_dest.xlsx", "DUMMY-005", "9999999", "Destination not in Destination Master"],
-            ["XD03_unknown_part.xlsx", "DUMMY-999", "9722D10", "Part not in Part Master"]]}
+  {
+   "name": "Set A",
+   "title": "New / Candidate parts",
+   "columns": [
+    "PART_NO",
+    "PART_STATUS",
+    "PCS_CASE",
+    "MAX"
+   ],
+   "rows": [
+    [
+     "DUMMY-001",
+     "Candidate",
+     8,
+     20
+    ],
+    [
+     "DUMMY-002",
+     "Candidate",
+     4,
+     16
+    ]
+   ]
+  },
+  {
+   "name": "Set B",
+   "title": "Active parts (Max change)",
+   "columns": [
+    "PART_NO",
+    "PERIOD",
+    "MAX_BEFORE",
+    "MAX_AFTER"
+   ],
+   "rows": [
+    [
+     "DUMMY-003",
+     "202612",
+     20,
+     16
+    ],
+    [
+     "DUMMY-004",
+     "202612",
+     16,
+     20
+    ]
+   ]
+  },
+  {
+   "name": "Set C",
+   "title": "Destination mapping",
+   "columns": [
+    "PART_NO",
+    "DEST_CODE",
+    "ALLOC_BEFORE",
+    "ALLOC_AFTER"
+   ],
+   "rows": [
+    [
+     "DUMMY-005",
+     "9722D10",
+     10,
+     8
+    ],
+    [
+     "DUMMY-005",
+     "9655510",
+     0,
+     2
+    ],
+    [
+     "DUMMY-006",
+     "9811110",
+     10,
+     0
+    ]
+   ]
+  },
+  {
+   "name": "Set D",
+   "title": "Demand / ASN",
+   "columns": [
+    "PART_NO",
+    "ORDER_NO",
+    "DEST_CODE",
+    "QTY"
+   ],
+   "rows": [
+    [
+     "DUMMY-007",
+     "ORD-0001",
+     "9722D10",
+     40
+    ]
+   ]
+  },
+  {
+   "name": "Set E",
+   "title": "Invalid upload files",
+   "columns": [
+    "FILE",
+    "PART_NO",
+    "DEST_CODE",
+    "PROBLEM"
+   ],
+   "rows": [
+    [
+     "XD02_wrong_format.xlsx",
+     "-",
+     "-",
+     "Template columns changed"
+    ],
+    [
+     "XD02_not_number.xlsx",
+     "DUMMY-008",
+     "-",
+     "MAX = abc"
+    ],
+    [
+     "XD03_unknown_dest.xlsx",
+     "DUMMY-005",
+     "9999999",
+     "Destination not in Destination Master"
+    ],
+    [
+     "XD03_unknown_part.xlsx",
+     "DUMMY-999",
+     "9722D10",
+     "Part not in Part Master"
+    ]
+   ]
+  }
  ],
  "scenarios": [
-  {"type": "Normal", "scenario": "Upload new part as Candidate, then search it in Part Master screen", "test_data": "Set A",
-   "expected": "OK", "expected_detail": "Part shown with status Candidate. No staging row is written.",
-   "data": ["Candidate", "Valid"], "ops": ["XD02", "XD01"]},
-  {"type": "Normal", "scenario": "Activate part and send it to AP POLE and GTOPAS for the first time", "test_data": "Set A",
-   "expected": "OK", "expected_detail": "GTOPAS ADD per destination first (XD06), then AP POLE Kanban ADD and Export ADD (XD07). E-mail SUCCESS.",
-   "data": ["Active", "First send", "Success"], "ops": ["XD01", "XD06", "XD07"]},
-  {"type": "Normal", "scenario": "Lower Max Shipping Box of an Active part, then Sync", "test_data": "Set B",
-   "expected": "OK", "expected_detail": "File EXPORT_PRE is uploaded before KANBAN (OPERATION_TYPE 1).",
-   "data": ["Active", "Lower", "Next send", "Success"], "ops": ["XD01", "XD07"]},
-  {"type": "Normal", "scenario": "Raise Max Shipping Box of an Active part, then Sync", "test_data": "Set B",
-   "expected": "OK", "expected_detail": "File KANBAN is uploaded before EXPORT_POST (OPERATION_TYPE 2).",
-   "data": ["Active", "Higher", "Next send", "Success"], "ops": ["XD01", "XD07"]},
-  {"type": "Normal", "scenario": "Add a destination by mapping upload, Max unchanged, then Sync", "test_data": "Set C",
-   "expected": "OK", "expected_detail": "Kanban header EDIT (OPERATION_TYPE 5) is not uploaded. EXPORT_POST only. GTOPAS ADD.",
-   "data": ["Active", "Same", "Added", "Next send", "Valid", "Success"], "ops": ["XD03", "XD01", "XD06", "XD07"]},
-  {"type": "Normal", "scenario": "Remove a destination (allocation 0), then Sync", "test_data": "Set C",
-   "expected": "OK", "expected_detail": "Export row DELETE in EXPORT_POST. GTOPAS DELETE for that destination.",
-   "data": ["Active", "Same", "Removed", "Next send", "Success"], "ops": ["XD01", "XD06", "XD07"]},
-  {"type": "Normal", "scenario": "Move allocation between two destinations, Max unchanged", "test_data": "Set C",
-   "expected": "OK", "expected_detail": "Both Export rows EDIT, the lowered one first. No GTOPAS row.",
-   "data": ["Active", "Same", "Moved", "Next send", "Success"], "ops": ["XD01", "XD07"]},
-  {"type": "Normal", "scenario": "Change part from Active to Inactive, then Sync", "test_data": "Set B",
-   "expected": "OK", "expected_detail": "All destinations sent as DELETE (0). Kanban stays in AP POLE. GTOPAS DELETE.",
-   "data": ["Inactive", "Removed", "Next send", "Success"], "ops": ["XD01", "XD06", "XD07"]},
-  {"type": "Normal", "scenario": "Calculate DAD after Actual Demand synch", "test_data": "Set D",
-   "expected": "OK", "expected_detail": "DAD volume per part and destination is calculated. Last Calc is updated.",
-   "data": ["Active"], "ops": ["XD04", "XD05", "XD01"]},
-  {"type": "Normal", "scenario": "Create ASN Crossdock from Order Control data, then check it in Inquiry", "test_data": "Set D",
-   "expected": "OK", "expected_detail": "ASN is created and shown in ASN Crossdock Inquiry.",
-   "data": ["Active"], "ops": ["XD08", "XD09", "XD10", "XD15"]},
-
-  {"type": "Abnormal", "scenario": "Upload Part Master file with wrong format", "test_data": "Set E",
-   "expected": "NG", "expected_detail": "Batch stops and shows the error message. No data is changed.",
-   "data": ["Invalid"], "ops": ["XD02"]},
-  {"type": "Abnormal", "scenario": "Upload Part Master file with a non numeric Max Shipping Box", "test_data": "Set E",
-   "expected": "NG", "expected_detail": "Row is rejected with the validation message. Other parts of the file are not saved.",
-   "data": ["Invalid"], "ops": ["XD02"]},
-  {"type": "Abnormal", "scenario": "Upload mapping with a destination not in Destination Master", "test_data": "Set E",
-   "expected": "NG", "expected_detail": "Upload is rejected with the error message. No staging row is written.",
-   "data": ["Invalid"], "ops": ["XD13", "XD03"]},
-  {"type": "Abnormal", "scenario": "Upload mapping for a part not in Part Master", "test_data": "Set E",
-   "expected": "NG", "expected_detail": "Upload is rejected with the error message. No staging row is written.",
-   "data": ["Invalid"], "ops": ["XD03"]},
-  {"type": "Abnormal", "scenario": "GTOPAS fails while adding a destination, then Re-send last Sync", "test_data": "Set C",
-   "expected": "NG", "expected_detail": "XD07 does not start. E-mail FAILED lists the failed GTOPAS row. After [Re-send last Sync], rows already in GTOPAS count as OK and AP POLE is uploaded.",
-   "data": ["Active", "Added", "Next send", "GTOPAS failed"], "ops": ["XD01", "XD06", "XD07"]},
-  {"type": "Abnormal", "scenario": "AP POLE rejects the uploaded file, then Re-send last Sync", "test_data": "Set B",
-   "expected": "NG", "expected_detail": "E-mail FAILED with the file and row of the error. [Re-send last Sync] uploads the same run (MAX SYNC_DT) again.",
-   "data": ["Active", "Lower", "Next send", "AP POLE failed"], "ops": ["XD01", "XD07"]},
-  {"type": "Abnormal", "scenario": "RPA bot is not started after Sync", "test_data": "Set B",
-   "expected": "NG", "expected_detail": "E-mail says the bot did not start. Staging rows stay sent (SYNC_STATUS 1); D/S clicks [Re-send last Sync].",
-   "data": ["Active", "Next send", "Bot not started"], "ops": ["XD01", "XD07"]},
-  {"type": "Abnormal", "scenario": "Edit Max Shipping Box twice before Sync (5 -> 4 -> 6)", "test_data": "Set B",
-   "expected": "OK", "expected_detail": "One unsent row per key with the last value 6. Only that value is uploaded.",
-   "data": ["Active", "Next send", "Edit twice before Sync"], "ops": ["XD01", "XD07"]},
-  {"type": "Abnormal", "scenario": "Change a value and change it back to the sent value before Sync", "test_data": "Set B",
-   "expected": "OK", "expected_detail": "The unsent row is deleted. Nothing to send for this part.",
-   "data": ["Active", "Same", "Back to sent value"], "ops": ["XD01"]},
-  {"type": "Abnormal", "scenario": "Add a destination and remove it again before Sync", "test_data": "Set C",
-   "expected": "OK", "expected_detail": "Export row and the ADD header are deleted. No file and no GTOPAS row for this part.",
-   "data": ["Active", "Added", "Removed", "Back to sent value"], "ops": ["XD03", "XD01"]},
-  {"type": "Abnormal", "scenario": "Edit the part again after Sync, then Re-send last Sync", "test_data": "Set B",
-   "expected": "OK", "expected_detail": "The edited row leaves the last run and waits for the next [Sync]. Re-send uploads only the rows still in that run.",
-   "data": ["Active", "Next send", "Edit after Sync"], "ops": ["XD01", "XD07"]},
-  {"type": "Abnormal", "scenario": "Change a Candidate part, then Sync", "test_data": "Set A",
-   "expected": "OK", "expected_detail": "Candidate is never sent. No staging row and no file for this part.",
-   "data": ["Candidate"], "ops": ["XD01"]}
+  {
+   "type": "Normal",
+   "scenario": "Upload new part as Candidate, then search it in Part Master screen",
+   "test_data": "Set A",
+   "expected": "OK",
+   "expected_detail": "New part is registered as Candidate and shown in the Part Master screen.",
+   "data": [
+    "Candidate",
+    "Valid"
+   ],
+   "ops": [
+    "XD02",
+    "XD01"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Activate part and send it to AP POLE and GTOPAS for the first time",
+   "test_data": "Set A",
+   "expected": "OK",
+   "expected_detail": "Part is activated and synced to AP POLE and GTOPAS.",
+   "data": [
+    "Active",
+    "First send",
+    "Success"
+   ],
+   "ops": [
+    "XD01",
+    "XD06",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Lower Max Shipping Box of an Active part, then Sync",
+   "test_data": "Set B",
+   "expected": "OK",
+   "expected_detail": "Lower Max Shipping Box is synced to AP POLE.",
+   "data": [
+    "Active",
+    "Lower",
+    "Next send",
+    "Success"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Raise Max Shipping Box of an Active part, then Sync",
+   "test_data": "Set B",
+   "expected": "OK",
+   "expected_detail": "Higher Max Shipping Box is synced to AP POLE.",
+   "data": [
+    "Active",
+    "Higher",
+    "Next send",
+    "Success"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Add a destination by mapping upload, Max unchanged, then Sync",
+   "test_data": "Set C",
+   "expected": "OK",
+   "expected_detail": "New destination is registered and synced to AP POLE and GTOPAS.",
+   "data": [
+    "Active",
+    "Same",
+    "Added",
+    "Next send",
+    "Valid",
+    "Success"
+   ],
+   "ops": [
+    "XD03",
+    "XD01",
+    "XD06",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Remove a destination (allocation 0), then Sync",
+   "test_data": "Set C",
+   "expected": "OK",
+   "expected_detail": "Destination is removed from AP POLE and GTOPAS.",
+   "data": [
+    "Active",
+    "Same",
+    "Removed",
+    "Next send",
+    "Success"
+   ],
+   "ops": [
+    "XD01",
+    "XD06",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Move allocation between two destinations, Max unchanged",
+   "test_data": "Set C",
+   "expected": "OK",
+   "expected_detail": "Allocation between the two destinations is moved in AP POLE.",
+   "data": [
+    "Active",
+    "Same",
+    "Moved",
+    "Next send",
+    "Success"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Change part from Active to Inactive, then Sync",
+   "test_data": "Set B",
+   "expected": "OK",
+   "expected_detail": "Part is deactivated and its destinations are removed from AP POLE and GTOPAS.",
+   "data": [
+    "Inactive",
+    "Removed",
+    "Next send",
+    "Success"
+   ],
+   "ops": [
+    "XD01",
+    "XD06",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Calculate DAD after Actual Demand synch",
+   "test_data": "Set D",
+   "expected": "OK",
+   "expected_detail": "DAD volume of the part is calculated.",
+   "data": [
+    "Active"
+   ],
+   "ops": [
+    "XD04",
+    "XD05",
+    "XD01"
+   ]
+  },
+  {
+   "type": "Normal",
+   "scenario": "Create ASN Crossdock from Order Control data, then check it in Inquiry",
+   "test_data": "Set D",
+   "expected": "OK",
+   "expected_detail": "ASN Crossdock is created and shown in ASN Crossdock Inquiry.",
+   "data": [
+    "Active"
+   ],
+   "ops": [
+    "XD08",
+    "XD09",
+    "XD10",
+    "XD15"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Upload Part Master file with wrong format",
+   "test_data": "Set E",
+   "expected": "NG",
+   "expected_detail": "Upload is rejected because the file format is wrong. No data is changed.",
+   "data": [
+    "Invalid"
+   ],
+   "ops": [
+    "XD02"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Upload Part Master file with a non numeric Max Shipping Box",
+   "test_data": "Set E",
+   "expected": "NG",
+   "expected_detail": "Upload is rejected because Max Case/Day is not a number. No data is changed.",
+   "data": [
+    "Invalid"
+   ],
+   "ops": [
+    "XD02"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Upload mapping with a destination not in Destination Master",
+   "test_data": "Set E",
+   "expected": "NG",
+   "expected_detail": "Upload is rejected because the destination is not registered. No data is changed.",
+   "data": [
+    "Invalid"
+   ],
+   "ops": [
+    "XD13",
+    "XD03"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Upload mapping for a part not in Part Master",
+   "test_data": "Set E",
+   "expected": "NG",
+   "expected_detail": "Upload is rejected because the part is not registered. No data is changed.",
+   "data": [
+    "Invalid"
+   ],
+   "ops": [
+    "XD03"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "GTOPAS fails while adding a destination, then Re-send last Sync",
+   "test_data": "Set C",
+   "expected": "NG",
+   "expected_detail": "Sync fails at GTOPAS and AP POLE is not updated. After Re-send last Sync, GTOPAS and AP POLE are updated.",
+   "data": [
+    "Active",
+    "Added",
+    "Next send",
+    "GTOPAS failed"
+   ],
+   "ops": [
+    "XD01",
+    "XD06",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "AP POLE rejects the uploaded file, then Re-send last Sync",
+   "test_data": "Set B",
+   "expected": "NG",
+   "expected_detail": "Sync fails at AP POLE. After Re-send last Sync, AP POLE is updated.",
+   "data": [
+    "Active",
+    "Lower",
+    "Next send",
+    "AP POLE failed"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "RPA bot is not started after Sync",
+   "test_data": "Set B",
+   "expected": "NG",
+   "expected_detail": "Sync is not processed because the robot did not start. After Re-send last Sync, AP POLE is updated.",
+   "data": [
+    "Active",
+    "Next send",
+    "Bot not started"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Edit Case/Day of a destination twice before Sync (5 -> 4 -> 6)",
+   "test_data": "Set B",
+   "expected": "OK",
+   "expected_detail": "Only the last change is synced to AP POLE.",
+   "data": [
+    "Active",
+    "Next send",
+    "Edit twice before Sync"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Change a value and change it back to the sent value before Sync",
+   "test_data": "Set B",
+   "expected": "OK",
+   "expected_detail": "Nothing is synced because the part is back to the synced values.",
+   "data": [
+    "Active",
+    "Same",
+    "Back to sent value"
+   ],
+   "ops": [
+    "XD01"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Add a destination and remove it again before Sync",
+   "test_data": "Set C",
+   "expected": "OK",
+   "expected_detail": "Nothing is synced because the destination was added and removed before Sync.",
+   "data": [
+    "Active",
+    "Added",
+    "Removed",
+    "Back to sent value"
+   ],
+   "ops": [
+    "XD03",
+    "XD01"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Edit the part again after Sync, then Re-send last Sync",
+   "test_data": "Set B",
+   "expected": "OK",
+   "expected_detail": "Re-send last Sync sends only the previous Sync. The new change is synced at the next Sync.",
+   "data": [
+    "Active",
+    "Next send",
+    "Edit after Sync"
+   ],
+   "ops": [
+    "XD01",
+    "XD07"
+   ]
+  },
+  {
+   "type": "Abnormal",
+   "scenario": "Change a Candidate part, then Sync",
+   "test_data": "Set A",
+   "expected": "OK",
+   "expected_detail": "Candidate part is not synced to AP POLE or GTOPAS.",
+   "data": [
+    "Candidate"
+   ],
+   "ops": [
+    "XD01"
+   ]
+  }
  ]
 }
