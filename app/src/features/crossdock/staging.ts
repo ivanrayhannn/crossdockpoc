@@ -111,8 +111,9 @@ export function exportRows(part: Part, prev: DestRow[], next: DestRow[], by: str
 
 /** SP_STG_WRITE per change: write the row of its PK (key + ACTION) again or insert it; replace an unsent row of the key with
  * another ACTION; Kanban OPERATION_TYPE against the Max in the row before this save; header KEEP (5) when only the
- * destinations of a part changed. */
-export function addRows(stg: StgRow[], rows: NewRow[]): StgRow[] {
+ * destinations of a part changed. gtopasPer: GTOPAS has no PERIOD (one row per part + destination), so a save writes GTOPAS only
+ * for the period AP POLE uses now (Current); the Next period gets its GTOPAS rows from gtopasRollover (decision 15-Dec). */
+export function addRows(stg: StgRow[], rows: NewRow[], gtopasPer?: string): StgRow[] {
   const next = stg.map((r) => ({ ...r }));
   const write = (r: Omit<StgRow, 'st' | 'sdt'>) => {
     const k = keyOf(r);
@@ -123,6 +124,7 @@ export function addRows(stg: StgRow[], rows: NewRow[]): StgRow[] {
     else next.push({ ...r, id: nextId(next), st: 0, sdt: null });
   };
   for (const r of rows) {
+    if (r.tbl === 'GTOPAS' && gtopasPer && r.per !== gtopasPer) continue;
     if (r.tbl === 'KANBAN') {
       const k = keyOf(r);
       const sent = next.some((x) => keyOf(x) === k && x.st !== 0);
@@ -144,6 +146,27 @@ export function addRows(stg: StgRow[], rows: NewRow[]): StgRow[] {
     }
   }
   return next;
+}
+
+/**
+ * GTOPAS at the month change (end-of-month job, decision 15-Dec): GTOPAS keeps one row per part + destination without PERIOD,
+ * so it follows the destinations of the period in use. Per part: destinations with Case/Day > 0 of an Active part in the Next
+ * period and not in the Current period -> ADD, in the Current period and not in the Next period -> DELETE (PERIOD Next).
+ * A row already sent for the same key and ACTION is not written again (job run twice).
+ */
+export function gtopasRollover(parts: Part[], stg: StgRow[], curPer: string, nextPer: string, by: string, at: string): NewRow[] {
+  const codes = (p?: Part) => new Set(p && p.st === '2' ? p.dests.filter((d) => num(d.caseDay) > 0).map((d) => d.destCode) : []);
+  const out: NewRow[] = [];
+  for (const pn of [...new Set(parts.filter((x) => x.per === curPer || x.per === nextPer).map((x) => x.p))].sort()) {
+    const cur = codes(parts.find((x) => x.p === pn && x.per === curPer));
+    const nxt = codes(parts.find((x) => x.p === pn && x.per === nextPer));
+    const rows: NewRow[] = [
+      ...[...nxt].filter((d) => !cur.has(d)).sort().map((d) => ({ tbl: 'GTOPAS' as const, act: 'ADD' as const, dest: d })),
+      ...[...cur].filter((d) => !nxt.has(d)).sort().map((d) => ({ tbl: 'GTOPAS' as const, act: 'DELETE' as const, dest: d })),
+    ].map((r) => ({ ...r, p: pn, per: nextPer, src: 'BATCH' as const, by, dt: at }));
+    out.push(...rows.filter((r) => !stg.some((x) => x.tbl === 'GTOPAS' && x.p === pn && x.per === nextPer && x.dest === r.dest && x.act === r.act && x.st !== 0)));
+  }
+  return out;
 }
 
 export const runIdOf = (d: Date) => {
@@ -175,9 +198,14 @@ export interface TakeResult {
 /**
  * The rows of a run (XD07 Data_Map A 1-4, XD06 Data_Map A 1-2), SYNC_STATUS 0 -> 1 (Uploading) and SYNC_DT = time of the
  * click / job (ID of the run), CHANGED_BY = user of [Sync] / job user:
- * - SYNC ([Sync]): Kanban SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current, OPERATION_TYPE 1, 2, 3, 5; Export rows of those headers
- *   (SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current); GTOPAS SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current.
- * - SCHEDULE (end-of-month job): the same on PERIOD Next with Kanban OPERATION_TYPE 4; GTOPAS rows of those parts.
+ * - SYNC ([Sync]): Kanban SYNC_STATUS 0, SYNC_DT NULL with PERIOD Current and OPERATION_TYPE 1-5, or PERIOD Next and
+ *   OPERATION_TYPE 4 (new part: AP POLE keeps one row per PERIOD + PART_NO, so a new part of the Next period can go now;
+ *   decision 15-Dec, the DR takes OP 4 only in the end-of-month job); Export rows of those headers (same PERIOD + PART_NO);
+ *   GTOPAS SYNC_STATUS 0, SYNC_DT NULL, PERIOD Current. GTOPAS has no PERIOD (one row per part + destination): a save on
+ *   the Next period writes no GTOPAS row (addRows gtopasPer).
+ * - SCHEDULE (end-of-month job): Kanban PERIOD Next with OPERATION_TYPE 4 not sent yet, their Export rows; GTOPAS waiting
+ *   rows of PERIOD Current first, then PERIOD Next (written by gtopasRollover just before). The GTOPAS part must run at the
+ *   month change, not before the last day of the Current period ends (time TBD).
  * - RESEND ([Re-send last Sync]): the rows with status 3 of the last run go back to 1 with the SYNC_DT of that run, so the robots
  *   read them again (XD07 Func_Flow BS227, XD06 BS224-BS225 'D/S re-sends the rows with status 3').
  */
@@ -190,13 +218,15 @@ export function takeRun(stg: StgRow[], type: RunType, curPer: string, nextPer: s
     for (const r of taken) Object.assign(r, { st: 1, chb: by, chd: at });
     return { stg: next, sdt, taken };
   }
-  const per = type === 'SYNC' ? curPer : nextPer;
-  const ops: OperationType[] = type === 'SYNC' ? [1, 2, 3, 5] : [4];
-  const waiting = (r: StgRow) => r.st === 0 && r.sdt === null && r.per === per;
-  const heads = next.filter((r) => r.tbl === 'KANBAN' && waiting(r) && r.op != null && ops.includes(r.op));
-  const hk = new Set(heads.map((r) => r.p));
-  const det = next.filter((r) => r.tbl === 'EXPORT' && waiting(r) && hk.has(r.p));
-  const gt = next.filter((r) => r.tbl === 'GTOPAS' && waiting(r) && (type === 'SYNC' || hk.has(r.p)));
+  const waiting = (r: StgRow) => r.st === 0 && r.sdt === null;
+  const isHead = (r: StgRow) => r.op != null && (type === 'SYNC'
+    ? (r.per === curPer && r.op >= 1 && r.op <= 5) || (r.per === nextPer && r.op === 4)
+    : r.per === nextPer && r.op === 4);
+  const heads = next.filter((r) => r.tbl === 'KANBAN' && waiting(r) && isHead(r));
+  const hk = new Set(heads.map((r) => `${r.per}|${r.p}`));
+  const det = next.filter((r) => r.tbl === 'EXPORT' && waiting(r) && hk.has(`${r.per}|${r.p}`));
+  const gtOf = (per: string) => next.filter((r) => r.tbl === 'GTOPAS' && waiting(r) && r.per === per);
+  const gt = type === 'SYNC' ? gtOf(curPer) : [...gtOf(curPer), ...gtOf(nextPer)];
   const taken = [...heads, ...det, ...gt];
   for (const r of taken) Object.assign(r, { st: 1, sdt: at, chb: by, chd: at });
   return { stg: next, sdt: taken.length ? at : null, taken };
@@ -374,7 +404,7 @@ export function seedStaging(parts: Part[], curPer: string): StgRow[] {
         const w = { ...base, src: 'SCREEN', by: 'D. Anggraini', dt: '2026-09-03 08:30' } as const;
         for (const d of p.dests.filter((x) => num(x.caseDay) > 0)) {
           rows.push({ ...w, tbl: 'EXPORT', act: 'DELETE', dest: d.destCode, ot: d.orderType, cd: 0, st: 0, sdt: null });
-          rows.push({ ...w, tbl: 'GTOPAS', act: 'DELETE', dest: d.destCode, st: 0, sdt: null });
+          if (p.per <= curPer) rows.push({ ...w, tbl: 'GTOPAS', act: 'DELETE', dest: d.destCode, st: 0, sdt: null });
         }
         rows.push({ ...w, tbl: 'KANBAN', act: 'KEEP', ps, pcs: num(p.pc), max: num(p.mc), op: 5, st: 0, sdt: null });
       }
@@ -383,8 +413,11 @@ export function seedStaging(parts: Part[], curPer: string): StgRow[] {
     for (const d of p.dests) {
       rows.push({ ...base, tbl: 'EXPORT', act: 'ADD', dest: d.destCode, ot: d.orderType, cd: num(d.caseDay), ...sync(sent) });
     }
-    for (const code of new Set(p.dests.map((d) => d.destCode))) {
-      rows.push({ ...base, tbl: 'GTOPAS', act: 'ADD', dest: code, ...sync(sent) });
+    // GTOPAS has no PERIOD: a Next-period part gets its GTOPAS rows at the month change (gtopasRollover)
+    if (p.per <= curPer) {
+      for (const code of new Set(p.dests.map((d) => d.destCode))) {
+        rows.push({ ...base, tbl: 'GTOPAS', act: 'ADD', dest: code, ...sync(sent) });
+      }
     }
     // a sent part shown No Sync: one change after the last send (Max Case/Day lowered by 1 on the screen), Kanban EDIT
     if (sent && pending) {
