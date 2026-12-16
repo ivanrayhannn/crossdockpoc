@@ -50,11 +50,11 @@ Rules for you, the agent:
 |---|---|
 | Function ID | XD09_UISS_Batch_MappingCustomerOrderPO |
 | Purpose | Gives every new customer order line a cross-dock PO line of the supplier and a case label. The result (TB_R_INSTRUCTION_H / _D) is the draft that screen XD10 shows, from which the user creates the ASN (delivery note). |
-| Trigger | Button **[Generate Draft]** on screen XD10 ASN Cross Dock Creation. There is no scheduler. |
+| Trigger | Button **[Re-Map]** on screen XD10 ASN Cross Dock Creation (TMMIN users only; called [Generate Draft] in the first XD09 requirement). There is no scheduler. |
 | Parameters | Process ID (the batch ID of the click) and Username (the logged-in user). |
 | Users | TMMIN D/S team and supplier users of screen XD10. |
 | Data before XD09 | XD08 writes order lines with ORDER_STATUS = '7' (ready to map). When GTOPAS cancels a line, XD08 sets UPD_STATUS = '2' on it. NSP writes the supplier POs into the manifest and part tables. |
-| Data after XD09 | XD10 shows _H / _D, lets the user hold a part (TB_R_INSTRUCTION_H.HOLD_STS) or a case (TB_R_INSTRUCTION_D.HOLD_STS = '1'), and submits the ASN (sets ALREADY_SUBMIT_STS = '1' and the label's USED_FLAG). |
+| Data after XD09 | XD10 shows _H / _D, lets TMMIN hold a part (TB_R_INSTRUCTION_H.HOLD_STS = '1') or the pieces of one customer order in a case (TB_R_INSTRUCTION_D.HOLD_STS = '1', key CASE_NO + CUSTOMER_ORDER_NO), and submits the ASN: ALREADY_SUBMIT_STS = '1' on the pieces, the label's USED_FLAG = '1', and TB_R_PRA_DAILY_ORDER_PART.REMAIN_QTY reduced by the delivered qty. |
 
 ### 1.1 Tables and columns
 
@@ -204,7 +204,7 @@ The whole flow runs in one stored procedure (section 3.2). Steps 3 to 8 run in o
 
 | No | Subject | Decision |
 |---|---|---|
-| D1 | Held rows | A _D row with HOLD_STS = '1' is never deleted or mapped again by XD09. It keeps its PO, CASE_NO and SEQ_NO, and its PO_QTY stays counted as used on its PO line. The value of a hold is '1'. Screen XD10 [Hold Case] must write '1'. |
+| D1 | Held rows | A _D row with HOLD_STS = '1' is never deleted or mapped again by XD09. It keeps its PO, CASE_NO and SEQ_NO, and its PO_QTY stays counted as used on its PO line. The value of a hold is '1'; XD10 [Hold Case] writes '1' and [Un-Hold Case] writes NULL. |
 | D2 | Case label | Find the label owner: B.SUB_SUPP_CD / B.SUB_SUPP_PLANT of the PO line's manifest when SUB_SUPP_CD is filled, else B.SUPPLIER_CD / B.SUPPLIER_PLANT. Then: (a) the owner has a free label in E (USED_FLAG IS NULL, ASN_LAST_SEQ IS NULL, and its CASE_NO is on no _D row): use the free label with the lowest CASE_LABEL_LAST_SEQ. (b) The owner has rows in E but none is free: insert a new label (2.4.3). (c) The owner has no row in E at all: error, message 5.b with the text of 2.6, stop the run and roll back. |
 | D3 | No split | An order line is never split over two PO lines. The whole line goes on the first PO line (in the order of step 4) whose open qty >= ORDER_STATUS_QTY of the line. If no PO line has enough open qty, the line is written without PO. |
 | D4 | Where the logic lives | In one SQL Server stored procedure. The MVC action only calls it and returns its result. |
@@ -222,7 +222,7 @@ The whole flow runs in one stored procedure (section 3.2). Steps 3 to 8 run in o
 | A6 | PCS_CASE | From D with PART_NO = the part and PERIOD = yyyyMM of the ORDER_DT. If there is no row or PCS_CASE is NULL or 0: error 5.b "No PCS_CASE for part {part} period {period}", stop and roll back. |
 | A7 | Held rows on an order line that is read again | It only happens when someone resets PO_MAPPED_FLAG. Keep the held rows. Insert only ORDER_STATUS_QTY minus the held pieces (nothing if all pieces are held). SEQ_NO continues after the highest SEQ_NO of the kept rows. |
 | A8 | HOLD_FLAG of A | Not checked. (The DR Data Map lists HOLD_FLAG = 'N'; the DR flow does not.) |
-| A9 | Two clicks at the same time | The procedure takes `sp_getapplock @Resource = 'XD09', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0`. If the lock is not granted, return ok = 0 with the text "Generate Draft is already running." and write nothing (no log). |
+| A9 | Two clicks at the same time | The procedure takes `sp_getapplock @Resource = 'XD09', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0`. If the lock is not granted, return ok = 0 with the text "Re-Map is already running." and write nothing (no log). |
 | A10 | Palletize code in the C80 message | When the owner has no row in E the palletize code is unknown; print '-'. |
 | A11 | Sequence overflow | If a new label would go past 'ZZ': error 5.b "Case label sequence is full for {code} / {plant} / {palletize}", stop and roll back. |
 
@@ -230,7 +230,7 @@ The whole flow runs in one stored procedure (section 3.2). Steps 3 to 8 run in o
 
 #### 2.4.1 Open qty of a PO line
 
-Open qty = C.REMAIN_QTY − SUM(_D.PO_QTY) of the _D rows with the same MANIFEST_NO and MANIFEST_ITEM that remain after step 5. The remaining rows are the submitted rows, the held rows, and the rows of order lines not read in step 2.
+Open qty = C.REMAIN_QTY − SUM(_D.PO_QTY) of the **not submitted** _D rows with the same MANIFEST_NO and MANIFEST_ITEM that remain after step 5: the held rows and the rows of order lines not read in step 2. Submitted rows are not counted, because XD10 [Submit ASN] already took their quantity off REMAIN_QTY (REMAIN_QTY = REMAIN_QTY − delivered qty).
 
 #### 2.4.2 Algorithm
 
@@ -361,7 +361,7 @@ Required structure:
 
 ### 3.3 MVC action and response
 
-- `POST XD10/GenerateDraft` (use the controller of screen XD10)
+- `POST ReMap` on the controller of screen XD10 (the XD10 brief names it `AsnCrossDockCreationController.ReMap`); TMMIN users only
 - `[Authorize]` with the same role / function check as the other XD10 actions
 - `[ValidateAntiForgeryToken]`
 - The user comes from the login session, never from the request.
@@ -584,7 +584,7 @@ Run R2, R3 and R4 one after the other on the result of R1. Start R5, R6 and R7 f
 | R5 hold | Fresh test data, run R1. Then set HOLD_STS = '1' on the 2 _D rows of 2026-11-11 S1036023, set PO_MAPPED_FLAG = NULL on that A line, and run `XD09_test_new_po.sql`. | Order lines read: S1036023 (11-NOV), S1036021 and S1036022 (10-NOV) (ORDERS 3). The 2 held rows stay unchanged (PO A7501275, CASE_NO 52383XEU, SEQ_NO 0001-0002, HOLD_STS '1') and nothing is inserted for S1036023 (A7). S1036021 gets A7501300 with CASE_NO 52383XF5 (2 pieces). S1036022 gets A7501300 with 52383XF6, 52383XF6, 52383XF7, 52383XF7. DELETED 6, INSERTED 6, NEW_LABELS 3. _H 2026-11-11: 18 pcs, CASE 9, SUBMIT_ASN_STS '1'. _H 2026-11-10: 12 pcs, CASE 6, SUBMIT_ASN_STS '1', DELIVERY_DATE 2026-11-16. PO_MAPPED_FLAG 'Y' on all three lines (MAPPED 3). |
 | R6 no label at all | Fresh test data, then delete all E rows of owner '5238' / '3'. | Log 1, 2, 3.a, 4, 4.a, 5, then 5.b with text "Error found : No Data CaseLable Available for Supplier/Sub Code 5238, Supplier/Sub Plant 3, Palletize Code -", then 7. OK 0. _D, _H, A and E are exactly as before the run. |
 | R7 all labels used | Fresh test data, then set USED_FLAG = 'Y' on all 12 E rows. | Run succeeds with the same PO assignment as R1. 12 new labels F5, F6, F7, F8, F9, FA, FB, FC, FD, FE, FF, FG are inserted (NEW_LABELS 12). The cases of R1 get them in order: ID1H6062 F5 F5; ID1H6144 F6; ID1H6171 F6 F7 F7; OS633334 F8; OS633359 F8 F9 F9 FA FA; S1036022 FB FB FC FC; S1036023 FD FD; 10-NOV OS633334 FE FE FF FF FG FG (all with prefix 52383X). |
-| R8 two clicks | Fresh test data. Start the procedure in two SQL sessions at the same moment (for example with `WAITFOR DELAY '00:00:05'` added temporarily after the applock). | One run ends with SUCCESS. The other returns OK 0 with "Generate Draft is already running." and writes nothing. |
+| R8 two clicks | Fresh test data. Start the procedure in two SQL sessions at the same moment (for example with `WAITFOR DELAY '00:00:05'` added temporarily after the applock). | One run ends with SUCCESS. The other returns OK 0 with "Re-Map is already running." and writes nothing. |
 
 **Check:** a table of R2 to R8 with expected and actual values, all equal.
 
@@ -601,7 +601,7 @@ Add the action of 3.3.
 
 ### Step 7: Button on screen XD10
 
-Wire [Generate Draft] with the project JS library, in the same way as the example screen of step 0:
+Wire [Re-Map] with the project JS library, in the same way as the example screen of step 0:
 
 - Disable the button and show the loading state while the request runs.
 - Show the modal with the messages and counts.
