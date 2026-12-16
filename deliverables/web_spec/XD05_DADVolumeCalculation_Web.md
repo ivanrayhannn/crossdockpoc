@@ -107,6 +107,36 @@ An Inactive part has no destination in GTOPAS:
 | XD01 / XD02 Active to Inactive on PERIOD N+1 | No row at the save; month change: DELETE for every destination of N |
 | Inactive back to Active | ADD per destination: at the save on PERIOD N, at the month change for N+1 |
 
+Rule of the month change, per part and destination code (a destination is kept while one of its ORDER_TYPE rows has Case/Day > 0; GTOPAS has no ORDER_TYPE and no Case/Day):
+
+| N | N+1 | Row in TB_H_STG_GTOPAS |
+|---|---|---|
+| Case/Day > 0 | Part Inactive | DELETE |
+| Case/Day > 0 | Case/Day 0, or no row (for example no demand in the 7 months read by XD05) | DELETE |
+| Case/Day 0 or no row | Case/Day > 0, part Active | ADD |
+| Case/Day > 0 | Case/Day > 0 (value changed or not) | none |
+
+Example, month change December (N) to January (N+1):
+
+| Part | Status N+1 | DESTINATION_CODE | Case/Day N | Case/Day N+1 | Row |
+|---|---|---|---|---|---|
+| A | Active | 9722D10 | 10 | 12 | none |
+| A | Active | 9811110 | 8 | 0 | DELETE |
+| A | Active | 9715310 | none | 5 | ADD |
+| B | Inactive | 9722D10 | 10 | 0 | DELETE |
+| B | Inactive | 9811110 | 6 | 0 | DELETE |
+
+Rows inserted (the constant fields DEPOT_CODE '01', MAKER_CODE 'A', DOMESTIC_OVERSEAS '2', TOPAS_ORDER_TYPE '3', ORDER_TRANSPORTATION_CODE '2' as the DR AZ164-AZ170):
+
+| PERIOD | ACTION | P_NO | DESTINATION_CODE | SOURCE | SYNC_STATUS | SYNC_DT |
+|---|---|---|---|---|---|---|
+| 202701 | DELETE | Part A | 9811110 | BATCH | 0 | NULL |
+| 202701 | ADD | Part A | 9715310 | BATCH | 0 | NULL |
+| 202701 | DELETE | Part B | 9722D10 | BATCH | 0 | NULL |
+| 202701 | DELETE | Part B | 9811110 | BATCH | 0 | NULL |
+
+The end-of-month job sends them in the same run, after the GTOPAS rows of N that were still waiting. A row already sent for the same part, destination and ACTION is not written again when the job runs twice.
+
 Decision 15-Dec: GTOPAS keeps one row per part + destination without PERIOD, so it follows the destinations of the period in use. The comparison step has no function in the DR yet.
 
 ### 3.8 How the XD05 rows are sent
