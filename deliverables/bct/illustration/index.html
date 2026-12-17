@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BCT illustrated example</title>
+<meta name="claude:search" content="An illustrated walkthrough of a BCT (business continuity test) for a crossdock order system. A drawn end-to-end flow from the part master screen through staging tables, Sync, a robot, GTOPAS and AP POLE to the result e-mail, then a storyboard of one scenario with screenshots for each evidence, and the same flow for a failure scenario. Similar to a test storyboard or end-to-end test walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#23292e);--ink:light-dark(#0e1012,#eef1f3);--mute:light-dark(#4a535b,#a7b0b8);
+--line:light-dark(#aab3ba,#3d464d);--red:#e8251a;--ok:light-dark(#1d7a3e,#5fd08a);--card:light-dark(#f4f6f7,#1d2226);
+--nsp:light-dark(#ffffff,#2a3036);--node:light-dark(#0e1012,#eef1f3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3vw,34px);margin-bottom:12px}h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+.lead{font-size:17px;color:var(--mute);margin-top:12px}
+nav.scroll{display:flex;gap:18px;margin-top:18px;font-size:15px;overflow-x:auto}
+nav a{color:var(--ink);text-underline-offset:3px;white-space:nowrap}
+.flow{margin-top:22px;background:var(--bg);border-radius:8px;padding:12px;overflow-x:auto}
+.flow svg{display:block;width:100%;min-width:760px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin-top:10px}
+.legend b{color:var(--ink)}
+.note{font-size:13px;color:var(--mute)}
+figure{margin:0}
+figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px;margin-top:10px}
+.trio .k{font-family:"Inter Tight",Inter,sans-serif;font-size:15px;font-weight:700;display:inline-block;background:var(--ink);color:var(--bg);padding:2px 8px;border-radius:3px;margin-bottom:8px}
+.steps{display:grid;gap:26px;margin-top:14px}
+.step{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:22px;padding-top:18px;border-top:2px solid var(--ink)}
+@media(max-width:820px){.step{grid-template-columns:1fr}}
+.ev{display:inline-block;font-weight:700;color:#fff;background:var(--red);padding:2px 8px;border-radius:3px;font-size:14px;margin-bottom:6px}
+.step dl{margin:10px 0 0;display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 10px;font-size:15px}
+.step dt{color:var(--mute)}.step dd{margin:0}
+.shots{display:grid;gap:10px}
+.mini{border-collapse:collapse;font-size:13px;background:var(--card)}
+.mini th,.mini td{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.mini th{background:var(--panel)}
+.scroll{overflow-x:auto}
+.mail{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:14px 16px;font-size:14px;max-width:560px}
+.mail .h{display:grid;grid-template-columns:5em 1fr;gap:2px 8px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+.mail .h span{color:var(--mute)}
+.ok{color:var(--ok);font-weight:700}.ng{color:var(--red);font-weight:700}
+.dark{background:var(--panel)}
+.tag{font-size:12px;color:var(--mute);border:1px dashed var(--line);padding:1px 6px;border-radius:3px;margin-left:6px;vertical-align:2px}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>BCT illustrated: one scenario from screen to AP POLE</h1>
+<p class="lead">Scenario 1.2: a D/S user activates a part. NSP keeps the change in staging, [Sync] hands it to the robot, the robot registers the destinations in GTOPAS and uploads the files to AP POLE, and an e-mail reports the result. Each red number is an evidence the tester captures.</p>
+<nav class="scroll"><a href="#flow">Flow</a><a href="#docs">Matrix to script</a><a href="#story">Step by step</a><a href="#abnormal">Abnormal example</a></nav>
+<div class="flow" id="flow"><svg id="fNormal" viewBox="0 0 1200 330" role="img" aria-label="End-to-end flow of scenario 1.2 with evidence points"></svg></div>
+<div class="legend"><span><b>Black path</b> data moves</span><span><b style="color:var(--red)">Red numbers</b> evidence of the script</span><span><b>Dashed</b> started by the robot</span></div>
+</div></header>
+
+<section class="band" id="docs"><div class="wrap">
+<h2>One matrix row becomes one script, and every script step leaves one screenshot</h2>
+<div class="trio">
+<figure><span class="k">1 BCT matrix</span><img src="img/matrix_rows.png" alt="BCT scenario matrix rows with O marks" loading="lazy"><figcaption>Row 2 marks Active, First send, Success and the functions XD01, XD06, XD07. Detail Result: "Part is activated and synced to AP POLE and GTOPAS."</figcaption></figure>
+<figure><span class="k">2 BCT script 1.2</span><img src="img/script_1_2.png" alt="Test Script sheet of scenario 1.2" loading="lazy"><figcaption>Sheet Test Script: data checks first, then the execution steps. Each step names its evidence.</figcaption></figure>
+<figure><span class="k">3 Evidence</span><img src="img/s3_edit_active.png" alt="Edit part data dialog with status Active" loading="lazy"><figcaption>Sheet Evidence: the tester pastes one screenshot per Evidence number, for example Evidence 3 after [Save].</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band dark" id="story"><div class="wrap">
+<h2>Scenario 1.2, step by step</h2>
+<p class="note">Screenshots come from the web prototype and the user guides, so their part numbers and periods (DUMMY-002, Sep / Nov 2026) differ from the script data (81110-0KA20, 202612). In a real test every evidence is the tester's own screenshot.</p>
+<div class="steps" id="steps"></div>
+</div></section>
+
+<section class="band" id="abnormal"><div class="wrap">
+<h2>Abnormal 1.15: GTOPAS fails, AP POLE waits, Re-send fixes it</h2>
+<p>The same path, but XD06 gets an error from GTOPAS. The robot stops before AP POLE and the e-mail says FAILED. After the cause is removed, [Re-send last Sync] runs the same run again: rows already in GTOPAS count as OK, then AP POLE is uploaded.</p>
+<div class="flow"><svg id="fFail" viewBox="0 0 1200 392" role="img" aria-label="Flow of abnormal scenario 1.15 with GTOPAS failure and re-send"></svg></div>
+<div class="trio" style="margin-top:20px">
+<div><h3>Evidence 4: XD06 FAILED</h3><p>Status of the robot run shows the failed GTOPAS row. XD07 is not started.</p></div>
+<div><h3>Evidence 5: e-mail FAILED</h3><p>The body lists the failed row and says AP POLE was not run.</p></div>
+<div><h3>Evidence 6 to 9: Re-send</h3><p>Run = MAX(SYNC_DT). GTOPAS row OK, file 3 EXPORT_POST uploaded, e-mail SUCCESS.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- drawn flow ---------- */
+const screen=(x,y,w,h,title,sub,fill)=>`<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${fill||'var(--nsp)'}" stroke="var(--node)" stroke-width="2"/>
+<rect x="${x}" y="${y}" width="${w}" height="16" rx="6" fill="var(--node)"/><circle cx="${x+10}" cy="${y+8}" r="2.5" fill="var(--bg)"/><circle cx="${x+18}" cy="${y+8}" r="2.5" fill="var(--bg)"/>
+<rect x="${x+12}" y="${y+26}" width="${w*0.5}" height="7" rx="2" fill="var(--line)"/><rect x="${x+12}" y="${y+39}" width="${w-24}" height="5" rx="2" fill="var(--line)"/><rect x="${x+12}" y="${y+49}" width="${w-40}" height="5" rx="2" fill="var(--line)"/>
+<rect x="${x+w/2-17}" y="${y+h}" width="34" height="10" fill="var(--node)"/><rect x="${x+w/2-34}" y="${y+h+10}" width="68" height="5" rx="2" fill="var(--node)"/>
+<text x="${x+w/2}" y="${y+h+36}" text-anchor="middle" font-weight="700" font-size="16" fill="var(--ink)">${title}</text>
+<text x="${x+w/2}" y="${y+h+55}" text-anchor="middle" font-size="13" fill="var(--mute)">${sub}</text></g>`;
+const db=(x,y,title,sub)=>`<g><path d="M${x} ${y+12} v62 a40 12 0 0 0 80 0 v-62" fill="var(--nsp)" stroke="var(--node)" stroke-width="2"/>
+<ellipse cx="${x+40}" cy="${y+12}" rx="40" ry="12" fill="var(--panel)" stroke="var(--node)" stroke-width="2"/>
+<path d="M${x} ${y+38} a40 12 0 0 0 80 0 M${x} ${y+58} a40 12 0 0 0 80 0" fill="none" stroke="var(--line)" stroke-width="2"/>
+<text x="${x+40}" y="${y+112}" text-anchor="middle" font-weight="700" font-size="16" fill="var(--ink)">${title}</text>
+<text x="${x+40}" y="${y+131}" text-anchor="middle" font-size="13" fill="var(--mute)">${sub}</text></g>`;
+const robot=(x,y,title,sub)=>`<g><rect x="${x+12}" y="${y+18}" width="64" height="52" rx="10" fill="var(--nsp)" stroke="var(--node)" stroke-width="2"/>
+<line x1="${x+44}" y1="${y+18}" x2="${x+44}" y2="${y+4}" stroke="var(--node)" stroke-width="2"/><circle cx="${x+44}" cy="${y+4}" r="4" fill="var(--red)"/>
+<circle cx="${x+32}" cy="${y+40}" r="6" fill="var(--node)"/><circle cx="${x+56}" cy="${y+40}" r="6" fill="var(--node)"/><rect x="${x+30}" y="${y+54}" width="28" height="5" rx="2" fill="var(--line)"/>
+<rect x="${x+2}" y="${y+34}" width="10" height="20" rx="3" fill="var(--node)"/><rect x="${x+76}" y="${y+34}" width="10" height="20" rx="3" fill="var(--node)"/>
+<text x="${x+44}" y="${y+100}" text-anchor="middle" font-weight="700" font-size="16" fill="var(--ink)">${title}</text>
+<text x="${x+44}" y="${y+119}" text-anchor="middle" font-size="13" fill="var(--mute)">${sub}</text></g>`;
+const mail=(x,y,title,sub,col)=>`<g><rect x="${x}" y="${y+14}" width="90" height="58" rx="4" fill="var(--nsp)" stroke="var(--node)" stroke-width="2"/>
+<path d="M${x} ${y+16} l45 32 l45 -32" fill="none" stroke="var(--node)" stroke-width="2"/>
+<rect x="${x+58}" y="${y}" width="${col==='var(--red)'?54:62}" height="20" rx="3" fill="${col}"/><text x="${x+58+(col==='var(--red)'?27:31)}" y="${y+14}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${col==='var(--red)'?'FAILED':'SUCCESS'}</text>
+<text x="${x+45}" y="${y+100}" text-anchor="middle" font-weight="700" font-size="16" fill="var(--ink)">${title}</text>
+<text x="${x+45}" y="${y+119}" text-anchor="middle" font-size="13" fill="var(--mute)">${sub}</text></g>`;
+const ev=(x,y,n)=>`<g><circle cx="${x}" cy="${y}" r="14" fill="var(--red)"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${n}</text></g>`;
+const arrow=(d,dash,col)=>`<path d="${d}" fill="none" stroke="${col||'var(--node)'}" stroke-width="2.5" ${dash?'stroke-dasharray="7 6"':''} marker-end="url(#ah${col?'r':''})"/>`;
+const defs=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--node)"/></marker>
+<marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>`;
+const lbl=(x,y,t,col)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="13" fill="${col||'var(--mute)'}">${t}</text>`;
+function flow(fail){
+  let s=defs;
+  s+=screen(20,40,150,90,'NSP XD01','Edit status, [Sync]');
+  s+=db(250,36,'Staging','KANBAN, EXPORT, GTOPAS');
+  s+=robot(420,40,'RPA parent','CDX_SYNC_PARENT');
+  s+=screen(610,10,150,70,'GTOPAS','WVJA5204 XD06',fail?'light-dark(#ffe1de,#4a1d1a)':'');
+  s+=screen(610,178,150,70,'AP POLE','XD07 3 files');
+  s+=mail(1000,60,'E-mail',fail?'FAILED, row listed':'SUCCESS',fail?'var(--red)':'var(--ok)');
+  s+=arrow('M172 92 H246')+lbl(209,82,'[Save]');
+  s+=arrow('M332 92 H424')+lbl(378,82,'[Sync]');
+  s+=arrow('M510 72 C560 72 560 52 606 52',1)+lbl(560,40,'1st');
+  if(fail){
+    s+=`<g><line x1="770" y1="22" x2="800" y2="52" stroke="var(--red)" stroke-width="6"/><line x1="800" y1="22" x2="770" y2="52" stroke="var(--red)" stroke-width="6"/></g>`;
+    s+=`<path d="M510 104 C560 104 560 218 606 218" fill="none" stroke="var(--line)" stroke-width="2.5" stroke-dasharray="3 6"/>`+lbl(500,200,'not started','var(--red)');
+    s+=arrow('M800 70 C900 70 920 96 996 96',1,'var(--red)');
+    s+=arrow('M1045 190 C1045 380 300 380 95 230',0,'var(--red)')+lbl(640,372,'D/S fixes the cause, clicks [Re-send last Sync]: same run MAX(SYNC_DT), GTOPAS row OK, then AP POLE','var(--red)');
+    s+=ev(16,172,6)+ev(832,32,4)+ev(1090,40,5)+ev(800,262,8);
+  } else {
+    s+=arrow('M510 104 C560 104 560 218 606 218',1)+lbl(490,200,'2nd, if GTOPAS OK');
+    s+=arrow('M768 46 C900 46 920 90 996 90',1);
+    s+=arrow('M768 214 C900 214 920 120 996 120',1);
+    s+=ev(130,30,3)+ev(330,30,4)+ev(460,22,5)+ev(800,20,6)+ev(800,190,7)+ev(1090,40,8)+ev(792,290,9);
+    s+=`<text x="814" y="295" font-size="13" fill="var(--mute)">screen shows the part</text>`;
+  }
+  return s;
+}
+document.getElementById('fNormal').innerHTML=flow(false);
+document.getElementById('fFail').innerHTML=flow(true);
+
+/* ---------- storyboard of script 1.2 ---------- */
+const PART=['PART_NO','PERIOD','PCS_CASE','MAX_CASE_DAY','PART_STATUS'];
+const steps=[
+ {ev:1,f:'Data part in DB NSP',act:'Check TB_M_PART_CANDIDATE and TB_M_PART_CANDIDATE_DEST, PART_NO 81110-0KA20, PERIOD 202612.',exp:'PART_STATUS = 0 (Candidate). Destinations 9722D10 = 12, 9811110 = 8.',
+  html:`<div class="scroll"><table class="mini"><tr>${PART.map(c=>`<th>${c}</th>`).join('')}</tr><tr><td>81110-0KA20</td><td>202612</td><td>8</td><td>20</td><td>0</td></tr></table></div>
+  <div class="scroll" style="margin-top:8px"><table class="mini"><tr><th>DEST_CODE</th><th>CASE_DAY</th><th>PCS_DAY</th><th>PERCENTAGE</th></tr><tr><td>9722D10</td><td>12</td><td>96</td><td>60</td></tr><tr><td>9811110</td><td>8</td><td>64</td><td>40</td></tr></table></div>
+  <p class="note" style="margin-top:6px">Data of the script (sheet Data Preparation). Evidence: query result.</p>`},
+ {ev:2,f:'Staging tables (DB NSP)',act:'Check the three staging tables for the part.',exp:'Data not exist (first send).',html:`<p class="note">Evidence: empty query result of TB_H_STG_APPOLE_KANBAN, TB_H_STG_APPOLE_EXPORT and TB_H_STG_GTOPAS.</p>`},
+ {ev:3,f:'Cross Dock Part Master (XD01)',act:'Search the part, [Edit], Part Status Active, [Save].',exp:'"81110-0KA20 updated successfully."',img:[['s3_edit_active.png','Edit part data with status Active (prototype)']]},
+ {ev:4,f:'Staging tables (DB NSP)',act:'Check the rows waiting for [Sync] (SYNC_STATUS 0).',exp:'Kanban 1 row ADD, OPERATION_TYPE 4. Export 2 rows ADD. GTOPAS 2 rows ADD.',img:[['s4_staging_kanban.png','Query of the Kanban staging view (user guide example)']]},
+ {ev:5,f:'Cross Dock Part Master (XD01)',act:'Click [Sync] and confirm.',exp:'Sync Status Waiting. Staging rows SYNC_STATUS 1 with the SYNC_DT of the click.',img:[['s5_sync.png','[Sync] on the Crossdock Master screen (prototype)']]},
+ {ev:6,f:'RPA XD06 GTOPAS',act:'The parent flow starts XD06 first. Open GTOPAS WVJA5204, Depot Code 01.',exp:'9722D10 and 9811110 added. Message "MZD34006FEI: Registration completed."',img:[['s6_gtopas_rows.png','GTOPAS rows of the run (user guide example)']]},
+ {ev:7,f:'RPA XD07 AP POLE',act:'XD07 builds the files of the run and uploads them in file order.',exp:'File 2 KANBAN: ADD 8 / 20. File 3 EXPORT_POST: 9722D-10 = 12, 98111-10 = 8.',img:[['s7_file_kanban.png','File 2 KANBAN (user guide example)'],['s7_file_export.png','File 3 EXPORT_POST (user guide example)']]},
+ {ev:8,f:'Notification e-mail',act:'Open the RPA e-mail of the run.',exp:'Result SUCCESS.',html:`<div class="mail"><div class="h"><span>Subject</span><b>[Crossdock Sync] SUCCESS</b><span>Run</span><span style="color:var(--ink)">SYNC_DT 2026-12-15 09:00</span></div>
+  <div>XD06 GTOPAS: <span class="ok">SUCCESS</span>, 2 rows</div><div>XD07 AP POLE: <span class="ok">SUCCESS</span>, file 2 KANBAN, file 3 EXPORT_POST</div></div>
+  <p class="note" style="margin-top:6px">Drawn example of the e-mail, not a screenshot. The real layout is in UISS XD07 4.4.</p>`},
+ {ev:9,f:'AP POLE screen',act:'Search the part (Part No without "-") for Effective Month 202612.',exp:'Kanban: Shipping Box Qty 8, Max 20. Export: 9722D-10 = 12, 98111-10 = 8.',img:[['s8_appole.jpg','AP POLE Cross Dock Kanban Part Master (photo from the user guide)']]},
+];
+document.getElementById('steps').innerHTML=steps.map(s=>`<article class="step"><div><span class="ev">Evidence ${s.ev}</span><h3>${esc(s.f)}</h3>
+<dl><dt>Do</dt><dd>${esc(s.act)}</dd><dt>Expected</dt><dd>${esc(s.exp)}</dd></dl></div>
+<div class="shots">${s.img?s.img.map(([src,cap])=>`<figure><img src="img/${src}" alt="${esc(cap)}" loading="lazy"><figcaption>${esc(cap)}</figcaption></figure>`).join(''):s.html}</div></article>`).join('');
+}
+</script>
+</body>
+</html>
