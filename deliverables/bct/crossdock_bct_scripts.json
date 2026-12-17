@@ -3000,8 +3000,9 @@
   {
    "no": "1.9",
    "preparation": [
-    "Actual demand of the part synched from GTOPAS (XD04)",
-    "Active part with Min MAD 100"
+    "Actual demand synched by XD04 (TB_R_ACTUAL_DEMAND_SUMMARY), range 6 months",
+    "Candidate part 04465-0KA60 and Active part 52159-0KA30 in period 202612",
+    "Run on day D of December (2026-12-27 10:00): Next period 202701"
    ],
    "steps": [
     {
@@ -3013,13 +3014,18 @@
       "- Check data on table",
       "  TB_R_ACTUAL_DEMAND_SUMMARY",
       "Condition:",
-      "  PART_NO = '04465-0KA60'"
+      "  PART_NO IN ('04465-0KA60', '52159-0KA30')"
      ],
      "checking": [
-      "- Check the demand rows"
+      "- Check the demand rows of the two parts",
+      "- Range of months (system master) = 6: 202606 - 202611"
      ],
      "expected": [
-      "- Data exist for 9722D-10 and 98111-10"
+      "- 04465-0KA60: 13 rows, 3 destinations",
+      "  (1 row in 202605, outside the range)",
+      "- 52159-0KA30: 6 rows, 9722D10",
+      "- CREATED_DT later than DATA_DT of the last",
+      "  successful XD05 run (new data from XD04)"
      ],
      "evidence": true
     },
@@ -3028,15 +3034,19 @@
      "procedure": [
       "- Check data on table",
       "  TB_M_PART_CANDIDATE",
+      "  TB_M_PART_CANDIDATE_DEST",
       "Condition:",
-      "  PART_NO = '04465-0KA60'",
-      "  PERIOD = '202612'"
+      "  PART_NO IN ('04465-0KA60', '52159-0KA30')"
      ],
      "checking": [
-      "- Check the part"
+      "- Check the parts of period 202612",
+      "- Check rows of period 202701"
      ],
      "expected": [
-      "- Active, MIN_MAD 100"
+      "- 04465-0KA60: Candidate (0), Min MAD 300, Max 10",
+      "- 52159-0KA30: Active (2), Min MAD 200,",
+      "  Max 5, 9722D10 = 5",
+      "- Period 202701: data not exist"
      ],
      "evidence": true
     },
@@ -3044,16 +3054,20 @@
      "section": "Execution"
     },
     {
-     "function": "DAD Volume Calculation (XD05)",
+     "function": "Cross Dock Part Master Screen (XD01)",
      "procedure": [
-      "- Cross Dock Part Master Screen (XD01)",
-      "- Click [Calc DAD] and confirm"
+      "- Open tab Cross Dock Kanban Part Master",
+      "- Click [Calc DAD] and confirm",
+      "  (or wait for the scheduled run after XD04)"
      ],
      "checking": [
-      "- Check the information message"
+      "- Check the screen after the click"
      ],
      "expected": [
-      "- System shows the process ID of the calculation"
+      "- XD05 starts: process 1, then process 2",
+      "  (RUN_TYPE MANUAL)",
+      "- Message of the button: to confirm,",
+      "  not in DR XD01"
      ],
      "evidence": true
     },
@@ -3067,57 +3081,209 @@
       "- Check the log messages"
      ],
      "expected": [
-      "- Process 1 and process 2 end with success"
+      "- LOG1 \"DAD volume calculation started",
+      "  (MANUAL, retry 0). Range 202606 - 202611.\"",
+      "- LOG2 \"... ended. Status SUCCESS,",
+      "  calculated 2, status changed 2.\"",
+      "- LOG8 \"Mapping destination calculation",
+      "  started (MANUAL, retry 0). Period 202701,",
+      "  range 202606 - 202611.\"",
+      "- LOG9 \"... ended. Status SUCCESS,",
+      "  parts 1, mapping changed 1.\"",
+      "- Counts when only these two parts exist"
      ],
      "evidence": true
     },
     {
-     "function": "Calculation result in DB NSP",
+     "function": "Calculation result (process 1)",
      "procedure": [
       "- Check data on table",
       "  TB_R_PART_MAD_RESULT",
       "Condition:",
-      "  PART_NO = '04465-0KA60'",
       "  PERIOD = '202701'"
      ],
      "checking": [
-      "- Check the result row"
+      "- Check one row per part",
+      "- AVG_MAD = TOTAL_MAD / 6, 2 decimals,",
+      "  not rounded; 202608 counts 0"
      ],
      "expected": [
-      "- AVG_MAD >= MIN_MAD 100",
-      "- NEW_STATUS = 2 (Active)"
+      "- 04465-0KA60: TOTAL 1900.65, AVG 316.77",
+      "  >= Min MAD 300: 0 -> 2 (Active)",
+      "- 52159-0KA30: TOTAL 900.00, AVG 150.00",
+      "  < Min MAD 200: 2 -> 1 (Inactive)",
+      "- MONTH_FROM 202606, MONTH_TO 202611,",
+      "  NUM_OF_MONTH 6"
      ],
      "evidence": true
     },
     {
-     "function": "Data part in DB NSP",
+     "function": "Part master, next period",
      "procedure": [
       "- Check data on table",
       "  TB_M_PART_CANDIDATE",
+      "Condition:",
+      "  PERIOD IN ('202612', '202701')"
+     ],
+     "checking": [
+      "- Check the new rows of 202701",
+      "- Check the rows of 202612"
+     ],
+     "expected": [
+      "- 202701 04465-0KA60: PART_STATUS 2 (Active)",
+      "- 202701 52159-0KA30: PART_STATUS 1 (Inactive)",
+      "- PCS/Case, Max Case/Day, Min MAD copied",
+      "  from 202612",
+      "- LAST_SOURCE = CALC, CALC_DT = run time",
+      "- 202612 rows not changed (Current period)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Destination mapping, next period",
+     "procedure": [
+      "- Check data on table",
       "  TB_M_PART_CANDIDATE_DEST",
       "Condition:",
-      "  PART_NO = '04465-0KA60'",
       "  PERIOD = '202701'"
      ],
      "checking": [
-      "- Check the part of the new period"
+      "- Check the rows of the Active part",
+      "- Result MAD per buyer + PD code,",
+      "  N + S summed"
      ],
      "expected": [
-      "- CALC_DT = date of the calculation",
-      "- Case/Day per destination of the new period"
+      "- Result MAD:",
+      "  9722D10 1050.40",
+      "  9811110 640.25",
+      "  9655510 210.00",
+      "- Target 5.53 / 3.37 / 1.10",
+      "- Rounded down 5 / 3 / 1, +1 to 9722D10",
+      "  (largest fraction)",
+      "- Case/Day:",
+      "  9722D10 = 6",
+      "  9811110 = 3",
+      "  9655510 = 1",
+      "  (total = Max 10)",
+      "- ORDER_TYPE **, PCS_DAY = Case/Day x 6",
+      "- 52159-0KA30: no row (Inactive)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "History in DB NSP",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_PART_CANDIDATE",
+      "Condition:",
+      "  PERIOD = '202701'",
+      "  SOURCE = 'BATCH'"
+     ],
+     "checking": [
+      "- Check the history of the two parts"
+     ],
+     "expected": [
+      "- 04465-0KA60 CALC PART_STATUS 0 -> 2,",
+      "  \"Average MAD 316.77 vs Min MAD 300\"",
+      "- 52159-0KA30 CALC PART_STATUS 2 -> 1,",
+      "  \"Average MAD 150.00 vs Min MAD 200\"",
+      "- 04465-0KA60 MAPPING CASE_DAY per",
+      "  destination, NULL -> new value",
+      "- 52159-0KA30 MAPPING 9722D10 5 -> NULL",
+      "  (to confirm for an Inactive part)"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Staging tables (DB NSP)",
+     "procedure": [
+      "- Check data on table",
+      "  TB_H_STG_APPOLE_KANBAN",
+      "  TB_H_STG_APPOLE_EXPORT",
+      "  TB_H_STG_GTOPAS",
+      "Condition:",
+      "  PERIOD = '202701'",
+      "  SYNC_STATUS = 0"
+     ],
+     "checking": [
+      "- Check the rows written by XD05",
+      "  (SOURCE BATCH)"
+     ],
+     "expected": [
+      "- Kanban ADD 04465-0KA60 status 2, OT 4",
+      "- Kanban ADD 52159-0KA30 status 1, OT 3",
+      "  (Max 5 = Max sent for 202612)",
+      "- Export ADD 04465-0KA60 per destination",
+      "- Export DELETE 52159-0KA30 9722D-10 0",
+      "- GTOPAS ADD 04465-0KA60 x 3",
+      "- GTOPAS DELETE 52159-0KA30 9722D10",
+      "- GTOPAS rows are sent at the Period",
+      "  Rollover (1-Jan)"
      ],
      "evidence": true
     },
     {
      "function": "Cross Dock Part Master Screen (XD01)",
      "procedure": [
-      "- Open the screen"
+      "- Tab Cross Dock Kanban Part Master",
+      "- Period 2027-01, Part No 04465-0KA60,",
+      "  52159-0KA30",
+      "- Click [Search]"
      ],
      "checking": [
-      "- Check Last Calc"
+      "- Check the grid and Last Calc"
      ],
      "expected": [
-      "- Last Calc = date and time of the run"
+      "- 04465-0KA60 202701: Min MAD 300, PCS/Case 6,",
+      "  Max 10, Total PCS/Day 60, \"2 - Active\"",
+      "- 52159-0KA30 202701: Min MAD 200, PCS/Case 4,",
+      "  Max 5, Total PCS/Day 20, \"1 - Inactive\"",
+      "- Last Calc = 2026-12-27 10:00",
+      "- Rows of 2027-01 are view only"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Cross Dock Kanban Part Master",
+      "- Period 2026-12, same parts, [Search]"
+     ],
+     "checking": [
+      "- Check the Current period"
+     ],
+     "expected": [
+      "- 04465-0KA60 \"0 - Candidate\", 52159-0KA30",
+      "  \"2 - Active\": not changed until",
+      "  the Period Rollover"
+     ],
+     "evidence": true
+    },
+    {
+     "function": "Cross Dock Part Master Screen (XD01)",
+     "procedure": [
+      "- Tab Export Customer Cross Dock Master",
+      "- Calculation Period 01-2027, Part No",
+      "  04465-0KA60, 52159-0KA30",
+      "- Click [Search], expand the part"
+     ],
+     "checking": [
+      "- Check the parent row and the",
+      "  destination rows"
+     ],
+     "expected": [
+      "- 04465-0KA60: PCS/Case 6, Max Case/Day 10,",
+      "  Allocated 10, Total PCS/Day 60, 100%,",
+      "  \"0 - No Sync\"",
+      "- 9722D10 TOYOTA MOTOR CORPORATION:",
+      "  ** 202701 Case/Day 6, Pcs/Day 36, 60%",
+      "- 9811110 HOTAI MOTOR CO LTD:",
+      "  ** 202701 Case/Day 3, Pcs/Day 18, 30%",
+      "- 9655510 TOYOTA MOTOR THAILAND:",
+      "  ** 202701 Case/Day 1, Pcs/Day 6, 10%",
+      "- 52159-0KA30: not listed (no destination",
+      "  in 202701)",
+      "- Edit / Delete not offered (Next period)"
      ],
      "evidence": true
     }
@@ -3133,52 +3299,185 @@
       "DEMAND_MONTH_YEAR",
       "PART_NO",
       "MAD",
-      "DAD",
-      "N01_QTY",
-      "N02_QTY",
-      "N03_QTY",
-      "N04_QTY",
-      "N05_QTY",
-      "N06_QTY",
-      "NUM_OF_WORKINGDAY_6M"
+      "CREATED_DT"
      ],
      "rows": [
       [
        "9722D",
        "10",
-       "1",
-       "202612",
+       "N",
+       "202605",
        "04465-0KA60",
-       130.5,
-       6.2,
-       120,
-       135,
-       128,
-       140,
-       125,
-       135,
-       126
+       300.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202606",
+       "04465-0KA60",
+       180.5,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202607",
+       "04465-0KA60",
+       175.2,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202609",
+       "04465-0KA60",
+       190.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202610",
+       "04465-0KA60",
+       210.3,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "S",
+       "202610",
+       "04465-0KA60",
+       90.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202611",
+       "04465-0KA60",
+       204.4,
+       "2026-12-26 22:00"
       ],
       [
        "98111",
        "10",
-       "1",
-       "202612",
+       "N",
+       "202606",
        "04465-0KA60",
-       85.0,
-       4.0,
-       80,
-       90,
-       82,
-       88,
-       84,
-       86,
-       126
+       150.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "98111",
+       "10",
+       "N",
+       "202607",
+       "04465-0KA60",
+       160.25,
+       "2026-12-26 22:00"
+      ],
+      [
+       "98111",
+       "10",
+       "N",
+       "202610",
+       "04465-0KA60",
+       170.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "98111",
+       "10",
+       "N",
+       "202611",
+       "04465-0KA60",
+       160.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "96555",
+       "10",
+       "N",
+       "202609",
+       "04465-0KA60",
+       95.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "96555",
+       "10",
+       "N",
+       "202611",
+       "04465-0KA60",
+       115.0,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202606",
+       "52159-0KA30",
+       160,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202607",
+       "52159-0KA30",
+       150,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202608",
+       "52159-0KA30",
+       140,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202609",
+       "52159-0KA30",
+       150,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202610",
+       "52159-0KA30",
+       150,
+       "2026-12-26 22:00"
+      ],
+      [
+       "9722D",
+       "10",
+       "N",
+       "202611",
+       "52159-0KA30",
+       150,
+       "2026-12-26 22:00"
       ]
-     ]
+     ],
+     "note": "Range 202606 - 202611: the 202605 row is not used; part 04465-0KA60 has no row in 202608 (counts 0)."
     },
     {
-     "title": "Data part in DB NSP",
+     "title": "Data part in DB NSP (Current period)",
      "table": "TB_M_PART_CANDIDATE",
      "columns": [
       "PART_NO",
@@ -3190,25 +3489,546 @@
       "TOTAL_PCS_DAY",
       "PART_STATUS",
       "SYNC_STATUS",
-      "LAST_SOURCE"
+      "LAST_SOURCE",
+      "CALC_DT"
      ],
      "rows": [
       [
        "04465-0KA60",
        "202612",
        "PAD KIT DISC BRAKE FR",
-       100,
+       300,
        6,
-       30,
-       180,
+       10,
+       60,
+       "0",
+       "0",
+       "SCREEN",
+       ""
+      ],
+      [
+       "52159-0KA30",
+       "202612",
+       "COVER RR BUMPER",
+       200,
+       4,
+       5,
+       20,
        "2",
        "2",
-       "SCREEN"
+       "SCREEN",
+       "2026-11-27"
+      ]
+     ]
+    },
+    {
+     "title": "Destination mapping in DB NSP (Current period)",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "52159-0KA30",
+       "9722D10",
+       "202612",
+       "**",
+       5,
+       20,
+       100
+      ]
+     ]
+    },
+    {
+     "title": "Sent rows of the Current period",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202612",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "521590KA30",
+       "2",
+       5,
+       "SCREEN",
+       "1",
+       "2026-12-15 09:00"
+      ]
+     ]
+    },
+    {
+     "title": "Destination master",
+     "table": "TB_M_H0125_DESTINATION",
+     "columns": [
+      "DESTINATION_CD",
+      "CUSTOMER_CD",
+      "DESTINATION_NAME_ENG",
+      "COUNTRY_NAME_ENG",
+      "REGION_CD"
+     ],
+     "rows": [
+      [
+       "9722D10",
+       "9722D10",
+       "TOYOTA MOTOR CORPORATION",
+       "JAPAN",
+       "AS"
+      ],
+      [
+       "9811110",
+       "9811110",
+       "HOTAI MOTOR CO LTD",
+       "TAIWAN",
+       "AS"
+      ],
+      [
+       "9655510",
+       "9655510",
+       "TOYOTA MOTOR THAILAND",
+       "THAILAND",
+       "AS"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_R_PART_MAD_RESULT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "MONTH_FROM",
+      "MONTH_TO",
+      "NUM_OF_MONTH",
+      "TOTAL_MAD",
+      "AVG_MAD",
+      "MIN_MAD",
+      "OLD_STATUS",
+      "NEW_STATUS"
+     ],
+     "rows": [
+      [
+       "202701",
+       "04465-0KA60",
+       "202606",
+       "202611",
+       6,
+       1900.65,
+       316.77,
+       300,
+       "0",
+       "2"
+      ],
+      [
+       "202701",
+       "52159-0KA30",
+       "202606",
+       "202611",
+       6,
+       900.0,
+       150.0,
+       200,
+       "2",
+       "1"
+      ]
+     ],
+     "note": "Named TB_R_PART_DAD_RESULT in UISS XD05; final ERD name used here."
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_M_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "PART_NAME",
+      "MIN_MAD",
+      "PCS_CASE",
+      "MAX_CASE_DAY",
+      "TOTAL_PCS_DAY",
+      "PART_STATUS",
+      "SYNC_STATUS",
+      "LAST_SOURCE",
+      "CALC_DT"
+     ],
+     "rows": [
+      [
+       "04465-0KA60",
+       "202701",
+       "PAD KIT DISC BRAKE FR",
+       300,
+       6,
+       10,
+       60,
+       "2",
+       "0",
+       "CALC",
+       "2026-12-27 10:00"
+      ],
+      [
+       "52159-0KA30",
+       "202701",
+       "COVER RR BUMPER",
+       200,
+       4,
+       5,
+       20,
+       "1",
+       "0",
+       "CALC",
+       "2026-12-27 10:00"
+      ]
+     ]
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_M_PART_CANDIDATE_DEST",
+     "columns": [
+      "PART_NO",
+      "DEST_CODE",
+      "PERIOD",
+      "ORDER_TYPE",
+      "CASE_DAY",
+      "PCS_DAY",
+      "PERCENTAGE"
+     ],
+     "rows": [
+      [
+       "04465-0KA60",
+       "9722D10",
+       "202701",
+       "**",
+       6,
+       36,
+       60
+      ],
+      [
+       "04465-0KA60",
+       "9811110",
+       "202701",
+       "**",
+       3,
+       18,
+       30
+      ],
+      [
+       "04465-0KA60",
+       "9655510",
+       "202701",
+       "**",
+       1,
+       6,
+       10
+      ]
+     ],
+     "note": "PERCENTAGE = Pcs/Day / Total PCS/Day, rounded up (screen rule). UISS XD05 says share of MAD: to confirm."
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_H_PART_CANDIDATE",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "EVENT_TYPE",
+      "SOURCE",
+      "DEST_CODE",
+      "FIELD_NAME",
+      "OLD_VALUE",
+      "NEW_VALUE",
+      "REMARK"
+     ],
+     "rows": [
+      [
+       "04465-0KA60",
+       "202701",
+       "CALC",
+       "BATCH",
+       "",
+       "PART_STATUS",
+       "0",
+       "2",
+       "Average MAD 316.77 vs Min MAD 300"
+      ],
+      [
+       "52159-0KA30",
+       "202701",
+       "CALC",
+       "BATCH",
+       "",
+       "PART_STATUS",
+       "2",
+       "1",
+       "Average MAD 150.00 vs Min MAD 200"
+      ],
+      [
+       "04465-0KA60",
+       "202701",
+       "MAPPING",
+       "BATCH",
+       "9722D10",
+       "CASE_DAY",
+       "",
+       "6",
+       ""
+      ],
+      [
+       "04465-0KA60",
+       "202701",
+       "MAPPING",
+       "BATCH",
+       "9811110",
+       "CASE_DAY",
+       "",
+       "3",
+       ""
+      ],
+      [
+       "04465-0KA60",
+       "202701",
+       "MAPPING",
+       "BATCH",
+       "9655510",
+       "CASE_DAY",
+       "",
+       "1",
+       ""
+      ],
+      [
+       "52159-0KA30",
+       "202701",
+       "MAPPING",
+       "BATCH",
+       "9722D10",
+       "CASE_DAY",
+       "5",
+       "",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_H_STG_APPOLE_KANBAN",
+     "columns": [
+      "PART_NO",
+      "PERIOD",
+      "ACTION",
+      "PART_STATUS",
+      "OPERATOR_ID",
+      "PART_NAME",
+      "SHIPPING_BOX_QTY",
+      "MAX_SHIPPING_BOX_QTY",
+      "OPERATION_TYPE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "04465-0KA60",
+       "202701",
+       "ADD",
+       "2",
+       "P6",
+       "PAD KIT DISC BRAKE FR",
+       6,
+       10,
+       "4",
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "52159-0KA30",
+       "202701",
+       "ADD",
+       "1",
+       "P6",
+       "COVER RR BUMPER",
+       4,
+       5,
+       "3",
+       "BATCH",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_H_STG_APPOLE_EXPORT",
+     "columns": [
+      "PERIOD",
+      "PART_NO",
+      "DEST_CODE",
+      "BUYER_PD",
+      "ORDER_TYPE",
+      "ACTION",
+      "NSP_PART_NO",
+      "TRANSPORT_CODE",
+      "MAX_SHIPPING_BOX_PCS",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202701",
+       "04465-0KA60",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "ADD",
+       "044650KA60",
+       "2",
+       6,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202701",
+       "04465-0KA60",
+       "9811110",
+       "98111-10",
+       "**",
+       "ADD",
+       "044650KA60",
+       "2",
+       3,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202701",
+       "04465-0KA60",
+       "9655510",
+       "96555-10",
+       "**",
+       "ADD",
+       "044650KA60",
+       "2",
+       1,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202701",
+       "52159-0KA30",
+       "9722D10",
+       "9722D-10",
+       "**",
+       "DELETE",
+       "521590KA30",
+       "2",
+       0,
+       "BATCH",
+       "0",
+       ""
+      ]
+     ]
+    },
+    {
+     "title": "Expected after XD05",
+     "table": "TB_H_STG_GTOPAS",
+     "columns": [
+      "PERIOD",
+      "P_NO",
+      "DESTINATION_CODE",
+      "ACTION",
+      "DEPOT_CODE",
+      "MAKER_CODE",
+      "DOMESTIC_OVERSEAS",
+      "TOPAS_ORDER_TYPE",
+      "ORDER_TRANSPORTATION_CODE",
+      "SOURCE",
+      "SYNC_STATUS",
+      "SYNC_DT"
+     ],
+     "rows": [
+      [
+       "202701",
+       "04465-0KA60",
+       "9722D10",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202701",
+       "04465-0KA60",
+       "9811110",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202701",
+       "04465-0KA60",
+       "9655510",
+       "ADD",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "BATCH",
+       "0",
+       ""
+      ],
+      [
+       "202701",
+       "52159-0KA30",
+       "9722D10",
+       "DELETE",
+       "01",
+       "A",
+       "2",
+       "3",
+       2,
+       "BATCH",
+       "0",
+       ""
       ]
      ]
     }
    ],
-   "name": "Calculate DAD after Actual Demand synch",
+   "name": "Calculate DAD for the next period, then check the result on the Kanban and Export tabs",
    "type": "Normal"
   },
   {

@@ -205,6 +205,36 @@
      "Part not in Part Master"
     ]
    ]
+  },
+  {
+   "name": "Set F",
+   "title": "DAD calculation (XD05), run 27-Dec-2026, range 202606 - 202611",
+   "columns": [
+    "PART_NO",
+    "STATUS_BEFORE",
+    "MIN_MAD",
+    "AVG_MAD",
+    "STATUS_AFTER",
+    "CASE_DAY_202701"
+   ],
+   "rows": [
+    [
+     "04465-0KA60",
+     "Candidate",
+     300,
+     316.77,
+     "Active",
+     "9722D10 6, 9811110 3, 9655510 1"
+    ],
+    [
+     "52159-0KA30",
+     "Active",
+     200,
+     150.0,
+     "Inactive",
+     "-"
+    ]
+   ]
   }
  ],
  "scenarios": [
@@ -352,12 +382,16 @@
   },
   {
    "type": "Normal",
-   "scenario": "Calculate DAD after Actual Demand synch",
-   "test_data": "Set D",
+   "scenario": "Calculate DAD for the next period, then check the result on the Kanban and Export tabs",
+   "test_data": "Set F",
    "expected": "OK",
-   "expected_detail": "DAD volume of the part is calculated.",
+   "expected_detail": "Part status and Case/Day per destination of the next period are calculated from actual demand, saved in the part master, and shown on the Cross Dock Kanban Part Master and Export Customer Cross Dock Master tabs.",
    "data": [
-    "Active"
+    "Candidate",
+    "Active",
+    "Inactive",
+    "Added",
+    "Removed"
    ],
    "ops": [
     "XD04",

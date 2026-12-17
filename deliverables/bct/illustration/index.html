@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BCT illustrated example</title>
-<meta name="claude:search" content="An illustrated walkthrough of a BCT (business continuity test) for a crossdock order system. A drawn end-to-end flow from the part master screen through staging tables, Sync, a robot, GTOPAS and AP POLE to the result e-mail, then a storyboard of one scenario with screenshots for each evidence, and the same flow for a failure scenario. Similar to a test storyboard or end-to-end test walkthrough.">
+<meta name="claude:search" content="An illustrated walkthrough of a BCT (business continuity test) for a crossdock order system. A drawn end-to-end flow from the part master screen through staging tables, Sync, a robot, GTOPAS and AP POLE to the result e-mail, then a storyboard of one scenario with screenshots for each evidence, the same flow for a failure scenario, and a calculation scenario that computes the average demand, sets the part status, splits cases per day over destinations and shows the result on the master screens. Similar to a test storyboard or end-to-end test walkthrough.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -52,13 +52,26 @@ figcaption{font-size:14px;color:var(--mute);margin-top:6px}
 .ok{color:var(--ok);font-weight:700}.ng{color:var(--red);font-weight:700}
 .dark{background:var(--panel)}
 .tag{font-size:12px;color:var(--mute);border:1px dashed var(--line);padding:1px 6px;border-radius:3px;margin-left:6px;vertical-align:2px}
+.calc{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;background:var(--card)}
+.calc th,.calc td{border:1px solid var(--line);padding:5px 8px;text-align:right;white-space:nowrap}
+.calc th{background:var(--panel);text-align:center}.calc td:first-child,.calc th:first-child{text-align:left}
+.calc tr.out td{color:var(--mute);text-decoration:line-through}.calc tr.tot td{font-weight:700}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:26px;margin-top:16px}
+@media(max-width:980px){.two{grid-template-columns:1fr}}
+.one{display:grid;gap:26px;margin-top:22px}
+.bar{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:12px;max-width:520px}
+.bar span{height:34px;border-radius:3px;display:grid;place-items:center;font-size:12px;font-weight:600;color:#fff}
+.bar .d1{background:#0e1012}.bar .d2{background:#5b6670}.bar .d3{background:#e8251a}
+:root .bar .d1{background:light-dark(#0e1012,#cfd6dc);color:light-dark(#fff,#0e1012)}
+.keys{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:8px}
+.keys i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 </style>
 </head>
 <body>
 <header class="band top"><div class="wrap">
 <h1>BCT illustrated: one scenario from screen to AP POLE</h1>
 <p class="lead">Scenario 1.2: a D/S user activates a part. NSP keeps the change in staging, [Sync] hands it to the robot, the robot registers the destinations in GTOPAS and uploads the files to AP POLE, and an e-mail reports the result. Each red number is an evidence the tester captures.</p>
-<nav class="scroll"><a href="#flow">Flow</a><a href="#docs">Matrix to script</a><a href="#story">Step by step</a><a href="#abnormal">Abnormal example</a></nav>
+<nav class="scroll"><a href="#flow">Flow</a><a href="#docs">Matrix to script</a><a href="#story">Step by step</a><a href="#abnormal">Abnormal example</a><a href="#dad">DAD calculation</a></nav>
 <div class="flow" id="flow"><svg id="fNormal" viewBox="0 0 1200 330" role="img" aria-label="End-to-end flow of scenario 1.2 with evidence points"></svg></div>
 <div class="legend"><span><b>Black path</b> data moves</span><span><b style="color:var(--red)">Red numbers</b> evidence of the script</span><span><b>Dashed</b> started by the robot</span></div>
 </div></header>
@@ -87,6 +100,54 @@ figcaption{font-size:14px;color:var(--mute);margin-top:6px}
 <div><h3>Evidence 5: e-mail FAILED</h3><p>The body lists the failed row and says AP POLE was not run.</p></div>
 <div><h3>Evidence 6 to 9: Re-send</h3><p>Run = MAX(SYNC_DT). GTOPAS row OK, file 3 EXPORT_POST uploaded, e-mail SUCCESS.</p></div>
 </div>
+</div></section>
+
+<section class="band dark" id="dad"><div class="wrap">
+<h2>Scenario 1.9: from DAD calculation to the Kanban and Export tabs</h2>
+<p>XD04 has brought the actual demand. On day D of December the user clicks [Calc DAD] (or the scheduler starts it). Process 1 compares the average MAD of 6 months with Min MAD and sets the status of each part for January. Process 2 splits Max Case/Day of every Active part over its destinations. The user then sees the January rows on both tabs of XD01.</p>
+<div class="flow"><svg id="fCalc" viewBox="0 0 1200 380" role="img" aria-label="Flow of scenario 1.9: actual demand and Calc DAD into process 1, part master, process 2, destination mapping, then the Kanban and Export tabs"></svg></div>
+<div class="legend"><span><b style="color:var(--red)">Red numbers</b> evidence of script 1.9</span><span><b>Run</b> 27-Dec-2026 10:00, range 202606 - 202611, Next period 202701</span></div>
+
+<div class="two">
+<div>
+<h3>Process 1: average MAD sets the status <span class="ev" style="margin-left:6px">5</span> <span class="ev">6</span></h3>
+<div class="scroll"><table class="calc">
+<tr><th>Month</th><th>04465-0KA60</th><th>52159-0KA30</th></tr>
+<tr class="out"><td>202605 (outside range)</td><td>300.00</td><td>-</td></tr>
+<tr><td>202606</td><td>330.50</td><td>160.00</td></tr>
+<tr><td>202607</td><td>335.45</td><td>150.00</td></tr>
+<tr><td>202608 (no row)</td><td>0.00</td><td>140.00</td></tr>
+<tr><td>202609</td><td>285.00</td><td>150.00</td></tr>
+<tr><td>202610 (N + S)</td><td>470.30</td><td>150.00</td></tr>
+<tr><td>202611</td><td>479.40</td><td>150.00</td></tr>
+<tr class="tot"><td>Total</td><td>1,900.65</td><td>900.00</td></tr>
+<tr class="tot"><td>Average (/ 6)</td><td>316.77</td><td>150.00</td></tr>
+<tr><td>Min MAD</td><td>300</td><td>200</td></tr>
+<tr class="tot"><td>Status 202701</td><td class="ok">Candidate &rarr; Active</td><td class="ng">Active &rarr; Inactive</td></tr>
+</table></div>
+<p class="note" style="margin-top:8px">The divisor is always 6: 202608 has no row and counts 0. The average keeps 2 decimals without rounding (316.775 &rarr; 316.77).</p>
+</div>
+<div>
+<h3>Process 2: Case/Day of 04465-0KA60, Max 10 <span class="ev" style="margin-left:6px">7</span></h3>
+<div class="scroll"><table class="calc">
+<tr><th>Destination</th><th>Result MAD</th><th>Share</th><th>Target</th><th>Floor</th><th>+1</th><th>Case/Day</th></tr>
+<tr><td>9722D10 Japan</td><td>1,050.40</td><td>55.3%</td><td>5.53</td><td>5</td><td>+1</td><td><b>6</b></td></tr>
+<tr><td>9811110 Taiwan</td><td>640.25</td><td>33.7%</td><td>3.37</td><td>3</td><td></td><td><b>3</b></td></tr>
+<tr><td>9655510 Thailand</td><td>210.00</td><td>11.0%</td><td>1.10</td><td>1</td><td></td><td><b>1</b></td></tr>
+<tr class="tot"><td>Total</td><td>1,900.65</td><td>100%</td><td>10.00</td><td>9</td><td>1</td><td>10</td></tr>
+</table></div>
+<div class="bar" aria-label="10 cases per day: 6 Japan, 3 Taiwan, 1 Thailand"><span class="d1">JP</span><span class="d1">JP</span><span class="d1">JP</span><span class="d1">JP</span><span class="d1">JP</span><span class="d1">JP</span><span class="d2">TW</span><span class="d2">TW</span><span class="d2">TW</span><span class="d3">TH</span></div>
+<p class="note" style="margin-top:8px">Rounded down the total is 9, so the 1 left goes to the largest fraction (.53, Japan). 52159-0KA30 is Inactive: no row in 202701, and its 9722D10 = 5 of December gets an Export DELETE 0 in staging.</p>
+</div>
+</div>
+
+<div class="one">
+<figure><span class="ev">10</span> <span class="ev">11</span><img src="img/s19_kanban_tab.png" alt="Kanban Crossdock Master tab with period, status and Last DAD calculation" loading="lazy">
+<figcaption><b>Cross Dock Kanban Part Master</b>, Period 2027-01: 04465-0KA60 "2 - Active", Max 10, Total PCS/Day 60; 52159-0KA30 "1 - Inactive". Last Calc = 27-Dec-2026 10:00. Period 2026-12 still shows Candidate / Active until 1-Jan.</figcaption></figure>
+<figure><span class="ev">12</span><img src="img/s19_export_tab.png" alt="Export Crossdock Master tab with one part expanded to its destinations" loading="lazy">
+<figcaption><b>Export Customer Cross Dock Master</b>, Calculation Period 01-2027, part expanded: Allocated 10 of 10, 100%, "0 - No Sync"; 9722D10 6 / 36 pcs, 9811110 3 / 18 pcs, 9655510 1 / 6 pcs. View only (Next period). 52159-0KA30 is not listed.</figcaption></figure>
+</div>
+<p class="note" style="margin-top:12px">Screenshots are from the web prototype (Sep 2026, dummy parts); the captions give what script 1.9 expects with its own data. Evidence 8 and 9 (history and staging) are query results.</p>
 </div></section>
 
 <script>
@@ -148,6 +209,29 @@ function flow(fail){
 }
 document.getElementById('fNormal').innerHTML=flow(false);
 document.getElementById('fFail').innerHTML=flow(true);
+function calcFlow(){
+  let s=defs;
+  const box=(x,y,w,h,t,sub)=>`<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--nsp)" stroke="var(--node)" stroke-width="2"/>
+<text x="${x+w/2}" y="${y+34}" text-anchor="middle" font-weight="700" font-size="16" fill="var(--ink)">${t}</text>
+<text x="${x+w/2}" y="${y+56}" text-anchor="middle" font-size="13" fill="var(--mute)">${sub}</text></g>`;
+  s+=db(20,70,'Actual demand','XD04, 6 months');
+  s+=screen(20,240,150,70,'NSP XD01','[Calc DAD]');
+  s+=box(196,80,170,80,'XD05 process 1','AVG_MAD vs Min MAD');
+  s+=db(420,70,'Part master','PART_CANDIDATE 202701');
+  s+=box(586,80,170,80,'XD05 process 2','Case/Day per dest');
+  s+=db(806,70,'Mapping','..._DEST 202701');
+  s+=db(631,232,'History, staging','TB_H_PART_CANDIDATE, STG');
+  s+=screen(1030,24,150,70,'Kanban tab','status, Last Calc');
+  s+=screen(1030,208,150,70,'Export tab','Case/Day per dest');
+  s+=arrow('M102 120 H192')+arrow('M368 120 H416')+arrow('M502 120 H582')+arrow('M758 120 H802');
+  s+=arrow('M172 275 C240 275 281 230 281 164');
+  s+=arrow('M671 162 V228',1);
+  s+=arrow('M460 66 C460 14 960 14 1026 50')+arrow('M888 120 C960 120 960 243 1026 243');
+  s+=ev(100,66,1)+ev(140,255,3)+ev(362,78,4)+ev(362,162,5)+ev(500,66,2)+ev(536,96,6)+ev(888,66,7)+ev(600,260,8)+ev(600,296,9)+ev(1176,18,10)+ev(1176,48,11)+ev(1176,202,12);
+  return s;
+}
+document.getElementById('fCalc').innerHTML=calcFlow();
+
 
 /* ---------- storyboard of script 1.2 ---------- */
 const PART=['PART_NO','PERIOD','PCS_CASE','MAX_CASE_DAY','PART_STATUS'];

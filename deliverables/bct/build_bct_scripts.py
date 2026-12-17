@@ -156,6 +156,164 @@ def upload_step(function, button, file):
                 ['- Check the information message'], ['- System shows the process ID of the upload'])
 
 
+# ---------- 1.9 DAD calculation (values from logic/xd05.py, UISS XD05) ----------
+sys.path.insert(0, str(HERE / 'logic'))
+import xd05  # noqa: E402
+
+RUN_DT = '2026-12-27 10:00'          # day D of December (system master, to confirm)
+RANGE = xd05.months_before(N, 6)    # run month 202612, N = 6 -> 202606 - 202611
+ADS_COLS = ['GROUPING_BUYER_CD', 'GROUPING_PD_CD', 'ORDER_TYPE_GROUP', 'DEMAND_MONTH_YEAR', 'PART_NO', 'MAD', 'CREATED_DT']
+DAD_DEMAND = [  # (part, dest, order type group, month, MAD); 202605 is outside the range, 202608 has no row for F
+    ('F', '9722D10', 'N', '202605', 300.00),
+    ('F', '9722D10', 'N', '202606', 180.50), ('F', '9722D10', 'N', '202607', 175.20), ('F', '9722D10', 'N', '202609', 190.00),
+    ('F', '9722D10', 'N', '202610', 210.30), ('F', '9722D10', 'S', '202610', 90.00), ('F', '9722D10', 'N', '202611', 204.40),
+    ('F', '9811110', 'N', '202606', 150.00), ('F', '9811110', 'N', '202607', 160.25), ('F', '9811110', 'N', '202610', 170.00),
+    ('F', '9811110', 'N', '202611', 160.00),
+    ('F', '9655510', 'N', '202609', 95.00), ('F', '9655510', 'N', '202611', 115.00),
+] + [('C', '9722D10', 'N', m, v) for m, v in zip(RANGE, (160, 150, 140, 150, 150, 150))]
+DAD_PART = {'F': dict(status=0, mad=300, pcs=6, mx=10), 'C': dict(status=2, mad=200, pcs=4, mx=5)}
+STAT = {'0': 'Candidate', '1': 'Inactive', '2': 'Active'}
+RES_COLS = ['PERIOD', 'PART_NO', 'MONTH_FROM', 'MONTH_TO', 'NUM_OF_MONTH', 'TOTAL_MAD', 'AVG_MAD', 'MIN_MAD', 'OLD_STATUS', 'NEW_STATUS']
+PARTC_COLS = PART_COLS + ['CALC_DT']
+HIST_COLS = ['PART_NO', 'PERIOD', 'EVENT_TYPE', 'SOURCE', 'DEST_CODE', 'FIELD_NAME', 'OLD_VALUE', 'NEW_VALUE', 'REMARK']
+
+
+def dad_calc():
+    dem = [{'PART_NO': PN[k], 'DEMAND_MONTH_YEAR': m, 'MAD': v, 'GROUPING_BUYER_CD': d[:5], 'GROUPING_PD_CD': d[5:]}
+           for k, d, _, m, v in DAD_DEMAND]
+    out = {}
+    for k, p in DAD_PART.items():
+        tot, avg = xd05.avg_mad(dem, PN[k], RANGE)
+        new = xd05.status(avg, p['mad'])
+        alloc = xd05.allocate(xd05.result_mad(dem, PN[k], RANGE), p['mx']) if new == '2' else []
+        out[k] = dict(p, total=tot, avg=avg, new=new, alloc=alloc)
+    return out
+
+
+def dad_scenario():
+    R = dad_calc()
+    F, C = R['F'], R['C']
+    assert (F['new'], C['new']) == ('2', '1'), (F['new'], C['new'])
+    fa = {r['dest']: r['case_day'] for r in F['alloc']}
+    tgt = ' / '.join(f"{r['target']:.2f}" for r in F['alloc'])
+    base = ' / '.join(str(r['base']) for r in F['alloc'])
+    plus = [r['dest'] for r in F['alloc'] if r['case_day'] > r['base']]
+    rng = f'{RANGE[0]} - {RANGE[-1]}'
+    pcs_day = lambda k, cd: R[k]['pcs'] * cd
+
+    def prow(k, per, status, sync, src, calc=''):
+        p = R[k]
+        return part(k, per, status, sync, p['pcs'], p['mx'], mad=p['mad'], src=src) + [calc]
+
+    dest_new = dests('F', N1, F['pcs'], F['mx'], fa)
+    pct = {r[1]: r[6] for r in dest_new}
+    steps = [
+        sec('Data Preparation'),
+        chk_table('Actual demand in DB NSP', ['TB_R_ACTUAL_DEMAND_SUMMARY'], [f"PART_NO IN ('{PN['F']}', '{PN['C']}')"],
+                  ['- Check the demand rows of the two parts', f'- Range of months (system master) = 6: {rng}'],
+                  [f'- {PN["F"]}: 13 rows, 3 destinations', '  (1 row in 202605, outside the range)',
+                   f'- {PN["C"]}: 6 rows, 9722D10', '- CREATED_DT later than DATA_DT of the last', '  successful XD05 run (new data from XD04)']),
+        chk_table('Data part in DB NSP', ['TB_M_PART_CANDIDATE', 'TB_M_PART_CANDIDATE_DEST'], [f"PART_NO IN ('{PN['F']}', '{PN['C']}')"],
+                  ['- Check the parts of period 202612', '- Check rows of period 202701'],
+                  [f'- {PN["F"]}: Candidate (0), Min MAD {F["mad"]}, Max 10', f'- {PN["C"]}: Active (2), Min MAD {C["mad"]},',
+                   '  Max 5, 9722D10 = 5', f'- Period {N1}: data not exist']),
+        sec('Execution'),
+        step('Cross Dock Part Master Screen (XD01)',
+             ['- Open tab Cross Dock Kanban Part Master', '- Click [Calc DAD] and confirm',
+              '  (or wait for the scheduled run after XD04)'],
+             ['- Check the screen after the click'],
+             ['- XD05 starts: process 1, then process 2', '  (RUN_TYPE MANUAL)', '- Message of the button: to confirm,', '  not in DR XD01']),
+        log_screen('calculation (XD05)',
+                   [f'- LOG1 "DAD volume calculation started', f'  (MANUAL, retry 0). Range {rng}."',
+                    '- LOG2 "... ended. Status SUCCESS,', '  calculated 2, status changed 2."',
+                    '- LOG8 "Mapping destination calculation', f'  started (MANUAL, retry 0). Period {N1},', f'  range {rng}."',
+                    '- LOG9 "... ended. Status SUCCESS,', '  parts 1, mapping changed 1."', '- Counts when only these two parts exist']),
+        chk_table('Calculation result (process 1)', ['TB_R_PART_MAD_RESULT'], [f"PERIOD = '{N1}'"],
+                  ['- Check one row per part', '- AVG_MAD = TOTAL_MAD / 6, 2 decimals,', '  not rounded; 202608 counts 0'],
+                  [f'- {PN["F"]}: TOTAL {F["total"]:.2f}, AVG {F["avg"]:.2f}', f'  >= Min MAD {F["mad"]}: 0 -> 2 (Active)',
+                   f'- {PN["C"]}: TOTAL {C["total"]:.2f}, AVG {C["avg"]:.2f}', f'  < Min MAD {C["mad"]}: 2 -> 1 (Inactive)',
+                   f'- MONTH_FROM {RANGE[0]}, MONTH_TO {RANGE[-1]},', '  NUM_OF_MONTH 6']),
+        chk_table('Part master, next period', ['TB_M_PART_CANDIDATE'], [f"PERIOD IN ('{N}', '{N1}')"],
+                  ['- Check the new rows of 202701', '- Check the rows of 202612'],
+                  [f'- {N1} {PN["F"]}: PART_STATUS 2 (Active)', f'- {N1} {PN["C"]}: PART_STATUS 1 (Inactive)',
+                   '- PCS/Case, Max Case/Day, Min MAD copied', '  from 202612', '- LAST_SOURCE = CALC, CALC_DT = run time',
+                   f'- {N} rows not changed (Current period)']),
+        chk_table('Destination mapping, next period', ['TB_M_PART_CANDIDATE_DEST'], [f"PERIOD = '{N1}'"],
+                  ['- Check the rows of the Active part', '- Result MAD per buyer + PD code,', '  N + S summed'],
+                  ['- Result MAD:'] + [f"  {r['dest']} {r['mad']:.2f}" for r in F['alloc']]
+                  + [f'- Target {tgt}', f'- Rounded down {base}, +1 to {", ".join(plus)}',
+                   '  (largest fraction)', '- Case/Day:'] + [f'  {d} = {c}' for d, c in fa.items()] + [f'  (total = Max {F["mx"]})', '- ORDER_TYPE **, PCS_DAY = Case/Day x 6',
+                   f'- {PN["C"]}: no row (Inactive)']),
+        chk_table('History in DB NSP', ['TB_H_PART_CANDIDATE'], [f"PERIOD = '{N1}'", "SOURCE = 'BATCH'"],
+                  ['- Check the history of the two parts'],
+                  [f'- {PN["F"]} CALC PART_STATUS 0 -> 2,', f'  "Average MAD {F["avg"]:.2f} vs Min MAD {F["mad"]}"',
+                   f'- {PN["C"]} CALC PART_STATUS 2 -> 1,', f'  "Average MAD {C["avg"]:.2f} vs Min MAD {C["mad"]}"',
+                   f'- {PN["F"]} MAPPING CASE_DAY per', '  destination, NULL -> new value',
+                   f'- {PN["C"]} MAPPING 9722D10 5 -> NULL', '  (to confirm for an Inactive part)']),
+        chk_table('Staging tables (DB NSP)', ['TB_H_STG_APPOLE_KANBAN', 'TB_H_STG_APPOLE_EXPORT', 'TB_H_STG_GTOPAS'],
+                  [f"PERIOD = '{N1}'", 'SYNC_STATUS = 0'], ['- Check the rows written by XD05', '  (SOURCE BATCH)'],
+                  [f'- Kanban ADD {PN["F"]} status 2, OT 4', f'- Kanban ADD {PN["C"]} status 1, OT 3', '  (Max 5 = Max sent for 202612)',
+                   f'- Export ADD {PN["F"]} per destination', f'- Export DELETE {PN["C"]} 9722D-10 0',
+                   f'- GTOPAS ADD {PN["F"]} x 3', f'- GTOPAS DELETE {PN["C"]} 9722D10', '- GTOPAS rows are sent at the Period', '  Rollover (1-Jan)']),
+        step('Cross Dock Part Master Screen (XD01)',
+             ['- Tab Cross Dock Kanban Part Master', f'- Period 2027-01, Part No {PN["F"]},', f'  {PN["C"]}', '- Click [Search]'],
+             ['- Check the grid and Last Calc'],
+             [f'- {PN["F"]} {N1}: Min MAD {F["mad"]}, PCS/Case 6,', '  Max 10, Total PCS/Day 60, "2 - Active"',
+              f'- {PN["C"]} {N1}: Min MAD {C["mad"]}, PCS/Case 4,', '  Max 5, Total PCS/Day 20, "1 - Inactive"',
+              f'- Last Calc = {RUN_DT}', '- Rows of 2027-01 are view only']),
+        step('Cross Dock Part Master Screen (XD01)',
+             ['- Tab Cross Dock Kanban Part Master', '- Period 2026-12, same parts, [Search]'],
+             ['- Check the Current period'],
+             [f'- {PN["F"]} "0 - Candidate", {PN["C"]}', '  "2 - Active": not changed until', '  the Period Rollover']),
+        step('Cross Dock Part Master Screen (XD01)',
+             ['- Tab Export Customer Cross Dock Master', f'- Calculation Period 01-2027, Part No', f'  {PN["F"]}, {PN["C"]}', '- Click [Search], expand the part'],
+             ['- Check the parent row and the', '  destination rows'],
+             [f'- {PN["F"]}: PCS/Case 6, Max Case/Day 10,', '  Allocated 10, Total PCS/Day 60, 100%,', '  "0 - No Sync"']
+             + [f'- {d} {DEST[d][1]}:' + f'\n  ** {N1} Case/Day {c}, Pcs/Day {pcs_day("F", c)}, {pct[d]}%' for d, c in fa.items()]
+             + [f'- {PN["C"]}: not listed (no destination', '  in 202701)', '- Edit / Delete not offered (Next period)']),
+    ]
+    # the skill wraps by line; split the two-line destination entries
+    last = steps[-1]['expected']
+    steps[-1]['expected'] = [x for e in last for x in e.split('\n')]
+
+    res_row = lambda k: [N1, PN[k], RANGE[0], RANGE[-1], 6, float(R[k]['total']), float(R[k]['avg']), R[k]['mad'],
+                         str(DAD_PART[k]['status']), R[k]['new']]
+    return {'no': '1.9',
+        'preparation': ['Actual demand synched by XD04 (TB_R_ACTUAL_DEMAND_SUMMARY), range 6 months',
+                        f'Candidate part {PN["F"]} and Active part {PN["C"]} in period {N}',
+                        f'Run on day D of December ({RUN_DT}): Next period {N1}'],
+        'steps': steps,
+        'data': [
+            block('Actual demand in DB NSP', 'TB_R_ACTUAL_DEMAND_SUMMARY', ADS_COLS,
+                  [[d[:5], d[5:], t, m, PN[k], v, '2026-12-26 22:00'] for k, d, t, m, v in DAD_DEMAND],
+                  note=f'Range {rng}: the 202605 row is not used; part {PN["F"]} has no row in 202608 (counts 0).'),
+            block('Data part in DB NSP (Current period)', 'TB_M_PART_CANDIDATE', PARTC_COLS,
+                  [prow('F', N, 0, 0, 'SCREEN'), prow('C', N, 2, 2, 'SCREEN', '2026-11-27')]),
+            block('Destination mapping in DB NSP (Current period)', 'TB_M_PART_CANDIDATE_DEST', DEST_COLS,
+                  dests('C', N, 4, 5, {'9722D10': 5})),
+            block('Sent rows of the Current period', 'TB_H_STG_APPOLE_EXPORT', EXP_COLS,
+                  [exp('C', N, '9722D10', 'ADD', 5, st=1, dt=SYNC_T1)]),
+            block('Destination master', 'TB_M_H0125_DESTINATION', DMST_COLS, dmst('9722D10', '9811110', '9655510')),
+            block('Expected after XD05', 'TB_R_PART_MAD_RESULT', RES_COLS, [res_row('F'), res_row('C')],
+                  note='Named TB_R_PART_DAD_RESULT in UISS XD05; final ERD name used here.'),
+            block('Expected after XD05', 'TB_M_PART_CANDIDATE', PARTC_COLS,
+                  [prow('F', N1, 2, 0, 'CALC', RUN_DT), prow('C', N1, 1, 0, 'CALC', RUN_DT)]),
+            block('Expected after XD05', 'TB_M_PART_CANDIDATE_DEST', DEST_COLS, dest_new,
+                  note='PERCENTAGE = Pcs/Day / Total PCS/Day, rounded up (screen rule). UISS XD05 says share of MAD: to confirm.'),
+            block('Expected after XD05', 'TB_H_PART_CANDIDATE', HIST_COLS,
+                  [[PN['F'], N1, 'CALC', 'BATCH', '', 'PART_STATUS', '0', '2', f"Average MAD {F['avg']:.2f} vs Min MAD {F['mad']}"],
+                   [PN['C'], N1, 'CALC', 'BATCH', '', 'PART_STATUS', '2', '1', f"Average MAD {C['avg']:.2f} vs Min MAD {C['mad']}"]]
+                  + [[PN['F'], N1, 'MAPPING', 'BATCH', d, 'CASE_DAY', '', str(c), ''] for d, c in fa.items()]
+                  + [[PN['C'], N1, 'MAPPING', 'BATCH', '9722D10', 'CASE_DAY', '5', '', '']]),
+            block('Expected after XD05', 'TB_H_STG_APPOLE_KANBAN', KAN_COLS,
+                  [kan('F', N1, 'ADD', 2, 6, 10, 4, src='BATCH'), kan('C', N1, 'ADD', 1, 4, 5, 3, src='BATCH')]),
+            block('Expected after XD05', 'TB_H_STG_APPOLE_EXPORT', EXP_COLS,
+                  [exp('F', N1, d, 'ADD', c, src='BATCH') for d, c in fa.items()] + [exp('C', N1, '9722D10', 'DELETE', 0, src='BATCH')]),
+            block('Expected after XD05', 'TB_H_STG_GTOPAS', GTO_COLS,
+                  [gto('F', N1, d, 'ADD', src='BATCH') for d in fa] + [gto('C', N1, '9722D10', 'DELETE', src='BATCH')]),
+        ]}
+
+
 # ---------- scenarios ----------
 def scripts():
     S = []
@@ -382,29 +540,8 @@ def scripts():
             block('Expected after [Save]', 'TB_H_STG_GTOPAS', GTO_COLS, [gto('E', N, '9655510', 'DELETE')]),
         ]})
 
-    # 1.9 DAD
-    ads_cols = ['GROUPING_BUYER_CD', 'GROUPING_PD_CD', 'ORDER_TYPE_GROUP', 'DEMAND_MONTH_YEAR', 'PART_NO', 'MAD', 'DAD',
-                'N01_QTY', 'N02_QTY', 'N03_QTY', 'N04_QTY', 'N05_QTY', 'N06_QTY', 'NUM_OF_WORKINGDAY_6M']
-    S.append({'no': '1.9', 'preparation': ['Actual demand of the part synched from GTOPAS (XD04)', 'Active part with Min MAD 100'],
-        'steps': [sec('Data Preparation'),
-                  chk_table('Actual demand in DB NSP', ['TB_R_ACTUAL_DEMAND_SUMMARY'], [f"PART_NO = '{PN['F']}'"],
-                            ['- Check the demand rows'], ['- Data exist for 9722D-10 and 98111-10']),
-                  chk_table('Data part in DB NSP', ['TB_M_PART_CANDIDATE'], where('F'), ['- Check the part'], ['- Active, MIN_MAD 100']),
-                  sec('Execution'),
-                  step('DAD Volume Calculation (XD05)', ['- Cross Dock Part Master Screen (XD01)', '- Click [Calc DAD] and confirm'],
-                       ['- Check the information message'], ['- System shows the process ID of the calculation']),
-                  log_screen('calculation (XD05)', ['- Process 1 and process 2 end with success']),
-                  chk_table('Calculation result in DB NSP', ['TB_R_PART_MAD_RESULT'], where('F', N1), ['- Check the result row'],
-                            ['- AVG_MAD >= MIN_MAD 100', '- NEW_STATUS = 2 (Active)']),
-                  chk_table('Data part in DB NSP', ['TB_M_PART_CANDIDATE', 'TB_M_PART_CANDIDATE_DEST'], where('F', N1),
-                            ['- Check the part of the new period'], ['- CALC_DT = date of the calculation', '- Case/Day per destination of the new period']),
-                  step('Cross Dock Part Master Screen (XD01)', ['- Open the screen'], ['- Check Last Calc'], ['- Last Calc = date and time of the run'])],
-        'data': [
-            block('Actual demand in DB NSP', 'TB_R_ACTUAL_DEMAND_SUMMARY', ads_cols,
-                  [['9722D', '10', '1', N, PN['F'], 130.5, 6.2, 120, 135, 128, 140, 125, 135, 126],
-                   ['98111', '10', '1', N, PN['F'], 85.0, 4.0, 80, 90, 82, 88, 84, 86, 126]]),
-            block('Data part in DB NSP', 'TB_M_PART_CANDIDATE', PART_COLS, [part('F', N, 2, 2, 6, 30, mad=100)]),
-        ]})
+    # 1.9 DAD: calculation -> TB_M_PART_CANDIDATE / _DEST of the Next period -> Kanban and Export tabs
+    S.append(dad_scenario())
 
     # 1.10 ASN
     oc_cols = ['CUSTOMER_CD', 'CUSTOMER_ORDER_NO', 'ORDER_DT', 'ORDER_TIME', 'DESTINATION_CD', 'DETAILED_ITEM_NO', 'SHIPPING_PART_NO',
