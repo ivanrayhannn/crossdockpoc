@@ -3,7 +3,7 @@ import { getDb, logXd09, resetDb, setDb, useDb } from './asnStore';
 import { destName, hKey, LOGINS, supplierLabel, sysLabel, sysRows, sysValue, TODAY, type InstrD, type InstrH } from './data';
 import { runXd09, type Xd09Result } from './xd09';
 import {
-  asnRowsOf, expandRowsOf, generateCaseLabels, holdCase, holdPart, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
+  asnRowsOf, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdPart, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
 } from './xd10';
 import { Chip, LogLines, MessageDialog, Modal, MultiSelect, Pager, printCaseLabels, type Dialog } from './ui';
 import { card, th, td } from './styles';
@@ -99,6 +99,8 @@ export function AsnCrossdockCreationPage() {
   };
   const onCreateAsn = () => {
     if (!checkedUnits.length && !selCases.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
+    const breach = fifoBreach(db, selectionCases());
+    if (breach) return setDialog({ kind: 'Error', text: XD10_MSG.fifo(breach.caseNo, breach.orderDt, breach.partNo) });
     const rows = asnRowsOf(db, selectionCases());
     const okCases = [...new Set(rows.map((d) => d.CASE_NO!))];
     const h = rows.length ? db.instrH.find((x) => hKey(x) === hKey(rows[0])) : checkedUnits[0];

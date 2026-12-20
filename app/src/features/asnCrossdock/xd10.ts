@@ -3,7 +3,7 @@
    reserved, no hold check), Submit ASN (AE68-AE72 check, Data_Map AX10-CQ182 writes), Generate Case Label (AE81-AN91).
    Column names: ERD for TB_R_INSTRUCTION_*, DR for the NSP tables and for the columns the ERD does not have. */
 
-import { caseNoOf, convertMonth, hKey, lineKey, stamp, type AsnManifest, type AsnPart, type Db, type InstrD, type InstrH, type Login } from './data';
+import { caseNoOf, convertMonth, hKey, lineKey, niceDate, stamp, type AsnManifest, type AsnPart, type Db, type InstrD, type InstrH, type Login } from './data';
 
 /** Display_Message texts of XD10 (Param.* replaced by the caller). */
 export const XD10_MSG = {
@@ -16,6 +16,8 @@ export const XD10_MSG = {
   noLabel: 'Case No not available for create ASN Please contact TMMIN team',
   labelOk: 'Case Lable Already update and available',
   noData: 'MNSPSTD006E : No Data Found',
+  fifo: (caseNo: string, orderDt: string, partNo: string) =>
+    `Please select Case No ${caseNo} (Order Date ${orderDt}) of Part No ${partNo} first. Cases must be selected in order of oldest Customer Order Date, then smallest Case No.`,
 } as const;
 
 export interface Xd10Query {
@@ -98,6 +100,42 @@ export function holdCase(db: Db, caseNos: string[], user: string): Db {
  * NULL, Data_Map CQ169). The DR checks no hold here; a piece without PO has no case (DS_ASN_Creation E76-E78). */
 export function asnRowsOf(db: Db, caseNos: string[]): InstrD[] {
   return db.instrD.filter((d) => d.CASE_NO && caseNos.includes(d.CASE_NO) && d.SUBMIT_ASN_STS === null && d.ALREADY_SUBMIT_STS !== '1' && d.PO_NO);
+}
+
+/** A case that must be selected before the cases picked for [Create ASN] (user decision, not in the DR). */
+export interface FifoBreach {
+  caseNo: string;
+  orderDt: string;
+  partNo: string;
+}
+
+/** [Create ASN] order check (user decision, not in the DR): per Part No + supplier / sub supplier, the candidate cases are
+ * the unsubmitted cases with PO of a unit whose SUBMIT_ASN_STS is '1' Ready or '2' Partial Ready, not held (no row with
+ * HOLD_STS 'Y', unit not held by [Hold Part]); one case = one unit with its oldest ORDER_DT. Ordered by ORDER_DT asc then
+ * CASE_NO asc, the selected candidates must be a prefix of that order: the first skipped candidate before the last selected
+ * one is returned. Held, caseless and Not Yet Ready cases are skipped (they neither count nor block). */
+export function fifoBreach(db: Db, caseNos: string[]): FifoBreach | null {
+  const units = new Map(db.instrH.map((h) => [hKey(h), h]));
+  const held = new Set(db.instrD.filter((d) => d.CASE_NO && d.HOLD_STS === 'Y').map((d) => d.CASE_NO!));
+  const scopes = new Map<string, Map<string, string>>(); // scope -> case -> oldest ORDER_DT
+  for (const d of db.instrD) {
+    if (!d.CASE_NO || !d.PO_NO || d.SUBMIT_ASN_STS !== null || d.ALREADY_SUBMIT_STS === '1' || held.has(d.CASE_NO)) continue;
+    const h = units.get(hKey(d));
+    if (!h || h.HOLD_STS === 'Y' || !['1', '2'].includes(h.SUBMIT_ASN_STS)) continue;
+    const scope = [d.SHIPPING_PART_NO, d.SUPPLIER_CD, d.SUPPLIER_PLANT, d.SUB_SUPP_CD ?? '', d.SUB_SUPP_PLANT ?? ''].join('|');
+    const cases = scopes.get(scope) ?? new Map<string, string>();
+    const dt = cases.get(d.CASE_NO);
+    if (!dt || d.ORDER_DT < dt) cases.set(d.CASE_NO, d.ORDER_DT);
+    scopes.set(scope, cases);
+  }
+  const picked = new Set(caseNos);
+  for (const [scope, cases] of scopes) {
+    const order = [...cases.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
+    const last = order.findLastIndex(([c]) => picked.has(c));
+    const miss = order.slice(0, Math.max(last, 0)).find(([c]) => !picked.has(c));
+    if (miss) return { caseNo: miss[0], orderDt: niceDate(miss[1]), partNo: scope.split('|')[0] };
+  }
+  return null;
 }
 
 /** Label row of a CASE_NO in the pool. */
