@@ -3,7 +3,7 @@ import { getDb, logXd09, resetDb, setDb, useDb } from './asnStore';
 import { destName, hKey, LOGINS, supplierLabel, sysLabel, sysRows, sysValue, TODAY, type InstrD, type InstrH } from './data';
 import { runXd09, type Xd09Result } from './xd09';
 import {
-  asnRowsOf, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdPart, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
+  asnRowsOf, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdPart, notReadyOf, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
 } from './xd10';
 import { Chip, LogLines, MessageDialog, Modal, MultiSelect, Pager, printCaseLabels, type Dialog } from './ui';
 import { card, th, td } from './styles';
@@ -92,6 +92,22 @@ export function AsnCrossdockCreationPage() {
     if (!selCases.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
     setDialog({ kind: 'Confirm', text: XD10_MSG.holdCase(selCases.join(', ')), onYes: () => { setDb(holdCase(getDb(), selCases, user)); resetSel(); } });
   };
+  /** Unit and case checkboxes in sync: ticking a unit ticks every case of its expand, a unit is ticked when all its cases are. */
+  const casesOfUnit = (h: InstrH) => [...new Set(expandRowsOf(db, h, !tmmin).map((r) => r.caseNo).filter(Boolean) as string[])];
+  const setUnitsChecked = (hs: InstrH[], on: boolean) => {
+    const keys = hs.map(hKey);
+    const cs = hs.flatMap(casesOfUnit);
+    setSelUnits(on ? [...new Set([...selUnits, ...keys])] : selUnits.filter((k) => !keys.includes(k)));
+    setSelCases(on ? [...new Set([...selCases, ...cs])] : selCases.filter((c) => !cs.includes(c)));
+  };
+  const toggleCase = (h: InstrH, c: string) => {
+    const next = selCases.includes(c) ? selCases.filter((x) => x !== c) : [...selCases, c];
+    const cs = casesOfUnit(h);
+    const all = cs.length > 0 && cs.every((x) => next.includes(x));
+    const k = hKey(h);
+    setSelCases(next);
+    setSelUnits(all ? [...new Set([...selUnits, k])] : selUnits.filter((x) => x !== k));
+  };
   /** Cases of the selection: every case of a ticked part row, plus the ticked cases of the expand. */
   const selectionCases = () => {
     const fromUnits = checkedUnits.flatMap((h) => openRowsOf(db, h).map((d) => d.CASE_NO).filter(Boolean) as string[]);
@@ -99,9 +115,12 @@ export function AsnCrossdockCreationPage() {
   };
   const onCreateAsn = () => {
     if (!checkedUnits.length && !selCases.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
+    const nr = notReadyOf(db, checkedUnits.map(hKey), selectionCases());
+    if (nr) return setDialog({ kind: 'Error', text: XD10_MSG.notReady(nr.orderDt, nr.partNo) });
     const breach = fifoBreach(db, selectionCases());
     if (breach) return setDialog({ kind: 'Error', text: XD10_MSG.fifo(breach.caseNo, breach.orderDt, breach.partNo) });
     const rows = asnRowsOf(db, selectionCases());
+    if (!rows.length) return setDialog({ kind: 'Error', text: XD10_MSG.noAsnRows });
     const okCases = [...new Set(rows.map((d) => d.CASE_NO!))];
     const h = rows.length ? db.instrH.find((x) => hKey(x) === hKey(rows[0])) : checkedUnits[0];
     setDialog({ kind: 'Confirm', text: XD10_MSG.createAsn, onYes: () => { setCreate({ caseNos: okCases, deliveryDate: h?.DELIVERY_DATE ?? TODAY, asnNo: null }); setOpenCase({}); } });
@@ -190,7 +209,7 @@ export function AsnCrossdockCreationPage() {
             <thead>
               <tr>
                 <th style={{ ...thC, width: 34 }}><input type="checkbox" aria-label="Select all" disabled={!found} checked={allShownChecked}
-                  onChange={() => setSelUnits(allShownChecked ? selUnits.filter((k) => !shown.some((h) => hKey(h) === k)) : [...new Set([...selUnits, ...shown.map(hKey)])])} /></th>
+                  onChange={() => setUnitsChecked(shown, !allShownChecked)} /></th>
                 <th style={{ ...thC, width: 50 }}>Action</th>
                 {['Customer Order Date', 'Supplier', 'Sub Supplier'].map((h) => <th key={h} style={thC}>{h}</th>)}
                 <th style={th}>Part No</th><th style={thR}>Case QTY</th><th style={thR}>Case QTY Readiness</th><th style={th}>Submit ASN Status</th><th style={th}>Hold Status</th>
@@ -201,9 +220,12 @@ export function AsnCrossdockCreationPage() {
               {!found && q && <tr><td colSpan={14} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{XD10_MSG.noData}</td></tr>}
               {shown.map((h) => {
                 const k = hKey(h);
+                const cs = casesOfUnit(h);
+                const partly = !selUnits.includes(k) && cs.some((c) => selCases.includes(c));
                 return [
                   <tr key={k}>
-                    <td style={tdC}><input type="checkbox" aria-label={`Select ${h.SHIPPING_PART_NO} ${h.ORDER_DT}`} checked={selUnits.includes(k)} onChange={() => setSelUnits(selUnits.includes(k) ? selUnits.filter((x) => x !== k) : [...selUnits, k])} /></td>
+                    <td style={tdC}><input type="checkbox" aria-label={`Select ${h.SHIPPING_PART_NO} ${h.ORDER_DT}`} checked={selUnits.includes(k)}
+                      ref={(el) => { if (el) el.indeterminate = partly; }} onChange={() => setUnitsChecked([h], !selUnits.includes(k))} /></td>
                     <td style={tdC}><button className="btn btn-secondary" style={expBtn} aria-label="Expand" onClick={() => setOpen({ ...open, [k]: !open[k] })}>{open[k] ? '▾' : '▸'}</button></td>
                     <td style={tdC}>{h.ORDER_DT}</td>
                     <td style={tdC}>{supplierLabel(h.SUPPLIER_CD, h.SUPPLIER_PLANT)}</td>
@@ -221,7 +243,7 @@ export function AsnCrossdockCreationPage() {
                   open[k] && (
                     <tr key={`${k}-x`}>
                       <td colSpan={14} style={{ padding: '6px 16px 12px 84px', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-divider)' }}>
-                        <ExpandGrid h={h} tmmin={tmmin} selCases={selCases} setSelCases={setSelCases} />
+                        <ExpandGrid h={h} tmmin={tmmin} selCases={selCases} onToggle={(c) => toggleCase(h, c)} />
                       </td>
                     </tr>
                   ),
@@ -238,10 +260,9 @@ export function AsnCrossdockCreationPage() {
 }
 
 /** Expand of a part row: view as TMMIN (case, destination, customer order, hold) or as supplier (cases with PO only). */
-function ExpandGrid({ h, tmmin, selCases, setSelCases }: { h: InstrH; tmmin: boolean; selCases: string[]; setSelCases: (v: string[]) => void }) {
+function ExpandGrid({ h, tmmin, selCases, onToggle }: { h: InstrH; tmmin: boolean; selCases: string[]; onToggle: (c: string) => void }) {
   const db = useDb();
   const rows = expandRowsOf(db, h, !tmmin);
-  const toggle = (c: string) => setSelCases(selCases.includes(c) ? selCases.filter((x) => x !== c) : [...selCases, c]);
   const xth: CSSProperties = { ...th, background: 'transparent' };
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
@@ -256,7 +277,7 @@ function ExpandGrid({ h, tmmin, selCases, setSelCases }: { h: InstrH; tmmin: boo
         {rows.length === 0 && <tr><td colSpan={10} style={{ ...td, textAlign: 'center' }}>{XD10_MSG.noData}</td></tr>}
         {rows.map((r) => (
           <tr key={r.key}>
-            <td style={tdC}>{r.caseNo && <input type="checkbox" aria-label={`Select case ${r.caseNo}`} checked={selCases.includes(r.caseNo)} onChange={() => toggle(r.caseNo!)} />}</td>
+            <td style={tdC}>{r.caseNo && <input type="checkbox" aria-label={`Select case ${r.caseNo}`} checked={selCases.includes(r.caseNo)} onChange={() => onToggle(r.caseNo!)} />}</td>
             <td style={{ ...tdC, ...mono }}>{r.caseNo ?? ''}</td>
             <td style={tdR}>{r.qty}</td>
             <td style={tdR}>{r.remaining}</td>

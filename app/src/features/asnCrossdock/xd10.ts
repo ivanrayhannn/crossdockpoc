@@ -18,6 +18,9 @@ export const XD10_MSG = {
   noData: 'MNSPSTD006E : No Data Found',
   fifo: (caseNo: string, orderDt: string, partNo: string) =>
     `Please select Case No ${caseNo} (Order Date ${orderDt}) of Part No ${partNo} first. Cases must be selected in order of oldest Customer Order Date, then smallest Case No.`,
+  notReady: (orderDt: string, partNo: string) =>
+    `Selected data on ${orderDt} for Part No ${partNo} is not Ready. Only Ready or Partial data can be created as ASN.`,
+  noAsnRows: 'Selected data has no case with PO available for create ASN.',
 } as const;
 
 export interface Xd10Query {
@@ -100,6 +103,17 @@ export function holdCase(db: Db, caseNos: string[], user: string): Db {
  * NULL, Data_Map CQ169). The DR checks no hold here; a piece without PO has no case (DS_ASN_Creation E76-E78). */
 export function asnRowsOf(db: Db, caseNos: string[]): InstrD[] {
   return db.instrD.filter((d) => d.CASE_NO && caseNos.includes(d.CASE_NO) && d.SUBMIT_ASN_STS === null && d.ALREADY_SUBMIT_STS !== '1' && d.PO_NO);
+}
+
+/** [Create ASN] status check (user decision, not in the DR): the first unit of the selection (ticked units, plus the
+ * units of the ticked cases) whose SUBMIT_ASN_STS is not '1' Ready or '2' Partial Ready. Runs before fifoBreach. */
+export function notReadyOf(db: Db, unitKeys: string[], caseNos: string[]): { orderDt: string; partNo: string } | null {
+  const picked = new Set(caseNos);
+  const keys = new Set([...unitKeys, ...db.instrD.filter((d) => d.CASE_NO && picked.has(d.CASE_NO) && d.ALREADY_SUBMIT_STS !== '1').map(hKey)]);
+  const h = db.instrH
+    .filter((x) => keys.has(hKey(x)) && !['1', '2'].includes(x.SUBMIT_ASN_STS))
+    .sort((a, b) => a.ORDER_DT.localeCompare(b.ORDER_DT) || a.SHIPPING_PART_NO.localeCompare(b.SHIPPING_PART_NO))[0];
+  return h ? { orderDt: niceDate(h.ORDER_DT), partNo: h.SHIPPING_PART_NO } : null;
 }
 
 /** A case that must be selected before the cases picked for [Create ASN] (user decision, not in the DR). */
