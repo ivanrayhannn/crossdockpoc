@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { addDays, caseNoOf, convertMonth, hKey, LOGINS, pra, seedBase, TODAY, type Db } from './data';
 import { runXd09, XD09_FN, type Xd09Result } from './xd09';
-import { asnRowsOf, holdCase, holdOf, holdPart, submitAsn, XD10_MSG, type SubmitInput } from './xd10';
+import { asnRowsOf, holdCase, holdOf, holdPart, poHoldOf, submitAsn, XD10_MSG, type SubmitInput } from './xd10';
 
 /* ---- Tables of the ASN Cross Dock chain (XD09 / XD10 / XD11, ASN Inquiry), kept in the browser ---- */
 
@@ -64,11 +64,14 @@ export function useDb(): Db {
   );
 }
 /** [Submit ASN] Yes (XD10 2.4.7 step 3): the A14 recheck on the current tables, then the save. A case of the screen
- * that is now held (part or case, holdOf) or has no piece left to deliver gives M14 and nothing is saved. */
+ * that is now held (part or case, holdOf) or has no piece left to deliver gives M14, a held row in a PO of the
+ * selection gives poOnHold (Re-Map not run, poHoldOf); nothing is saved then. */
 export function submitAsnNow(inp: SubmitInput, now = new Date()): { ok: true; asnNo: string } | { ok: false; message: string } {
   const cur = getDb();
   const rows = asnRowsOf(cur, inp.caseNos);
   if (holdOf(cur, [], inp.caseNos) || inp.caseNos.some((c) => !rows.some((d) => d.CASE_NO === c))) return { ok: false, message: XD10_MSG.changed };
+  const poHeld = poHoldOf(cur, inp.caseNos);
+  if (poHeld.length) return { ok: false, message: XD10_MSG.poOnHold(poHeld.join(', ')) };
   const r = submitAsn(cur, inp, now);
   setDb(r.db);
   return { ok: true, asnNo: r.asnNo };

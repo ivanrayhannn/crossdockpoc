@@ -6,7 +6,11 @@
    submitted rows and insert them again (Data_Map): one _D row per piece, CASE_NO from the TB_R_CASE_LABEL_LAST_SEQ pool,
    same CASE_NO until PCS_CASE pieces, HOLD_STS Null; one _H row per ORDER_DT + part + supplier / plant with
    SUBMIT_ASN_STS 0 / 1 / 2; then PO_MAPPED_FLAG = 'Y'; 7 / 8 end log.
-   Aligned with deliverables/dev_brief/XD09_Dev_Brief_NET48_MVC5.md: D1 held rows (HOLD_STS '1') kept, D2 label owner / new
+   Aligned with deliverables/dev_brief/XD09_Dev_Brief_NET48_MVC5.md: D1 held rows (HOLD_STS '1') kept, but (user decision,
+   replaces D1 for held rows not submitted) Re-Map first releases their PO: PO_NO / PO_ITEM / MANIFEST_NO / MANIFEST_ITEM
+   Null, PO_QTY 0, so the released qty is open again for the other lines (D5 / D4 / D3 / D2); HOLD_STS, CASE_NO, SEQ_NO
+   kept, row not deleted, no new PO while held. Afterwards no row has PO_NO <> '' AND HOLD_STS '1' AND not submitted
+   (the check of XD10 [Create ASN]). D2 label owner / new
    base-36 label / C80 error, D3 no split, open qty of 2.4.1, D5 order of the lines, A5 / A7 / A11, _H HOLD_STS kept. */
 
 import { caseNoOf, hKey, isHeld, lineKey, pcsCaseOf, stamp, type BatchLine, type CaseLabel, type Db, type H0253Row, type InstrD, type InstrH, type PraManifest, type PraPart } from './data';
@@ -37,7 +41,7 @@ export interface Xd09Result {
   endAt: string;
   db: Db;
   /** Counts shown on the screen after the run. */
-  stats: { orders: number; cancelledDeleted: number; deleted: number; inserted: number; withPo: number; withoutPo: number; mapped: number; newLabels: number };
+  stats: { orders: number; released: number; cancelledDeleted: number; deleted: number; inserted: number; withPo: number; withoutPo: number; mapped: number; newLabels: number };
 }
 
 /** Batch ID of a run (TB_R_LOG_H PROCESS_ID): yyyymmddhhmmss. */
@@ -73,7 +77,7 @@ export function runXd09(src: Db, user: string, now = new Date()): Xd09Result {
   const lines: BatchLine[] = [];
   const info = (no: string, text: string) => lines.push({ type: 'Info', no, text });
   const error = (no: string, text: string) => lines.push({ type: 'Error', no, text });
-  const stats = { orders: 0, cancelledDeleted: 0, deleted: 0, inserted: 0, withPo: 0, withoutPo: 0, mapped: 0, newLabels: 0 };
+  const stats = { orders: 0, released: 0, cancelledDeleted: 0, deleted: 0, inserted: 0, withPo: 0, withoutPo: 0, mapped: 0, newLabels: 0 };
   const end = (ok: boolean): Xd09Result => {
     if (ok) info('6', MSG.endOk(batchId));
     else info('7', MSG.endNg(batchId));
@@ -87,6 +91,18 @@ export function runXd09(src: Db, user: string, now = new Date()): Xd09Result {
   // 1-2: start, order lines
   info('1', MSG.start(XD09_FN));
   info('2', MSG.getOrder);
+  // release the PO of the held, not submitted rows (user decision replacing D1 for these rows): the row keeps HOLD_STS '1',
+  // CASE_NO and SEQ_NO and is not deleted; its PO qty is open again (2.4.1) and goes to the next lines in D5 order. Its
+  // order line has a row without PO now, so PO_MAPPED_FLAG goes back to Null and the line is read (step 8 rule).
+  const toRelease = (d: InstrD) => isHeld(d.HOLD_STS) && notSubmitted(d) && !!(d.PO_NO || d.PO_ITEM || d.MANIFEST_NO || d.MANIFEST_ITEM || d.PO_QTY);
+  const releasedRows = db.instrD.filter(toRelease);
+  const releasedUnits = releasedRows.map(hKey);
+  const releasedLines = new Set(releasedRows.map(lineKey));
+  stats.released = releasedRows.length;
+  db.instrD = db.instrD.map((d) => (toRelease(d)
+    ? { ...d, PO_NO: null, PO_ITEM: null, MANIFEST_NO: null, MANIFEST_ITEM: null, PO_QTY: 0, REMAINING_QTY: d.ORDER_STATUS_QTY, PO_STS: '0', CHANGED_BY: user, CHANGED_DT: at }
+    : d));
+  db.h0253 = db.h0253.map((a) => (releasedLines.has(lineKey(a)) && a.PO_MAPPED_FLAG !== null ? { ...a, PO_MAPPED_FLAG: null, CHANGED_BY: user, CHANGED_DT: at } : a));
   const orders = orderLinesOf(db);
   stats.orders = orders.length;
   if (!orders.length) {
@@ -125,7 +141,7 @@ export function runXd09(src: Db, user: string, now = new Date()): Xd09Result {
 
   // 5: delete the not submitted, not held rows of the lines read
   info('5', MSG.insert);
-  const touchedUnits = new Set([...cancelUnits, ...db.instrD.filter(isRead).map(hKey)]);
+  const touchedUnits = new Set([...releasedUnits, ...cancelUnits, ...db.instrD.filter(isRead).map(hKey)]);
   stats.deleted = db.instrD.filter(isRead).length;
   db.instrD = db.instrD.filter((d) => !isRead(d));
 
@@ -237,6 +253,7 @@ export function runXd09(src: Db, user: string, now = new Date()): Xd09Result {
   db.instrH = [...kept, ...rebuilt];
 
   // 8: PO_MAPPED_FLAG 'Y' on the lines read whose _D rows (at least one) all have a PO; the others stay Null and are read again
+  // (a line with a held row has a row without PO, so it stays Null while held)
   const mappedLines = new Set(orders.map(lineKey).filter((k) => {
     const rows = db.instrD.filter((d) => lineKey(d) === k);
     return rows.length > 0 && rows.every((d) => d.PO_NO);
