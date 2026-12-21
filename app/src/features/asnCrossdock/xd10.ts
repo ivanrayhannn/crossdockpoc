@@ -30,6 +30,9 @@ export const XD10_MSG = {
   partOnHold: (partNo: string, orderDt: string) => `Part No ${partNo} Order Date ${orderDt} is on hold. Please select other records.`,
   /** Not in the brief (2.5 has no message for a held case): a selected case has a not-submitted row held by [Hold Case]. */
   caseOnHold: (caseNo: string) => `Case No ${caseNo} is on hold. Please select other records.`,
+  /** User decision (not in the DR): a not-submitted row of a PO of the selection is held, so the Order No mapping of
+   * the other cases of that PO is no longer valid until [Re-Map] runs (else D+1 needs XD11 Change Order No). */
+  poOnHold: (poNos: string) => `Re-Map has not been run for PO No ${poNos}. Please run Re-Map first.`,
   /** M14 (XD10 A14): recheck at submit found a row submitted, held or without PO, or a held unit. */
   changed: 'Some orders have changed. Please search and create the ASN again.',
 } as const;
@@ -161,6 +164,18 @@ export function holdOf(db: Db, unitKeys: string[], caseNos: string[]): HoldHit |
   if (h) return { kind: 'part', orderDt: h.ORDER_DT, partNo: h.SHIPPING_PART_NO };
   const c = open.filter((d) => isHeld(d.HOLD_STS)).map((d) => d.CASE_NO!).sort()[0];
   return c ? { kind: 'case', caseNo: c } : null;
+}
+
+/** [Create ASN] PO hold check (user decision, not in the DR), run after holdOf and before fifoBreach; [Submit ASN] runs it
+ * again (A14). The PO_NO of the not-submitted rows of the selected cases; returns those (sorted) for which
+ *   EXISTS (SELECT 1 FROM TB_R_INSTRUCTION_D WHERE ISNULL(PO_NO,'') <> '' AND HOLD_STS = '1' AND ALREADY_SUBMIT_STS <> '1'
+ *           AND PO_NO IN (<PO_NO of the selection>))
+ * whatever the position of the held case in the PO (top, middle or bottom). [Re-Map] clears PO_NO of the held rows, so
+ * after it the check passes. Empty when nothing blocks. */
+export function poHoldOf(db: Db, caseNos: string[]): string[] {
+  const picked = new Set(caseNos);
+  const pos = new Set(db.instrD.filter((d) => d.CASE_NO && picked.has(d.CASE_NO) && d.ALREADY_SUBMIT_STS !== '1' && d.SUBMIT_ASN_STS === null && d.PO_NO).map((d) => d.PO_NO!));
+  return [...new Set(db.instrD.filter((d) => d.PO_NO && pos.has(d.PO_NO) && isHeld(d.HOLD_STS) && d.ALREADY_SUBMIT_STS !== '1').map((d) => d.PO_NO!))].sort();
 }
 
 /** Error text of a HoldHit. */

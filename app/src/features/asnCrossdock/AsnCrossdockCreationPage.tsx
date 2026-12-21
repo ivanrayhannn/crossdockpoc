@@ -3,7 +3,7 @@ import { getDb, logXd09, resetDb, runRemap, setDb, submitAsnNow, useDb } from '.
 import { destName, hKey, holdLabel, LOGINS, supplierLabel, sysLabel, sysRows, sysValue, TODAY, type InstrD, type InstrH } from './data';
 import { runXd09, type Xd09Result } from './xd09';
 import {
-  asnRowsOf, canHold, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdMessage, holdOf, holdPart, notReadyOf, openRowsOf, readinessOf, searchUnits, unHoldCase, unHoldPart, usedLabel,
+  asnRowsOf, canHold, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdMessage, holdOf, holdPart, notReadyOf, openRowsOf, poHoldOf, readinessOf, searchUnits, unHoldCase, unHoldPart, usedLabel,
   XD10_MSG, type CaseOrderKey, type ExpandRow, type Xd10Query,
 } from './xd10';
 import { Chip, LogLines, MessageDialog, Modal, MultiSelect, Pager, printCaseLabels, type Dialog } from './ui';
@@ -147,6 +147,8 @@ export function AsnCrossdockCreationPage() {
     if (nr) return setDialog({ kind: 'Error', text: XD10_MSG.notReady(nr.orderDt, nr.partNo) });
     const held = holdOf(db, checkedUnits.map(hKey), selectionCases());
     if (held) return setDialog({ kind: 'Error', text: holdMessage(held) });
+    const poHeld = poHoldOf(db, selectionCases());
+    if (poHeld.length) return setDialog({ kind: 'Error', text: XD10_MSG.poOnHold(poHeld.join(', ')) });
     const breach = fifoBreach(db, selectionCases());
     if (breach) return setDialog({ kind: 'Error', text: XD10_MSG.fifo(breach.caseNo, breach.orderDt, breach.partNo) });
     const rows = asnRowsOf(db, selectionCases());
