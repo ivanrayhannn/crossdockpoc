@@ -48,8 +48,9 @@ export const SYSTEM: SystemRow[] = [
   { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Yet Ready' },
   { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
   { SYSTEM_TYPE: 'SUBMIT_ASN_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'Partial Ready' },
-  // HOLD_STS = 'Y' (XD10 Operation_Desc AQ44 / AQ59); the DR has no TB_M_SYSTEM row, this one is only the display text
-  { SYSTEM_TYPE: 'HOLD_STS', SYSTEM_CD: 'Y', SYSTEM_VALUE: 'Yes' },
+  // HOLD_STS: Hold writes '1', Un-Hold / not held is Null (XD10 D1 / XD11 D1); shown as '1 - Yes' / '2 - No' (holdLabel)
+  { SYSTEM_TYPE: 'HOLD_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Yes' },
+  { SYSTEM_TYPE: 'HOLD_STS', SYSTEM_CD: '2', SYSTEM_VALUE: 'No' },
   // PO Status of the expand (DS_ASN_Creation O73-O78 'Ready' / 'Not Ready'; the DR defines no code)
   { SYSTEM_TYPE: 'PO_STS', SYSTEM_CD: '0', SYSTEM_VALUE: 'Not Ready' },
   { SYSTEM_TYPE: 'PO_STS', SYSTEM_CD: '1', SYSTEM_VALUE: 'Ready' },
@@ -66,6 +67,14 @@ export function sysLabel(type: string, cd: string | null): string {
   if (cd === null || cd === '') return '-';
   const r = SYSTEM.find((x) => x.SYSTEM_TYPE === type && x.SYSTEM_CD === cd);
   return r ? `${r.SYSTEM_CD} - ${r.SYSTEM_VALUE}` : cd;
+}
+/** HOLD_STS of the stored row, '1' held. A legacy 'Y' (value used before XD10 D1) is read as '1'. */
+export function isHeld(cd: string | null | undefined): boolean {
+  return cd === '1' || cd === 'Y';
+}
+/** Hold display: '1 - Yes' when held, '2 - No' otherwise (Null in the table). */
+export function holdLabel(cd: string | null | undefined): string {
+  return sysLabel('HOLD_STS', isHeld(cd) ? '1' : '2');
 }
 /** SYSTEM_VALUE of a code ('' when unknown). */
 export function sysValue(type: string, cd: string | null): string {
@@ -189,7 +198,7 @@ export interface InstrH {
   SUB_ROUTE_CD: string;
   SUB_ROUTE_SEQ: string;
   SUBMIT_ASN_STS: string;
-  /** 'Y' by [Hold Part] (XD10 AQ44); Null when inserted by XD09. */
+  /** '1' by [Hold Part], Null by Un-Hold (XD10 D1); Null when inserted by XD09. */
   HOLD_STS: string | null;
   /** In the DR table (XD09 Design_DB H17) but written by no DR function. */
   ALREADY_SUBMIT_STS: string | null;
@@ -224,7 +233,7 @@ export interface InstrD {
   REMAINING_QTY: number;
   CASE_NO: string | null;
   PO_STS: string;
-  /** 'Y' by [Hold Case] (XD10 AQ59); Null when inserted by XD09. */
+  /** '1' by [Hold Case], Null by Un-Hold (XD10 D1); Null when inserted by XD09. */
   HOLD_STS: string | null;
   /** '1' written by XD10 [Submit ASN] (XD10 Data_Map AO165; not in the ERD / DR DB of _D). */
   SUBMIT_ASN_STS: string | null;
@@ -441,7 +450,7 @@ export function seedBase(): Db {
       // 52119BZV60: the unit of D-5 is submitted on D-4 (start ASN); S1036011 is cancelled afterwards (UPD_STATUS 2 by XD08)
       [D(5), '52119BZV60', '9790110', 'S1036011', '0001', 4],
       [D(5), '52119BZV60', '9790110', 'S1036012', '0001', 2],
-      // candidates of XD11: received in GTOPAS (UPD_STATUS 6), mapped, their cases held by TMMIN (HOLD_STS 'Y')
+      // candidates of XD11: received in GTOPAS (UPD_STATUS 6), mapped, their cases held by TMMIN (HOLD_STS '1')
       [D(2), '52119BZV60', '9790110', 'S1036097', '0001', 4],
       [D(2), '52119BZV60', '9790110', 'S1036098', '0001', 2, '5000001'],
       [D(2), '52119BZV60', '9790110', 'S1036026', '0001', 8],

@@ -1,9 +1,10 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { getDb, logXd09, resetDb, setDb, useDb } from './asnStore';
-import { destName, hKey, LOGINS, supplierLabel, sysLabel, sysRows, sysValue, TODAY, type InstrD, type InstrH } from './data';
+import { getDb, logXd09, resetDb, runRemap, setDb, submitAsnNow, useDb } from './asnStore';
+import { destName, hKey, holdLabel, LOGINS, supplierLabel, sysLabel, sysRows, sysValue, TODAY, type InstrD, type InstrH } from './data';
 import { runXd09, type Xd09Result } from './xd09';
 import {
-  asnRowsOf, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdPart, notReadyOf, openRowsOf, readinessOf, searchUnits, submitAsn, usedLabel, XD10_MSG, type Xd10Query,
+  asnRowsOf, canHold, expandRowsOf, fifoBreach, generateCaseLabels, holdCase, holdMessage, holdOf, holdPart, notReadyOf, openRowsOf, readinessOf, searchUnits, unHoldCase, unHoldPart, usedLabel,
+  XD10_MSG, type CaseOrderKey, type ExpandRow, type Xd10Query,
 } from './xd10';
 import { Chip, LogLines, MessageDialog, Modal, MultiSelect, Pager, printCaseLabels, type Dialog } from './ui';
 import { card, th, td } from './styles';
@@ -15,6 +16,11 @@ const tdC: CSSProperties = { ...td, textAlign: 'center', whiteSpace: 'nowrap' };
 const tdR: CSSProperties = { ...td, textAlign: 'right' };
 const mono: CSSProperties = { fontFamily: 'var(--font-mono)' };
 const expBtn: CSSProperties = { padding: '2px 8px', fontSize: 11 };
+
+/** Selection token of an expand row: CASE_NO + CUSTOMER_ORDER_NO (the [Hold Case] key, XD10 D2). */
+const tokenOf = (r: Pick<ExpandRow, 'caseNo' | 'custOrderNo'>) => `${r.caseNo}|${r.custOrderNo}`;
+const caseOfToken = (t: string) => t.slice(0, t.lastIndexOf('|'));
+const keyOfToken = (t: string): CaseOrderKey => ({ caseNo: caseOfToken(t), custOrderNo: t.slice(t.lastIndexOf('|') + 1) });
 
 /** Create ASN Cross Dock sub screen (nothing reserved, X62-Y65): the selected cases, or the rows of the ASN once submitted. */
 interface CreateState {
@@ -29,16 +35,18 @@ export function AsnCrossdockCreationPage() {
   const db = useDb();
   const [loginIx, setLoginIx] = useState(0);
   const login = LOGINS[loginIx];
-  const tmmin = login.company === '1000';
+  const tmmin = canHold(login);
   const [form, setForm] = useState<Xd10Query>(EMPTY);
   const [q, setQ] = useState<Xd10Query | null>(null);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const [selUnits, setSelUnits] = useState<string[]>([]);
-  const [selCases, setSelCases] = useState<string[]>([]);
+  /** Ticked expand rows (tokenOf); [Create ASN] takes their whole CASE_NO (A5), [Hold Case] only the customer order (D2). */
+  const [selRows, setSelRows] = useState<string[]>([]);
+  const selCases = [...new Set(selRows.map(caseOfToken))];
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [draft, setDraft] = useState<Xd09Result | null>(null);
+  const [draft, setDraft] = useState<{ r: Xd09Result; remap: boolean } | null>(null);
   const [create, setCreate] = useState<CreateState | null>(null);
   const [openCase, setOpenCase] = useState<Record<string, boolean>>({});
 
@@ -52,7 +60,7 @@ export function AsnCrossdockCreationPage() {
 
   const resetSel = () => {
     setSelUnits([]);
-    setSelCases([]);
+    setSelRows([]);
   };
   const search = () => {
     setQ({ ...form });
@@ -76,36 +84,56 @@ export function AsnCrossdockCreationPage() {
     const r = runXd09(getDb(), who);
     setDb(r.db);
     logXd09(r, who);
-    setDraft(r);
+    setDraft({ r, remap: false });
     resetSel();
   };
+  /** Search again with the same criteria (after Hold / Un-Hold / Re-Map, 2.4.4 / 2.4.5). */
+  const refresh = () => {
+    resetSel();
+    if (q) setQ({ ...q });
+  };
+  const onRemap = () => setDialog({
+    kind: 'Confirm', text: XD10_MSG.remap,
+    onYes: () => {
+      const r = runRemap(user);
+      if (r.locked) return setDialog({ kind: 'Error', text: XD10_MSG.remapRunning });
+      setDraft({ r: r.result, remap: true });
+      refresh();
+    },
+  });
 
   // ---- Part List actions ----
   const checkedUnits = units.filter((h) => selUnits.includes(hKey(h)));
-  const onHoldPart = () => {
+  const saved = () => {
+    refresh();
+    setDialog({ kind: 'Info', text: XD10_MSG.saved });
+  };
+  const onPartHold = (hold: boolean) => {
     if (!checkedUnits.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
-    const dates = [...new Set(checkedUnits.map((h) => h.ORDER_DT))].join(', ');
-    const parts = [...new Set(checkedUnits.map((h) => h.SHIPPING_PART_NO))].join(', ');
-    setDialog({ kind: 'Confirm', text: XD10_MSG.holdPart(dates, parts), onYes: () => { setDb(holdPart(getDb(), checkedUnits, user)); resetSel(); } });
+    const msg = hold ? XD10_MSG.holdPart : XD10_MSG.unHoldPart;
+    const text = [...new Map(checkedUnits.map((h) => [`${h.ORDER_DT}|${h.SHIPPING_PART_NO}`, msg(h.ORDER_DT, h.SHIPPING_PART_NO)])).values()].join('\n');
+    setDialog({ kind: 'Confirm', text, onYes: () => { setDb((hold ? holdPart : unHoldPart)(getDb(), checkedUnits, login)); saved(); } });
   };
-  const onHoldCase = () => {
-    if (!selCases.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
-    setDialog({ kind: 'Confirm', text: XD10_MSG.holdCase(selCases.join(', ')), onYes: () => { setDb(holdCase(getDb(), selCases, user)); resetSel(); } });
+  const onCaseHold = (hold: boolean) => {
+    const keys = selRows.map(keyOfToken);
+    if (!keys.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
+    const text = (hold ? XD10_MSG.holdCase : XD10_MSG.unHoldCase)(selCases.join(', '));
+    setDialog({ kind: 'Confirm', text, onYes: () => { setDb((hold ? holdCase : unHoldCase)(getDb(), keys, login)); saved(); } });
   };
-  /** Unit and case checkboxes in sync: ticking a unit ticks every case of its expand, a unit is ticked when all its cases are. */
-  const casesOfUnit = (h: InstrH) => [...new Set(expandRowsOf(db, h, !tmmin).map((r) => r.caseNo).filter(Boolean) as string[])];
+  /** Unit and case checkboxes in sync: ticking a unit ticks every case row of its expand, a unit is ticked when all its rows are. */
+  const rowsOfUnit = (h: InstrH) => [...new Set(expandRowsOf(db, h, !tmmin).filter((r) => r.caseNo).map(tokenOf))];
   const setUnitsChecked = (hs: InstrH[], on: boolean) => {
     const keys = hs.map(hKey);
-    const cs = hs.flatMap(casesOfUnit);
+    const ts = hs.flatMap(rowsOfUnit);
     setSelUnits(on ? [...new Set([...selUnits, ...keys])] : selUnits.filter((k) => !keys.includes(k)));
-    setSelCases(on ? [...new Set([...selCases, ...cs])] : selCases.filter((c) => !cs.includes(c)));
+    setSelRows(on ? [...new Set([...selRows, ...ts])] : selRows.filter((t) => !ts.includes(t)));
   };
-  const toggleCase = (h: InstrH, c: string) => {
-    const next = selCases.includes(c) ? selCases.filter((x) => x !== c) : [...selCases, c];
-    const cs = casesOfUnit(h);
-    const all = cs.length > 0 && cs.every((x) => next.includes(x));
+  const toggleRow = (h: InstrH, t: string) => {
+    const next = selRows.includes(t) ? selRows.filter((x) => x !== t) : [...selRows, t];
+    const ts = rowsOfUnit(h);
+    const all = ts.length > 0 && ts.every((x) => next.includes(x));
     const k = hKey(h);
-    setSelCases(next);
+    setSelRows(next);
     setSelUnits(all ? [...new Set([...selUnits, k])] : selUnits.filter((x) => x !== k));
   };
   /** Cases of the selection: every case of a ticked part row, plus the ticked cases of the expand. */
@@ -117,6 +145,8 @@ export function AsnCrossdockCreationPage() {
     if (!checkedUnits.length && !selCases.length) return setDialog({ kind: 'Error', text: XD10_MSG.noSelect });
     const nr = notReadyOf(db, checkedUnits.map(hKey), selectionCases());
     if (nr) return setDialog({ kind: 'Error', text: XD10_MSG.notReady(nr.orderDt, nr.partNo) });
+    const held = holdOf(db, checkedUnits.map(hKey), selectionCases());
+    if (held) return setDialog({ kind: 'Error', text: holdMessage(held) });
     const breach = fifoBreach(db, selectionCases());
     if (breach) return setDialog({ kind: 'Error', text: XD10_MSG.fifo(breach.caseNo, breach.orderDt, breach.partNo) });
     const rows = asnRowsOf(db, selectionCases());
@@ -154,20 +184,20 @@ export function AsnCrossdockCreationPage() {
     <>
       {dialog && <MessageDialog dialog={dialog} onClose={() => setDialog(null)} />}
       {draft && (
-        <Modal title="[Generate Draft] XD09 Mapping Customer Order PO" width={680} onClose={() => setDraft(null)}
+        <Modal title={`${draft.remap ? '[Re-Map]' : '[Generate Draft]'} XD09 Mapping Customer Order PO`} width={680} onClose={() => setDraft(null)}
           actions={<button className="btn btn-primary" onClick={() => { setDraft(null); if (!q) search(); }}>OK</button>}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 10 }}>
-            <span>Batch ID <b style={mono}>{draft.batchId}</b></span>
-            <Chip tone={draft.ok ? 'ok' : 'neutral'}>{draft.ok ? 'SUCCESS' : 'ERROR'}</Chip>
-            <span className="ax-muted">{draft.startAt} – {draft.endAt}</span>
+            <span>Batch ID <b style={mono}>{draft.r.batchId}</b></span>
+            <Chip tone={draft.r.ok ? 'ok' : 'neutral'}>{draft.r.ok ? 'SUCCESS' : 'ERROR'}</Chip>
+            <span className="ax-muted">{draft.r.startAt} – {draft.r.endAt}</span>
           </div>
-          {draft.ok && (
+          {draft.r.ok && (
             <div style={{ marginBottom: 10 }}>
-              {draft.stats.orders} customer order lines read (PO_MAPPED_FLAG Null) · {draft.stats.cancelledDeleted} rows of cancelled lines deleted · {draft.stats.deleted} not submitted rows deleted and {draft.stats.inserted} inserted
-              ({draft.stats.withPo} pcs with PO, {draft.stats.withoutPo} without) · {draft.stats.mapped} lines set PO_MAPPED_FLAG Y.
+              {draft.r.stats.orders} customer order lines read (PO_MAPPED_FLAG Null) · {draft.r.stats.cancelledDeleted} rows of cancelled lines deleted · {draft.r.stats.deleted} not submitted rows deleted and {draft.r.stats.inserted} inserted
+              ({draft.r.stats.withPo} pcs with PO, {draft.r.stats.withoutPo} without) · {draft.r.stats.mapped} lines set PO_MAPPED_FLAG Y.
             </div>
           )}
-          <div style={{ border: '1px solid var(--color-divider)', borderRadius: 6 }}><LogLines lines={draft.lines} /></div>
+          <div style={{ border: '1px solid var(--color-divider)', borderRadius: 6 }}><LogLines lines={draft.r.lines} /></div>
           <div className="ax-muted" style={{ marginTop: 8 }}>Written to <a href="#/log-monitoring">Log Monitoring</a> (TB_R_LOG_H / TB_R_LOG_D).</div>
         </Modal>
       )}
@@ -200,8 +230,15 @@ export function AsnCrossdockCreationPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--color-divider)' }}>
           <span style={{ fontSize: 12.5, fontWeight: 600, marginRight: 'auto' }}>ASN Cross Dock Creation <span className="ax-muted" style={{ fontWeight: 400 }}>{login.label} · {tmmin ? 'all suppliers' : `rows of company ${login.company}`}</span></span>
           <button className="btn btn-secondary" onClick={() => generateDraft(user)} title="XD09 Mapping Customer Order PO">Generate Draft</button>
-          <button className="btn btn-secondary" disabled={!found} onClick={onHoldPart}>Hold Part</button>
-          <button className="btn btn-secondary" disabled={!found} onClick={onHoldCase}>Hold Case</button>
+          {tmmin && (
+            <>
+              <button className="btn btn-secondary" onClick={onRemap} title="XD09 on all suppliers">Re-Map</button>
+              <button className="btn btn-secondary" disabled={!found} onClick={() => onPartHold(true)}>Hold Part</button>
+              <button className="btn btn-secondary" disabled={!found} onClick={() => onPartHold(false)}>Un-Hold Part</button>
+              <button className="btn btn-secondary" disabled={!found} onClick={() => onCaseHold(true)}>Hold Case</button>
+              <button className="btn btn-secondary" disabled={!found} onClick={() => onCaseHold(false)}>Un-Hold Case</button>
+            </>
+          )}
           <button className="btn btn-primary" disabled={!found} onClick={onCreateAsn}>Create ASN</button>
         </div>
         <div style={{ overflowX: 'auto' }}>
@@ -220,8 +257,7 @@ export function AsnCrossdockCreationPage() {
               {!found && q && <tr><td colSpan={14} style={{ ...td, textAlign: 'center', padding: '28px 16px', color: 'var(--color-neutral-700)' }}>{XD10_MSG.noData}</td></tr>}
               {shown.map((h) => {
                 const k = hKey(h);
-                const cs = casesOfUnit(h);
-                const partly = !selUnits.includes(k) && cs.some((c) => selCases.includes(c));
+                const partly = !selUnits.includes(k) && rowsOfUnit(h).some((t) => selRows.includes(t));
                 return [
                   <tr key={k}>
                     <td style={tdC}><input type="checkbox" aria-label={`Select ${h.SHIPPING_PART_NO} ${h.ORDER_DT}`} checked={selUnits.includes(k)}
@@ -234,7 +270,7 @@ export function AsnCrossdockCreationPage() {
                     <td style={tdR}>{h.CASE}</td>
                     <td style={tdR}>{readinessOf(db, h)}</td>
                     <td style={td}><Chip tone={h.SUBMIT_ASN_STS === '1' ? 'ok' : h.SUBMIT_ASN_STS === '2' ? 'warn' : 'neutral'}>{sysLabel('SUBMIT_ASN_STS', h.SUBMIT_ASN_STS)}</Chip></td>
-                    <td style={td}>{sysLabel('HOLD_STS', h.HOLD_STS)}</td>
+                    <td style={td}>{holdLabel(h.HOLD_STS)}</td>
                     <td style={td}>{h.CREATED_BY}</td>
                     <td style={tdC}>{h.CREATED_DT}</td>
                     <td style={td}>{h.CHANGED_BY ?? ''}</td>
@@ -243,7 +279,7 @@ export function AsnCrossdockCreationPage() {
                   open[k] && (
                     <tr key={`${k}-x`}>
                       <td colSpan={14} style={{ padding: '6px 16px 12px 84px', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-divider)' }}>
-                        <ExpandGrid h={h} tmmin={tmmin} selCases={selCases} onToggle={(c) => toggleCase(h, c)} />
+                        <ExpandGrid h={h} tmmin={tmmin} selRows={selRows} onToggle={(t) => toggleRow(h, t)} />
                       </td>
                     </tr>
                   ),
@@ -260,7 +296,7 @@ export function AsnCrossdockCreationPage() {
 }
 
 /** Expand of a part row: view as TMMIN (case, destination, customer order, hold) or as supplier (cases with PO only). */
-function ExpandGrid({ h, tmmin, selCases, onToggle }: { h: InstrH; tmmin: boolean; selCases: string[]; onToggle: (c: string) => void }) {
+function ExpandGrid({ h, tmmin, selRows, onToggle }: { h: InstrH; tmmin: boolean; selRows: string[]; onToggle: (t: string) => void }) {
   const db = useDb();
   const rows = expandRowsOf(db, h, !tmmin);
   const xth: CSSProperties = { ...th, background: 'transparent' };
@@ -277,14 +313,14 @@ function ExpandGrid({ h, tmmin, selCases, onToggle }: { h: InstrH; tmmin: boolea
         {rows.length === 0 && <tr><td colSpan={10} style={{ ...td, textAlign: 'center' }}>{XD10_MSG.noData}</td></tr>}
         {rows.map((r) => (
           <tr key={r.key}>
-            <td style={tdC}>{r.caseNo && <input type="checkbox" aria-label={`Select case ${r.caseNo}`} checked={selCases.includes(r.caseNo)} onChange={() => onToggle(r.caseNo!)} />}</td>
+            <td style={tdC}>{r.caseNo && <input type="checkbox" aria-label={`Select case ${r.caseNo} order ${r.custOrderNo}`} checked={selRows.includes(tokenOf(r))} onChange={() => onToggle(tokenOf(r))} />}</td>
             <td style={{ ...tdC, ...mono }}>{r.caseNo ?? ''}</td>
             <td style={tdR}>{r.qty}</td>
             <td style={tdR}>{r.remaining}</td>
             {tmmin && <><td style={td}>{r.destCd} - {destName(db, r.destCd)}</td><td style={tdC}>{r.custOrderNo}</td><td style={tdR}>{r.orderQty}</td></>}
             <td style={tdC}>{r.poNo ?? ''}</td>
             <td style={td}>{sysValue('PO_STS', r.poSts)}</td>
-            {tmmin && <td style={td}>{sysLabel('HOLD_STS', r.holdSts)}</td>}
+            {tmmin && <td style={td}>{holdLabel(r.holdSts)}</td>}
           </tr>
         ))}
       </tbody>
@@ -324,8 +360,8 @@ function CreateAsnView({ create, setCreate, user, openCase, setOpenCase, setDial
     setDialog({
       kind: 'Confirm', text: XD10_MSG.submit(caseNos.join(', '), poNos.join(', ')),
       onYes: () => {
-        const r = submitAsn(getDb(), { caseNos, deliveryDate: create.deliveryDate, route, rit, user });
-        setDb(r.db);
+        const r = submitAsnNow({ caseNos, deliveryDate: create.deliveryDate, route, rit, user });
+        if (!r.ok) return setDialog({ kind: 'Error', text: r.message });
         setCreate({ ...create, asnNo: r.asnNo });
       },
     });

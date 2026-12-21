@@ -41,7 +41,7 @@ export function MessageDialog({ dialog, onClose }: { dialog: Dialog; onClose: ()
           <button className="btn btn-primary" onClick={() => { onClose(); dialog.onYes?.(); }}>Yes</button>
         </>
       ) : <button className="btn btn-primary" onClick={onClose}>OK</button>}>
-      <span style={{ color: dialog.kind === 'Error' ? 'var(--color-danger, #b3261e)' : undefined }}>{dialog.text}</span>
+      <span style={{ whiteSpace: 'pre-line', color: dialog.kind === 'Error' ? 'var(--color-danger, #b3261e)' : undefined }}>{dialog.text}</span>
     </Modal>
   );
 }

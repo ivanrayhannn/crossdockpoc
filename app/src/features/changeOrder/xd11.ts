@@ -1,12 +1,12 @@
 /* XD11 Change Order Number (DR rev 0.1): the database side of the screen, pure.
    Search (Operation_Desc AC19-AC23): TB_R_INSTRUCTION_D (A) with A.ALREADY_SUBMIT_STS = '1' joined to
    TB_R_H0253_ORDER_CONTROL_PRE (B) with B.UPD_STATUS = '2', A.ASN_NO Like (Item_Desc BZ11). Expand (AC31-AC34): B lines
-   with B.ORDER_STATUS = '6' OR B.UPD_STATUS = '6' whose A rows have HOLD_STS = 'Y' (XD10 value; the XD11 sheet says '1').
+   with B.ORDER_STATUS = '6' OR B.UPD_STATUS = '6' whose A rows have HOLD_STS = '1' (XD11 D1).
    [Change Order No] (Y40-Y62): checks c / d / e, then Data_Map: the six *_REPLACEMENT columns + CANCEL_MAPPED_FLAG '1'
    on the A rows of the selected grid rows, CANCEL_MAPPED_FLAG '1' on the B row of the cancelled line. No hold is
    released and no PO mapping is removed (no DR mapping does it). */
 
-import { lineKey, stamp, type Db, type H0253Row, type InstrD } from '../asnCrossdock/data';
+import { isHeld, lineKey, stamp, type Db, type H0253Row, type InstrD } from '../asnCrossdock/data';
 
 /** Display_Message texts of XD11 ({0} / {1} filled by the caller). */
 export const XD11_MSG = {
@@ -68,7 +68,7 @@ export function searchCancelled(db: Db, asnNo: string): CancelRow[] {
 
 /** Expand: the H0253 lines received in GTOPAS (ORDER_STATUS or UPD_STATUS '6') whose instruction rows are held, in table order. */
 export function candidatesOf(db: Db): H0253Row[] {
-  return db.h0253.filter((b) => (b.ORDER_STATUS === '6' || b.UPD_STATUS === '6') && db.instrD.some((a) => lineKey(a) === lineKey(b) && a.HOLD_STS === 'Y'));
+  return db.h0253.filter((b) => (b.ORDER_STATUS === '6' || b.UPD_STATUS === '6') && db.instrD.some((a) => lineKey(a) === lineKey(b) && isHeld(a.HOLD_STS)));
 }
 
 /** Data_Map CF30-CF35 key of the H0253 row of the cancelled line: part, order date, customer order, destination, item, serial. */

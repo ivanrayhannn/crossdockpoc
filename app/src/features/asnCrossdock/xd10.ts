@@ -1,15 +1,20 @@
 /* XD10 ASN Cross Dock Creation (DR rev 0.1): the database side of the screen, pure (tables in, tables out).
    Search (Operation_Desc X21-X31), Hold Part / Hold Case (AE43-AQ60), Create ASN (X62-Y65: summary only, nothing
-   reserved, no hold check), Submit ASN (AE68-AE72 check, Data_Map AX10-CQ182 writes), Generate Case Label (AE81-AN91).
+   reserved; hold check of XD10 D3), Submit ASN (AE68-AE72 check, Data_Map AX10-CQ182 writes), Generate Case Label (AE81-AN91).
    Column names: ERD for TB_R_INSTRUCTION_*, DR for the NSP tables and for the columns the ERD does not have. */
 
-import { caseNoOf, convertMonth, hKey, lineKey, niceDate, stamp, type AsnManifest, type AsnPart, type Db, type InstrD, type InstrH, type Login } from './data';
+import { caseNoOf, convertMonth, hKey, isHeld, lineKey, niceDate, stamp, type AsnManifest, type AsnPart, type Db, type InstrD, type InstrH, type Login } from './data';
 
 /** Display_Message texts of XD10 (Param.* replaced by the caller). */
 export const XD10_MSG = {
   noSelect: 'Please select at least 1 record data!',
   holdPart: (orderDt: string, partNo: string) => `Are you sure to hold Order Date ${orderDt} and Part No ${partNo}`,
+  unHoldPart: (orderDt: string, partNo: string) => `Are you sure to un-hold Order Date ${orderDt} and Part No ${partNo}`,
   holdCase: (caseNo: string) => `Are you sure to hold Case No ${caseNo}`,
+  unHoldCase: (caseNo: string) => `Are you sure to un-hold Case No ${caseNo}`,
+  saved: 'Data is saved.',
+  remap: 'Are you sure to re-map customer orders and PO?',
+  remapRunning: 'Re-Map is already running.',
   createAsn: 'Are you sure to create ASN?',
   labelUsed: (caseNo: string, asnNo: string) => `Case Label ${caseNo} still used on ASN No ${asnNo}. Please Generate New Case Label!`,
   submit: (caseNos: string, poNos: string) => `Are you sure to submit ASN No from Case No ${caseNos} and PO No ${poNos}?`,
@@ -21,6 +26,12 @@ export const XD10_MSG = {
   notReady: (orderDt: string, partNo: string) =>
     `Selected data on ${orderDt} for Part No ${partNo} is not Ready. Only Ready or Partial data can be created as ASN.`,
   noAsnRows: 'Selected data has no case with PO available for create ASN.',
+  /** M12 (XD10 D3): a selected case belongs to a held unit ([Hold Part]). */
+  partOnHold: (partNo: string, orderDt: string) => `Part No ${partNo} Order Date ${orderDt} is on hold. Please select other records.`,
+  /** Not in the brief (2.5 has no message for a held case): a selected case has a not-submitted row held by [Hold Case]. */
+  caseOnHold: (caseNo: string) => `Case No ${caseNo} is on hold. Please select other records.`,
+  /** M14 (XD10 A14): recheck at submit found a row submitted, held or without PO, or a held unit. */
+  changed: 'Some orders have changed. Please search and create the ASN again.',
 } as const;
 
 export interface Xd10Query {
@@ -82,27 +93,79 @@ export function expandRowsOf(db: Db, h: InstrH, asSupplier: boolean): ExpandRow[
   return [...groups.entries()].map(([key, rows]) => ({
     key, caseNo: rows[0].CASE_NO, qty: rows.reduce((s, d) => s + d.PO_QTY, 0), remaining: rows.reduce((s, d) => s + d.REMAINING_QTY, 0),
     destCd: rows[0].DESTINATION_CD, custOrderNo: rows[0].CUSTOMER_ORDER_NO, orderQty: rows.reduce((s, d) => s + d.ORDER_STATUS_QTY, 0),
-    poNo: rows[0].PO_NO, poSts: rows[0].PO_STS, holdSts: rows.some((d) => d.HOLD_STS === 'Y') ? 'Y' : null,
+    poNo: rows[0].PO_NO, poSts: rows[0].PO_STS, holdSts: rows.some((d) => isHeld(d.HOLD_STS)) ? '1' : null,
   }));
 }
 
-/** [Hold Part]: TB_R_INSTRUCTION_H.HOLD_STS = 'Y', key ORDER_DT + SHIPPING_PART_NO (AE43-AQ46). */
-export function holdPart(db: Db, units: InstrH[], user: string): Db {
+/** Hold / Un-Hold / Re-Map are TMMIN only (XD10 2.1, 2.4.2): company '1000'. */
+export function canHold(login: Login): boolean {
+  return login.company === '1000';
+}
+
+/** [Hold Part] ('1') / [Un-Hold Part] (null): TB_R_INSTRUCTION_H.HOLD_STS (XD10 D1), key ORDER_DT + SHIPPING_PART_NO
+ * (all suppliers of that date and part, 2.4.4). Nothing changes for a non-TMMIN login. */
+export function setPartHold(db: Db, units: InstrH[], login: Login, sts: '1' | null): Db {
+  if (!canHold(login)) return db;
   const keys = new Set(units.map((u) => `${u.ORDER_DT}|${u.SHIPPING_PART_NO}`));
   const at = stamp();
-  return { ...db, instrH: db.instrH.map((h) => (keys.has(`${h.ORDER_DT}|${h.SHIPPING_PART_NO}`) ? { ...h, HOLD_STS: 'Y', CHANGED_BY: user, CHANGED_DT: at } : h)) };
+  return { ...db, instrH: db.instrH.map((h) => (keys.has(`${h.ORDER_DT}|${h.SHIPPING_PART_NO}`) ? { ...h, HOLD_STS: sts, CHANGED_BY: login.user, CHANGED_DT: at } : h)) };
 }
+export const holdPart = (db: Db, units: InstrH[], login: Login): Db => setPartHold(db, units, login, '1');
+export const unHoldPart = (db: Db, units: InstrH[], login: Login): Db => setPartHold(db, units, login, null);
 
-/** [Hold Case]: TB_R_INSTRUCTION_D.HOLD_STS = 'Y', key CASE_NO (AE58-AQ60). */
-export function holdCase(db: Db, caseNos: string[], user: string): Db {
-  const at = stamp();
-  return { ...db, instrD: db.instrD.map((d) => (d.CASE_NO && caseNos.includes(d.CASE_NO) ? { ...d, HOLD_STS: 'Y', CHANGED_BY: user, CHANGED_DT: at } : d)) };
+/** Key of [Hold Case] / [Un-Hold Case] (XD10 D2). */
+export interface CaseOrderKey {
+  caseNo: string;
+  custOrderNo: string;
 }
+export const caseOrderKey = (k: CaseOrderKey): string => `${k.caseNo}|${k.custOrderNo}`;
+
+/** [Hold Case] ('1') / [Un-Hold Case] (null): TB_R_INSTRUCTION_D.HOLD_STS (XD10 D1), key CASE_NO + CUSTOMER_ORDER_NO (D2),
+ * not-submitted rows only (2.4.4): the pieces of another customer order in the same case stay as they are. */
+export function setCaseHold(db: Db, keys: CaseOrderKey[], login: Login, sts: '1' | null): Db {
+  if (!canHold(login)) return db;
+  const ks = new Set(keys.map(caseOrderKey));
+  const at = stamp();
+  return {
+    ...db,
+    instrD: db.instrD.map((d) => (d.CASE_NO && d.ALREADY_SUBMIT_STS !== '1' && ks.has(caseOrderKey({ caseNo: d.CASE_NO, custOrderNo: d.CUSTOMER_ORDER_NO }))
+      ? { ...d, HOLD_STS: sts, CHANGED_BY: login.user, CHANGED_DT: at } : d)),
+  };
+}
+export const holdCase = (db: Db, keys: CaseOrderKey[], login: Login): Db => setCaseHold(db, keys, login, '1');
+export const unHoldCase = (db: Db, keys: CaseOrderKey[], login: Login): Db => setCaseHold(db, keys, login, null);
 
 /** Rows of the selected cases shown by [Create ASN] and submitted by [Submit ASN]: not yet submitted (SUBMIT_ASN_STS IS
- * NULL, Data_Map CQ169). The DR checks no hold here; a piece without PO has no case (DS_ASN_Creation E76-E78). */
+ * NULL, Data_Map CQ169), with PO, not held and of a unit that is not held (XD10 2.4.7 'Pieces used', D3; a safeguard
+ * behind holdOf). A piece without PO has no case (DS_ASN_Creation E76-E78). */
 export function asnRowsOf(db: Db, caseNos: string[]): InstrD[] {
-  return db.instrD.filter((d) => d.CASE_NO && caseNos.includes(d.CASE_NO) && d.SUBMIT_ASN_STS === null && d.ALREADY_SUBMIT_STS !== '1' && d.PO_NO);
+  const heldUnits = new Set(db.instrH.filter((h) => isHeld(h.HOLD_STS)).map(hKey));
+  return db.instrD.filter((d) => d.CASE_NO && caseNos.includes(d.CASE_NO) && d.SUBMIT_ASN_STS === null && d.ALREADY_SUBMIT_STS !== '1' && d.PO_NO &&
+    !isHeld(d.HOLD_STS) && !heldUnits.has(hKey(d)));
+}
+
+/** A hold that blocks [Create ASN] / [Submit ASN]: a held unit (M12, D3) or a held case (caseOnHold). */
+export type HoldHit = { kind: 'part'; orderDt: string; partNo: string } | { kind: 'case'; caseNo: string };
+
+/** [Create ASN] hold check (XD10 D3, 2.4.6 step 1), run after notReadyOf and before fifoBreach; [Submit ASN] runs it again
+ * (A14). Part hold first: a ticked unit, or the unit of a not-submitted row of a selected case, with HOLD_STS '1'. Then case
+ * hold: a selected case with a not-submitted row whose HOLD_STS is '1'. Cases that are not selected are not looked at
+ * (fifoBreach skips them). */
+export function holdOf(db: Db, unitKeys: string[], caseNos: string[]): HoldHit | null {
+  const picked = new Set(caseNos);
+  const open = db.instrD.filter((d) => d.CASE_NO && picked.has(d.CASE_NO) && d.ALREADY_SUBMIT_STS !== '1' && d.SUBMIT_ASN_STS === null);
+  const keys = new Set([...unitKeys, ...open.map(hKey)]);
+  const h = db.instrH
+    .filter((x) => keys.has(hKey(x)) && isHeld(x.HOLD_STS))
+    .sort((a, b) => a.ORDER_DT.localeCompare(b.ORDER_DT) || a.SHIPPING_PART_NO.localeCompare(b.SHIPPING_PART_NO))[0];
+  if (h) return { kind: 'part', orderDt: h.ORDER_DT, partNo: h.SHIPPING_PART_NO };
+  const c = open.filter((d) => isHeld(d.HOLD_STS)).map((d) => d.CASE_NO!).sort()[0];
+  return c ? { kind: 'case', caseNo: c } : null;
+}
+
+/** Error text of a HoldHit. */
+export function holdMessage(hit: HoldHit): string {
+  return hit.kind === 'part' ? XD10_MSG.partOnHold(hit.partNo, hit.orderDt) : XD10_MSG.caseOnHold(hit.caseNo);
 }
 
 /** [Create ASN] status check (user decision, not in the DR): the first unit of the selection (ticked units, plus the
@@ -125,17 +188,17 @@ export interface FifoBreach {
 
 /** [Create ASN] order check (user decision, not in the DR): per Part No + supplier / sub supplier, the candidate cases are
  * the unsubmitted cases with PO of a unit whose SUBMIT_ASN_STS is '1' Ready or '2' Partial Ready, not held (no row with
- * HOLD_STS 'Y', unit not held by [Hold Part]); one case = one unit with its oldest ORDER_DT. Ordered by ORDER_DT asc then
+ * HOLD_STS '1', unit not held by [Hold Part]); one case = one unit with its oldest ORDER_DT. Ordered by ORDER_DT asc then
  * CASE_NO asc, the selected candidates must be a prefix of that order: the first skipped candidate before the last selected
  * one is returned. Held, caseless and Not Yet Ready cases are skipped (they neither count nor block). */
 export function fifoBreach(db: Db, caseNos: string[]): FifoBreach | null {
   const units = new Map(db.instrH.map((h) => [hKey(h), h]));
-  const held = new Set(db.instrD.filter((d) => d.CASE_NO && d.HOLD_STS === 'Y').map((d) => d.CASE_NO!));
+  const held = new Set(db.instrD.filter((d) => d.CASE_NO && isHeld(d.HOLD_STS)).map((d) => d.CASE_NO!));
   const scopes = new Map<string, Map<string, string>>(); // scope -> case -> oldest ORDER_DT
   for (const d of db.instrD) {
     if (!d.CASE_NO || !d.PO_NO || d.SUBMIT_ASN_STS !== null || d.ALREADY_SUBMIT_STS === '1' || held.has(d.CASE_NO)) continue;
     const h = units.get(hKey(d));
-    if (!h || h.HOLD_STS === 'Y' || !['1', '2'].includes(h.SUBMIT_ASN_STS)) continue;
+    if (!h || isHeld(h.HOLD_STS) || !['1', '2'].includes(h.SUBMIT_ASN_STS)) continue;
     const scope = [d.SHIPPING_PART_NO, d.SUPPLIER_CD, d.SUPPLIER_PLANT, d.SUB_SUPP_CD ?? '', d.SUB_SUPP_PLANT ?? ''].join('|');
     const cases = scopes.get(scope) ?? new Map<string, string>();
     const dt = cases.get(d.CASE_NO);
@@ -211,11 +274,11 @@ export interface SubmitInput {
   user: string;
 }
 
-/** [Submit ASN] Yes (Data_Map): TB_R_DAILY_ORDER_MANIFEST / _PART inserted with STATUS '0'; PRA part DELIVERY_QTY +
- * this submit and REMAIN_QTY = ORDER_QTY - this submit (AZ134-AZ135), PRA manifest TOTAL_QTY_DELIVERY + this submit and
- * TOTAL_QTY_REMAIN = TOTAL_QTY - this submit (AZ144-AZ145); labels USED_FLAG '1' + ASN_LAST_SEQ = ASN No (AZ154-AZ155);
- * TB_R_INSTRUCTION_D SUBMIT_ASN_STS '1' + SUB_MANIFEST_NO + ASN_NO where SUBMIT_ASN_STS IS NULL (AO165-CQ169), with
- * ALREADY_SUBMIT_STS '1' (the marker the Search / XD09 / XD11 read); H0253 PO_MAPPED_FLAG '1' (AZ176). TB_R_INSTRUCTION_H
+/** [Submit ASN] Yes (Data_Map): TB_R_DAILY_ORDER_MANIFEST / _PART inserted with STATUS '0'; PRA part DELIVERY_QTY += q
+ * and REMAIN_QTY -= q, PRA manifest TOTAL_QTY_DELIVERY += q and TOTAL_QTY_REMAIN -= q, cumulative over the ASNs of the
+ * PO line (XD10 D4; the DR 'REMAIN_QTY = ORDER_QTY - qty' is only right for the first ASN); labels USED_FLAG '1' + ASN_LAST_SEQ = ASN No (AZ154-AZ155);
+ * TB_R_INSTRUCTION_D ALREADY_SUBMIT_STS '1' (XD10 A8: the marker Search / XD09 / XD11 read) + SUB_MANIFEST_NO + ASN_NO
+ * where not yet submitted (AO165-CQ169; SUBMIT_ASN_STS '1' kept as the prototype's copy of the DR column); H0253 PO_MAPPED_FLAG '1' (AZ176). TB_R_INSTRUCTION_H
  * is not updated (no DR mapping). */
 export function submitAsn(src: Db, inp: SubmitInput, now = new Date()): { db: Db; asnNo: string } {
   const db: Db = structuredClone(src);
@@ -279,18 +342,18 @@ export function submitAsn(src: Db, inp: SubmitInput, now = new Date()): { db: Db
   db.asnPart.push(...newParts);
   db.asnManifest.push(...newManifests);
 
-  // PRA part / manifest: this submit only (Param.DeliveryQty)
+  // PRA part / manifest: cumulative (XD10 D4)
   const byItem = new Map<string, number>();
   for (const p of newParts) byItem.set(`${p.MANIFEST_NO}|${p.MANIFEST_ITEM}`, (byItem.get(`${p.MANIFEST_NO}|${p.MANIFEST_ITEM}`) ?? 0) + p.DELIVERY_QTY);
   for (const [k, q] of byItem) {
     const [mNo, item] = k.split('|');
     const pp = db.praPart.find((c) => c.MANIFEST_NO === mNo && c.MANIFEST_ITEM === item)!;
-    Object.assign(pp, { DELIVERY_QTY: pp.DELIVERY_QTY + q, REMAIN_QTY: pp.ORDER_QTY - q });
+    Object.assign(pp, { DELIVERY_QTY: pp.DELIVERY_QTY + q, REMAIN_QTY: pp.REMAIN_QTY - q });
   }
   for (const mNo of subOf.keys()) {
     const q = newParts.filter((p) => p.MANIFEST_NO === mNo).reduce((s, p) => s + p.DELIVERY_QTY, 0);
     const m = db.praManifest.find((x) => x.MANIFEST_NO === mNo)!;
-    Object.assign(m, { TOTAL_QTY_DELIVERY: m.TOTAL_QTY_DELIVERY + q, TOTAL_QTY_REMAIN: m.TOTAL_QTY - q });
+    Object.assign(m, { TOTAL_QTY_DELIVERY: m.TOTAL_QTY_DELIVERY + q, TOTAL_QTY_REMAIN: m.TOTAL_QTY_REMAIN - q });
   }
 
   // labels used
@@ -303,7 +366,7 @@ export function submitAsn(src: Db, inp: SubmitInput, now = new Date()): { db: Db
   const picked = new Set(rows.map((d) => `${d.SHIPPING_PART_NO}|${d.CASE_NO}|${d.MANIFEST_NO}|${d.PO_NO}`));
   const lines = new Set(rows.map(lineKey));
   for (const d of db.instrD) {
-    if (d.SUBMIT_ASN_STS === null && picked.has(`${d.SHIPPING_PART_NO}|${d.CASE_NO}|${d.MANIFEST_NO}|${d.PO_NO}`)) {
+    if (d.SUBMIT_ASN_STS === null && d.ALREADY_SUBMIT_STS !== '1' && !isHeld(d.HOLD_STS) && picked.has(`${d.SHIPPING_PART_NO}|${d.CASE_NO}|${d.MANIFEST_NO}|${d.PO_NO}`)) {
       Object.assign(d, { SUBMIT_ASN_STS: '1', ALREADY_SUBMIT_STS: '1', ASN_NO: asnNo, SUB_MANIFEST_NO: subOf.get(d.MANIFEST_NO!), CHANGED_BY: inp.user, CHANGED_DT: at });
     }
   }
