@@ -67,7 +67,7 @@ Rows not sent yet (`SYNC_STATUS = '0'`, SYNC_DT NULL) are never returned.
 | C | Part No. | `TB_H_STG_APPOLE_EXPORT.PART_NO` | As stored, with "-" |
 | D | Shipping Box Qty | auto selection | NULL, filled by the target system on upload |
 | E | Max Shipping Box by Part No. | auto selection | NULL, filled by the target system on upload |
-| F | Buyer-PD | `TB_H_STG_APPOLE_EXPORT.DEST_CODE` | `CONCAT(LEFT(DEST_CODE,5),'-',SUBSTRING(DEST_CODE,6,2))`, e.g. destaaa -> desta-aa (dummy sample; `BUYER_PD` is only the 2-char PD) |
+| F | Buyer-PD | `TB_H_STG_APPOLE_EXPORT.DEST_CODE` | `CONCAT(LEFT(DEST_CODE,5),'-',SUBSTRING(DEST_CODE,6,2))`, e.g. 9715352 -> 97153-52 (sample format; `BUYER_PD` is only the 2-char PD) |
 | G | Order Type | `TB_H_STG_APPOLE_EXPORT.ORDER_TYPE` | As stored (`**`, C, 9, V) |
 | H | Transport Code | constant | `'2'` (decision 3) |
 | I | Max Shipping Box (RCS) | `TB_H_STG_APPOLE_EXPORT.MAX_SHIPPING_BOX_PCS` | Stored value, also for an Inactive part (decision 2); 0 for `ACTION = 'DELETE'` (XD07 upload rule: the destination is removed) |
