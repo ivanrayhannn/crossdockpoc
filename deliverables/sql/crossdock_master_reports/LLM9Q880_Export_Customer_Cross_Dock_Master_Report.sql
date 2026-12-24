@@ -26,7 +26,7 @@ SELECT
     e.PART_NO                                                         AS [Part No.],   -- with "-" (5-5)
     CAST(NULL AS INT)                                                 AS [Shipping Box Qty],               -- auto-filled by system on upload (user mapping 2026-12-24)
     CAST(NULL AS INT)                                                 AS [Max Shipping Box by Part No.],   -- auto-filled by system on upload (user mapping 2026-12-24)
-    CONCAT(LEFT(e.DEST_CODE, 5), '-', SUBSTRING(e.DEST_CODE, 6, 2))   AS [Buyer-PD],   -- 9715352 -> 97153-52
+    CONCAT(LEFT(e.DEST_CODE, 5), '-', SUBSTRING(e.DEST_CODE, 6, 2))   AS [Buyer-PD],   -- destaaa -> desta-aa
     e.ORDER_TYPE                                                      AS [Order Type],
     @TRANSPORT_CODE                                                   AS [Transport Code],
     CASE WHEN e.ACTION = 'DELETE' THEN 0

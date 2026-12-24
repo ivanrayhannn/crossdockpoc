@@ -41,7 +41,7 @@ the user mapping and stay NULL. The `TB_M_PART_CANDIDATE` join of LLM9Q880 is ke
    not 0. The old rule "Inactive = 0" is removed.
 3. Transport Code is always the constant `'2'` (the staging column `TRANSPORT_CODE` is not used).
 4. PART_STATUS uses the DR codes C / A / I (Candidate parts are left out: they are not in AP POLE). Part No. is shown
-   with "-" (5-5, e.g. `31210-02050`, as in both template samples): staging `PART_NO` (stored with "-", XD07);
+   with "-" (5-5 as in both template samples; dummy example `part-dummy-001`): staging `PART_NO` (stored with "-", XD07);
    `NSP_PART_NO` (without "-") is not used.
 
 ## 2. Parameters
@@ -67,7 +67,7 @@ Rows not sent yet (`SYNC_STATUS = '0'`, SYNC_DT NULL) are never returned.
 | C | Part No. | `TB_H_STG_APPOLE_EXPORT.PART_NO` | As stored, with "-" |
 | D | Shipping Box Qty | auto selection | NULL, filled by the target system on upload |
 | E | Max Shipping Box by Part No. | auto selection | NULL, filled by the target system on upload |
-| F | Buyer-PD | `TB_H_STG_APPOLE_EXPORT.DEST_CODE` | `CONCAT(LEFT(DEST_CODE,5),'-',SUBSTRING(DEST_CODE,6,2))`, e.g. 9715352 -> 97153-52 (sample format; `BUYER_PD` is only the 2-char PD) |
+| F | Buyer-PD | `TB_H_STG_APPOLE_EXPORT.DEST_CODE` | `CONCAT(LEFT(DEST_CODE,5),'-',SUBSTRING(DEST_CODE,6,2))`, e.g. destaaa -> desta-aa (dummy sample; `BUYER_PD` is only the 2-char PD) |
 | G | Order Type | `TB_H_STG_APPOLE_EXPORT.ORDER_TYPE` | As stored (`**`, C, 9, V) |
 | H | Transport Code | constant | `'2'` (decision 3) |
 | I | Max Shipping Box (RCS) | `TB_H_STG_APPOLE_EXPORT.MAX_SHIPPING_BOX_PCS` | Stored value, also for an Inactive part (decision 2); 0 for `ACTION = 'DELETE'` (XD07 upload rule: the destination is removed) |
