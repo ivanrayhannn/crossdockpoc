@@ -9,10 +9,10 @@
 --            (deliverables/function_list_v2/erd/final/erd_final.json)
 --            TB_H_STG_APPOLE_EXPORT e  main source: one row per part + destination + order type + action
 --            TB_H_STG_APPOLE_KANBAN k  same run, only to split EXPORT_PRE / EXPORT_POST (derived kd)
---            TB_M_PART_CANDIDATE    p  LEFT JOIN, only for PCS_CASE, MAX_CASE_DAY, PART_STATUS
---                                      (not in the Export staging; the Kanban staging has them only for
---                                      parts whose Kanban row changed in the run)
--- Mapping, user decisions and assumptions: README.md in this folder.
+--            TB_M_PART_CANDIDATE    p  LEFT JOIN, only for PART_STATUS (filter "Candidate not shown"):
+--                                      the Export staging has no part status column
+-- Mapping: user mapping file 2026-12-24. Columns marked "auto selection" in that file are filled by the
+--            target system on upload and are returned NULL. Decisions and assumptions: README.md.
 -- =====================================================================================================
 DECLARE @SYNC_DT          DATE        = NULL;   -- SYNC_DT of the run; NULL = last run (MAX SYNC_DT, SYNC_STATUS 1)
 DECLARE @FILE_NO          INT         = NULL;   -- NULL = all; 1 = EXPORT_PRE, 3 = EXPORT_POST
@@ -24,17 +24,15 @@ SELECT
     SUBSTRING(e.PERIOD, 5, 2)                                         AS [Effective Month],
     LEFT(e.PERIOD, 4)                                                 AS [Effective Year],
     e.PART_NO                                                         AS [Part No.],   -- with "-" (5-5)
-    p.PCS_CASE                                                        AS [Shipping Box Qty],
-    p.MAX_CASE_DAY                                                    AS [Max Shipping Box by Part No.],
+    CAST(NULL AS INT)                                                 AS [Shipping Box Qty],               -- auto-filled by system on upload (user mapping 2026-12-24)
+    CAST(NULL AS INT)                                                 AS [Max Shipping Box by Part No.],   -- auto-filled by system on upload (user mapping 2026-12-24)
     CONCAT(LEFT(e.DEST_CODE, 5), '-', SUBSTRING(e.DEST_CODE, 6, 2))   AS [Buyer-PD],   -- 9715352 -> 97153-52
     e.ORDER_TYPE                                                      AS [Order Type],
     @TRANSPORT_CODE                                                   AS [Transport Code],
     CASE WHEN e.ACTION = 'DELETE' THEN 0
          ELSE e.MAX_SHIPPING_BOX_PCS END                              AS [Max Shipping Box (RCS)],   -- stored value, also Inactive
-    ISNULL(p.PCS_CASE, 0)
-      * CASE WHEN e.ACTION = 'DELETE' THEN 0
-             ELSE ISNULL(e.MAX_SHIPPING_BOX_PCS, 0) END               AS [Max Allowance Qty],
-    CAST(NULL AS VARCHAR(20))                                         AS [Packing/Pallet Type]   -- TODO: not in ERD
+    CAST(NULL AS INT)                                                 AS [Max Allowance Qty],              -- auto-filled by system on upload (user mapping 2026-12-24)
+    CAST(NULL AS VARCHAR(20))                                         AS [Packing/Pallet Type]   -- user mapping: blank (TODO: not in ERD)
 FROM       TB_H_STG_APPOLE_EXPORT e
 LEFT JOIN  TB_M_PART_CANDIDATE    p
        ON  p.PART_NO = e.PART_NO

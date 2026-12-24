@@ -3,13 +3,34 @@
 T-SQL (SQL Server) that fills the two AP POLE templates from the **AP POLE staging tables** of the final ERD
 (`deliverables/function_list_v2/erd/final/erd_final.json`). One query per file, one sync run (XD07) per call.
 
+Column sources follow the **user mapping file 2026-12-24** (the user wrote the staging column under each header:
+row 5 of the LLM9Q910 TemplateUpload file, row 4 of the LLM9Q880 file). Changes against the previous version: section 0.
+
 | File | Template | Source (staging) |
 |---|---|---|
-| `LLM9Q880_Export_Customer_Cross_Dock_Master_Report.sql` | LLM9Q880 Export Customer Cross Dock Master Report (.xls) | `TB_H_STG_APPOLE_EXPORT` (+ `TB_M_PART_CANDIDATE` for 3 values, see below) |
+| `LLM9Q880_Export_Customer_Cross_Dock_Master_Report.sql` | LLM9Q880 Export Customer Cross Dock Master Report (.xls) | `TB_H_STG_APPOLE_EXPORT` (+ `TB_M_PART_CANDIDATE` only for the Candidate filter) |
 | `LLM9Q910_Kanban_Report.sql` | LLM9Q910 Cross Dock Kanban Part Master Report (TemplateUpload .xlsx) | `TB_H_STG_APPOLE_KANBAN` only |
 
 Layout of both templates: Sheet1, row 1 = title, row 2 empty, row 3 = header, data from row 4.
 Column aliases are the header text of row 3 exactly, in the same order (checked by script).
+
+## 0. Changes against the previous version (commit 23ccd57)
+
+Headers of both templates are unchanged (same 11 / 28 columns, same order). Only sources changed:
+
+| Template | Column | Before | Now (user mapping 2026-12-24) |
+|---|---|---|---|
+| LLM9Q880 | D Shipping Box Qty | `TB_M_PART_CANDIDATE.PCS_CASE` | NULL: "auto selection", filled by the target system on upload |
+| LLM9Q880 | E Max Shipping Box by Part No. | `TB_M_PART_CANDIDATE.MAX_CASE_DAY` | NULL: "auto selection" |
+| LLM9Q880 | J Max Allowance Qty | `PCS_CASE x RCS` | NULL: "auto selection" (formula removed) |
+| LLM9Q910 | C Operator ID | `TB_H_STG_APPOLE_KANBAN.OPERATOR_ID` | Constant `'P6'` ("Default value") |
+| LLM9Q910 | E Part Name | `TB_H_STG_APPOLE_KANBAN.PART_NAME` | NULL: "auto selection" |
+| LLM9Q910 | H Max Allowance Qty | `MAX_ALLOWANCE_QTY`, else Box Qty x Max Box Qty | NULL: "auto calculation" (formula removed) |
+
+All other columns: same as the user mapping (PERIOD, PART_NO, SHIPPING_BOX_QTY, MAX_SHIPPING_BOX_QTY, DEST_CODE,
+ORDER_TYPE, Transport `'2'`, MAX_SHIPPING_BOX_PCS, Packing/Pallet Type blank). LLM9Q910 columns I..AB have no source in
+the user mapping and stay NULL. The `TB_M_PART_CANDIDATE` join of LLM9Q880 is kept only for the filter
+"Candidate not shown" (decision 4): `TB_H_STG_APPOLE_EXPORT` has no part status column.
 
 ## 1. User decisions
 
@@ -32,6 +53,7 @@ Column aliases are the header text of row 3 exactly, in the same order (checked 
 | `@PART_NO` | NULL | NULL = all; with "-", LIKE pattern allowed |
 | `@STATUS_CANDIDATE` | `'C'` | Status left out |
 | `@TRANSPORT_CODE` (LLM9Q880 only) | `'2'` | Decision 3 |
+| `@OPERATOR_ID` (LLM9Q910 only) | `'P6'` | User mapping: default value |
 
 The staging has no PROCESS_ID / UPLOAD_ID (final ERD: PK = business key + ACTION), so the run is chosen by `SYNC_DT`.
 Rows not sent yet (`SYNC_STATUS = '0'`, SYNC_DT NULL) are never returned.
@@ -43,19 +65,19 @@ Rows not sent yet (`SYNC_STATUS = '0'`, SYNC_DT NULL) are never returned.
 | A | Effective Month | `TB_H_STG_APPOLE_EXPORT.PERIOD` | `SUBSTRING(PERIOD,5,2)` |
 | B | Effective Year | `TB_H_STG_APPOLE_EXPORT.PERIOD` | `LEFT(PERIOD,4)` |
 | C | Part No. | `TB_H_STG_APPOLE_EXPORT.PART_NO` | As stored, with "-" |
-| D | Shipping Box Qty | `TB_M_PART_CANDIDATE.PCS_CASE` | Master join (reason below) |
-| E | Max Shipping Box by Part No. | `TB_M_PART_CANDIDATE.MAX_CASE_DAY` | Master join (reason below) |
+| D | Shipping Box Qty | auto selection | NULL, filled by the target system on upload |
+| E | Max Shipping Box by Part No. | auto selection | NULL, filled by the target system on upload |
 | F | Buyer-PD | `TB_H_STG_APPOLE_EXPORT.DEST_CODE` | `CONCAT(LEFT(DEST_CODE,5),'-',SUBSTRING(DEST_CODE,6,2))`, e.g. 9715352 -> 97153-52 (sample format; `BUYER_PD` is only the 2-char PD) |
 | G | Order Type | `TB_H_STG_APPOLE_EXPORT.ORDER_TYPE` | As stored (`**`, C, 9, V) |
 | H | Transport Code | constant | `'2'` (decision 3) |
 | I | Max Shipping Box (RCS) | `TB_H_STG_APPOLE_EXPORT.MAX_SHIPPING_BOX_PCS` | Stored value, also for an Inactive part (decision 2); 0 for `ACTION = 'DELETE'` (XD07 upload rule: the destination is removed) |
-| J | Max Allowance Qty | `PCS_CASE x RCS` | `ISNULL(p.PCS_CASE,0) x I` (sample: J = D x I on all 795 rows with I) |
-| K | Packing/Pallet Type | not in ERD | NULL, `-- TODO: not in ERD` |
+| J | Max Allowance Qty | auto selection | NULL, filled by the target system on upload |
+| K | Packing/Pallet Type | blank (user mapping); not in ERD | NULL, `-- TODO: not in ERD` |
 
 Joins:
-- `LEFT JOIN TB_M_PART_CANDIDATE p ON p.PART_NO = e.PART_NO AND p.PERIOD = e.PERIOD`. **Why:** the Export staging has no
-  Pcs/Case, Max Case/Day or part status; the Kanban staging has them only for parts whose Kanban row changed in the
-  run, so it cannot fill D / E for every Export row. LEFT, so an Export row is never lost; D / E are then NULL.
+- `LEFT JOIN TB_M_PART_CANDIDATE p ON p.PART_NO = e.PART_NO AND p.PERIOD = e.PERIOD`, used only for
+  `PART_STATUS <> 'C'`. **Why:** the Export staging has no part status; the Kanban staging has it only for parts whose
+  Kanban row changed in the run. LEFT, so an Export row without a master row is kept. No column is read from it.
 - `LEFT JOIN` derived `kd` on `TB_H_STG_APPOLE_KANBAN` (same PART_NO, PERIOD, SYNC_DT) to know EXPORT_PRE / POST.
 
 Order: file (PRE, POST), Effective Year DESC, Effective Month DESC (as in the sample), Part No., ACTION
@@ -67,14 +89,15 @@ Order: file (PRE, POST), Effective Year DESC, Effective Month DESC (as in the sa
 |---|---|---|---|
 | A | Effective Month | `TB_H_STG_APPOLE_KANBAN.PERIOD` | `SUBSTRING(PERIOD,5,2)` |
 | B | Effective Year | `TB_H_STG_APPOLE_KANBAN.PERIOD` | `LEFT(PERIOD,4)` |
-| C | Operator ID | `TB_H_STG_APPOLE_KANBAN.OPERATOR_ID` | As stored (`P6`, XD07) |
+| C | Operator ID | default value | Constant `'P6'` (`@OPERATOR_ID`) |
 | D | Part No. | `TB_H_STG_APPOLE_KANBAN.PART_NO` | As stored, with "-" |
-| E | Part Name | `TB_H_STG_APPOLE_KANBAN.PART_NAME` | |
+| E | Part Name | auto selection | NULL, filled by the target system on upload |
 | F | Shipping Box Qty | `TB_H_STG_APPOLE_KANBAN.SHIPPING_BOX_QTY` | |
 | G | Max Shipping Box Qty | `TB_H_STG_APPOLE_KANBAN.MAX_SHIPPING_BOX_QTY` | Stored value, also for an Inactive part (decision 2) |
-| H | Max Allowance Qty | `TB_H_STG_APPOLE_KANBAN.MAX_ALLOWANCE_QTY` | When NULL: `SHIPPING_BOX_QTY x MAX_SHIPPING_BOX_QTY` (sample 6 x 20 = 120) |
+| H | Max Allowance Qty | auto calculation | NULL, filled by the target system on upload |
 | I | Packing/Pallet Type | not in ERD | NULL, `-- TODO: not in ERD` |
 | J | Recv Area Code | not in ERD | NULL, `-- TODO: not in ERD` |
+| K | Location No | not in ERD | NULL, `-- TODO: not in ERD` |
 | L | Recv Contain Box Code | not in ERD | NULL, `-- TODO: not in ERD` |
 | M | Store | not in ERD | NULL, `-- TODO: not in ERD` |
 | N | Inner 1-PKG Part No. | not in ERD | NULL, `-- TODO: not in ERD` |
@@ -93,7 +116,7 @@ Order: file (PRE, POST), Effective Year DESC, Effective Month DESC (as in the sa
 | AA | Outer-Location | not in ERD | NULL, `-- TODO: not in ERD` |
 | AB | Outer-Qty | not in ERD | NULL, `-- TODO: not in ERD` |
 
-No master join: every filled column is in the staging. Filter: `SYNC_STATUS = '1'`, run, `OPERATION_TYPE <> '5'`
+No master join. Filter: `SYNC_STATUS = '1'`, run, `OPERATION_TYPE <> '5'`
 (header row KEEP, only destinations changed, is not uploaded), `PART_STATUS <> 'C'`. Order: Effective Year DESC,
 Effective Month DESC, Part No.
 
@@ -107,10 +130,10 @@ Effective Month DESC, Part No.
    are not in LLM9Q910.
 5. The sample export also has Transport Code 1 rows (each Buyer-PD with 1 and 2); the query returns one row with '2'.
 6. Empty template cells are returned as NULL.
-7. Validation (T-30): every table / column checked against `erd_final.json` (pass; `kd` and `r` are derived aliases).
+7. Validation (T-30, repeated in T-34 for the user mapping): every table / column checked against `erd_final.json` (pass; `kd` and `r` are derived aliases).
    Both files parse with sqlglot (`tsql`). Both queries run on SQLite with DDL from the ERD and dummy rows (two runs,
    unsent row, Active / Inactive / Candidate, ACTION DELETE, OPERATION_TYPE 5): the default picks the last run,
-   Candidate and KEEP rows are left out, Inactive keeps its stored value, Transport Code '2'; column aliases and
+   Candidate and KEEP rows are left out, Inactive keeps its stored value, Transport Code '2', Operator ID 'P6', auto-selection columns NULL; column aliases and
    order equal row 3 of the templates (11 and 28 columns).
 
 ## 6. Columns not in the ERD

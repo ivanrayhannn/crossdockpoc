@@ -4,27 +4,29 @@
 --            Row 1 title "Cross Dock Kanban Part Master Report", row 3 header (28 columns A..AB),
 --            data from row 4. Month / Year / Operator ID / Part No. / Part Name are text;
 --            Shipping Box Qty, Max Shipping Box Qty, Max Allowance Qty are numbers ('#,##0').
---            Columns I..AB (Packing/Pallet Type .. Outer-Qty) are not in the ERD: returned NULL.
+--            Columns I..AB (Packing/Pallet Type .. Outer-Qty) have no source in the user mapping and are
+--            not in the ERD: returned NULL.
 -- Source   : AP POLE Kanban staging of one sync run (XD07), final ERD
 --            (deliverables/function_list_v2/erd/final/erd_final.json)
---            TB_H_STG_APPOLE_KANBAN k  only source (every filled column is in the staging; no master join)
--- Mapping, user decisions and assumptions: README.md in this folder.
+--            TB_H_STG_APPOLE_KANBAN k  only source (no master join)
+-- Mapping: user mapping file 2026-12-24. Operator ID = default value 'P6'; Part Name and Max Allowance Qty
+--            ("auto selection" / "auto calculation") are filled by the target system on upload: NULL.
+--            Decisions and assumptions: README.md in this folder.
 -- =====================================================================================================
 DECLARE @SYNC_DT          DATE        = NULL;   -- SYNC_DT of the run; NULL = last run (MAX SYNC_DT, SYNC_STATUS 1)
 DECLARE @PART_NO          VARCHAR(15) = NULL;   -- NULL = all; with "-", LIKE pattern allowed
 DECLARE @STATUS_CANDIDATE VARCHAR(1)  = 'C';    -- DR codes C / A / I; Candidate parts are not in AP POLE
+DECLARE @OPERATOR_ID      VARCHAR(20) = 'P6';   -- user mapping 2026-12-24: default value
 
 SELECT
     SUBSTRING(k.PERIOD, 5, 2)                          AS [Effective Month],
     LEFT(k.PERIOD, 4)                                  AS [Effective Year],
-    k.OPERATOR_ID                                      AS [Operator ID],            -- 'P6' (XD07)
+    @OPERATOR_ID                                       AS [Operator ID],            -- default value 'P6' (user mapping 2026-12-24)
     k.PART_NO                                          AS [Part No.],               -- with "-" (5-5)
-    k.PART_NAME                                        AS [Part Name],
+    CAST(NULL AS VARCHAR(50))                          AS [Part Name],              -- auto-filled by system on upload (user mapping 2026-12-24)
     k.SHIPPING_BOX_QTY                                 AS [Shipping Box Qty],
     k.MAX_SHIPPING_BOX_QTY                             AS [Max Shipping Box Qty],   -- stored value, also Inactive
-    COALESCE(k.MAX_ALLOWANCE_QTY,
-             k.SHIPPING_BOX_QTY * k.MAX_SHIPPING_BOX_QTY)
-                                                       AS [Max Allowance Qty],      -- sample 6 x 20 = 120
+    CAST(NULL AS INT)                                  AS [Max Allowance Qty],      -- auto-filled by system on upload (user mapping 2026-12-24)
     CAST(NULL AS VARCHAR(20))                          AS [Packing/Pallet Type],    -- TODO: not in ERD
     CAST(NULL AS VARCHAR(20))                          AS [Recv Area Code],         -- TODO: not in ERD
     CAST(NULL AS VARCHAR(20))                          AS [Location No],            -- TODO: not in ERD
